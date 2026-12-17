@@ -13,6 +13,12 @@ const updateSchema = z.object({
   email: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
   address: z.string().trim().max(500).nullable().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
+  bankAccountHolder: z.string().trim().max(150).nullable().optional(),
+  bankName: z.string().trim().max(100).nullable().optional(),
+  bankAccountNumber: z.string().trim().max(40).nullable().optional(),
+  bankIfsc: z.string().trim().max(20).nullable().optional(),
+  bankBranch: z.string().trim().max(100).nullable().optional(),
+  upiId: z.string().trim().max(100).nullable().optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -48,6 +54,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ...(body.email !== undefined ? { email: body.email || null } : {}),
         ...(body.address !== undefined ? { address: body.address || null } : {}),
         ...(body.notes !== undefined ? { notes: body.notes || null } : {}),
+        ...(body.bankAccountHolder !== undefined ? { bankAccountHolder: body.bankAccountHolder || null } : {}),
+        ...(body.bankName !== undefined ? { bankName: body.bankName || null } : {}),
+        ...(body.bankAccountNumber !== undefined ? { bankAccountNumber: body.bankAccountNumber || null } : {}),
+        ...(body.bankIfsc !== undefined ? { bankIfsc: body.bankIfsc || null } : {}),
+        ...(body.bankBranch !== undefined ? { bankBranch: body.bankBranch || null } : {}),
+        ...(body.upiId !== undefined ? { upiId: body.upiId || null } : {}),
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
       },
     });

@@ -64,6 +64,8 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const [searchLoading, setSearchLoading] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [today, setToday] = React.useState('');
+  const [navigating, setNavigating] = React.useState(false);
+  const navTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const tour = useTour(TOUR_STEPS.length);
 
   // Open the mobile menu drawer when the tour targets sidebar elements on small screens
@@ -78,6 +80,13 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   }, [tour.isActive, tour.currentStep]);
 
   React.useEffect(() => { if (tour.isActive) return; setMobileOpen(false); }, [pathname, tour.isActive]);
+  React.useEffect(() => {
+    setNavigating(false);
+    if (navTimer.current) { clearTimeout(navTimer.current); navTimer.current = null; }
+  }, [pathname]);
+  React.useEffect(() => {
+    return () => { if (navTimer.current) clearTimeout(navTimer.current); };
+  }, []);
   React.useEffect(() => {
     setToday(new Date().toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }));
   }, []);
@@ -126,7 +135,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const sidebar = (
     <div className="flex h-full flex-col bg-gradient-to-b from-ink via-ink to-neutral-900 text-neutral-300">
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
-        <Link href="/dashboard" aria-label="Open dashboard">
+        <Link href="/dashboard" aria-label="Open dashboard" onClick={() => { setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }}>
           <BrandMark variant="light" word={config.brandWord} initials={config.brandInitials} tagline={config.brandTagline} />
         </Link>
         <button type="button" onClick={() => setMobileOpen(false)} className="rounded-lg p-1.5 text-neutral-400 hover:bg-white/10 lg:hidden" aria-label="Close menu">
@@ -146,6 +155,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                     <Link
                       data-tour={item.key === 'products' ? 'menu-products' : item.key === 'orders' ? 'menu-orders' : item.key === 'reports' ? 'menu-reports' : undefined}
                       href={item.href}
+                      onClick={() => { setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }}
                       className={cn(
                         'group flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-all',
                         active ? 'bg-white text-ink shadow-[0_2px_8px_rgba(0,0,0,0.25)]' : 'text-neutral-300 hover:bg-white/[0.08] hover:text-white',
@@ -205,7 +215,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
             <button type="button" onClick={tour.start} className="hidden h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 sm:inline-flex" title="Take a tour"><span className="text-sm font-bold">?</span> Tour</button>
             {today ? <span className="hidden h-9 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 xl:inline-flex"><CalendarDays className="h-3.5 w-3.5 text-neutral-400" />{today}</span> : null}
             {config.options.showScanButton ? (
-              <Link href="/scanner" className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-neutral-800 sm:px-4">
+              <Link href="/scanner" onClick={() => { setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }} className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-neutral-800 sm:px-4">
                 <ScanLine className="h-4 w-4" />
                 <span className="sm:hidden">Scan</span>
                 <span className="hidden sm:inline">Scan Barcode</span>
@@ -220,6 +230,22 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">{children}</main>
+        {navigating ? (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-white/70 backdrop-blur-sm" role="status" aria-live="polite" aria-label="Loading">
+            <div className="flex flex-col items-center gap-4 rounded-2xl border border-neutral-200 bg-white px-8 py-7 shadow-[0_20px_60px_rgba(0,0,0,0.12)]">
+              <div className="relative">
+                <div className="h-12 w-12 animate-spin rounded-full border-[3px] border-neutral-200 border-t-ink" />
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <span className="text-[10px] font-bold tracking-wide text-ink">ZB</span>
+                </div>
+              </div>
+              <div className="space-y-1 text-center">
+                <p className="text-sm font-semibold text-ink">Loading…</p>
+                <p className="text-xs text-neutral-500">Please wait a moment</p>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <Dialog open={searchOpen} onClose={() => setSearchOpen(false)} title="Search" description="Find products, SKUs, orders, contacts and documents." size="lg">
@@ -234,7 +260,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                 <ul className="space-y-1">
                   {group.items.map((item) => (
                     <li key={item.id}>
-                      <Link href={item.href} onClick={() => setSearchOpen(false)} className="block rounded-lg border border-neutral-200 bg-white px-3 py-2 hover:bg-neutral-50">
+                      <Link href={item.href} onClick={() => { setSearchOpen(false); setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }} className="block rounded-lg border border-neutral-200 bg-white px-3 py-2 hover:bg-neutral-50">
                         <p className="text-sm font-semibold text-ink">{item.title}</p>
                         {item.subtitle ? <p className="text-xs text-neutral-500">{item.subtitle}</p> : null}
                       </Link>

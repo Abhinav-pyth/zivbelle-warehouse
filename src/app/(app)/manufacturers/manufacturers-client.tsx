@@ -12,7 +12,7 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 
-interface ManufacturerRow { id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; address: string | null; notes: string | null; isActive: boolean; createdAt: string; _count: { products: number } }
+interface ManufacturerRow { id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; address: string | null; notes: string | null; bankAccountHolder: string | null; bankName: string | null; bankAccountNumber: string | null; bankIfsc: string | null; bankBranch: string | null; upiId: string | null; isActive: boolean; createdAt: string; _count: { products: number } }
 
 export function ManufacturersClient({ initial, canWrite }: { initial: { items: ManufacturerRow[]; search: string }; canWrite: boolean }) {
   const router = useRouter();
@@ -48,7 +48,7 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
       <div className="table-wrap">
         {initial.items.length === 0 ? <EmptyState icon={Factory} title="No manufacturers found" description={initial.search ? 'Try another search.' : 'Add the manufacturers who make your footwear.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New manufacturer</Button> : undefined} /> : (
           <table className="data-table">
-            <thead><tr><th>Manufacturer</th><th>Contact person</th><th>Phone / Email</th><th>Address</th><th>Notes</th><th className="text-right">Products</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
+            <thead><tr><th>Manufacturer</th><th>Contact person</th><th>Phone / Email</th><th>Address</th><th>Bank account</th><th>Notes</th><th className="text-right">Products</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
             <tbody>
               {initial.items.map((m) => (
                 <tr key={m.id}>
@@ -56,6 +56,7 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
                   <td>{m.contactPerson ?? <span className="text-neutral-400">—</span>}</td>
                   <td className="text-xs">{m.phone ?? '—'}<br /><span className="text-neutral-500">{m.email ?? ''}</span></td>
                   <td className="max-w-[240px] text-xs text-neutral-600">{m.address ?? '—'}</td>
+                  <td className="text-xs">{m.bankAccountNumber ? <>{m.bankName ?? 'Bank'}<br /><span className="text-neutral-500">{m.bankAccountNumber}{m.bankIfsc ? ` · ${m.bankIfsc}` : ''}{m.upiId ? ` · UPI: ${m.upiId}` : ''}</span></> : <span className="text-neutral-400">—</span>}</td>
                   <td className="max-w-[200px] text-xs text-neutral-600">{m.notes ?? '—'}</td>
                   <td className="text-right tabular-nums">{m._count.products}</td>
                   <td><Badge variant={m.isActive ? 'success' : 'muted'}>{m.isActive ? 'Active' : 'Inactive'}</Badge></td>
@@ -78,7 +79,7 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
 
 function ManufacturerFormDialog({ manufacturer, onClose, onSaved }: { manufacturer: ManufacturerRow | null; onClose: () => void; onSaved: (message: string) => void }) {
   const isEdit = Boolean(manufacturer);
-  const [form, setForm] = React.useState({ name: manufacturer?.name ?? '', contactPerson: manufacturer?.contactPerson ?? '', phone: manufacturer?.phone ?? '', email: manufacturer?.email ?? '', address: manufacturer?.address ?? '', notes: manufacturer?.notes ?? '', isActive: manufacturer?.isActive ?? true });
+  const [form, setForm] = React.useState({ name: manufacturer?.name ?? '', contactPerson: manufacturer?.contactPerson ?? '', phone: manufacturer?.phone ?? '', email: manufacturer?.email ?? '', address: manufacturer?.address ?? '', notes: manufacturer?.notes ?? '', bankAccountHolder: manufacturer?.bankAccountHolder ?? '', bankName: manufacturer?.bankName ?? '', bankAccountNumber: manufacturer?.bankAccountNumber ?? '', bankIfsc: manufacturer?.bankIfsc ?? '', bankBranch: manufacturer?.bankBranch ?? '', upiId: manufacturer?.upiId ?? '', isActive: manufacturer?.isActive ?? true });
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const set = (k: keyof typeof form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
@@ -86,7 +87,7 @@ function ManufacturerFormDialog({ manufacturer, onClose, onSaved }: { manufactur
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError(''); setBusy(true);
     try {
-      const payload = { name: form.name, contactPerson: form.contactPerson || null, phone: form.phone || null, email: form.email || null, address: form.address || null, notes: form.notes || null, isActive: form.isActive };
+      const payload = { name: form.name, contactPerson: form.contactPerson || null, phone: form.phone || null, email: form.email || null, address: form.address || null, notes: form.notes || null, bankAccountHolder: form.bankAccountHolder || null, bankName: form.bankName || null, bankAccountNumber: form.bankAccountNumber || null, bankIfsc: form.bankIfsc || null, bankBranch: form.bankBranch || null, upiId: form.upiId || null, isActive: form.isActive };
       if (isEdit) { await apiFetch(`/api/manufacturers/${manufacturer!.id}`, { method: 'PUT', json: payload }); onSaved('Manufacturer updated.'); }
       else { await apiFetch('/api/manufacturers', { method: 'POST', json: payload }); onSaved('Manufacturer created.'); }
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not save manufacturer.'); } finally { setBusy(false); }
@@ -102,6 +103,12 @@ function ManufacturerFormDialog({ manufacturer, onClose, onSaved }: { manufactur
           <Field label="Phone" htmlFor="mfg-phone"><Input id="mfg-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
           <Field label="Email" htmlFor="mfg-email"><Input id="mfg-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} /></Field>
           <Field label="Address" htmlFor="mfg-address"><Input id="mfg-address" value={form.address} onChange={(e) => set('address', e.target.value)} /></Field>
+          <Field label="Account holder" htmlFor="mfg-bank-holder"><Input id="mfg-bank-holder" value={form.bankAccountHolder} onChange={(e) => set('bankAccountHolder', e.target.value)} /></Field>
+          <Field label="Bank name" htmlFor="mfg-bank-name"><Input id="mfg-bank-name" value={form.bankName} onChange={(e) => set('bankName', e.target.value)} /></Field>
+          <Field label="Account number" htmlFor="mfg-bank-number"><Input id="mfg-bank-number" value={form.bankAccountNumber} onChange={(e) => set('bankAccountNumber', e.target.value)} /></Field>
+          <Field label="IFSC" htmlFor="mfg-bank-ifsc"><Input id="mfg-bank-ifsc" value={form.bankIfsc} onChange={(e) => set('bankIfsc', e.target.value)} /></Field>
+          <Field label="Branch" htmlFor="mfg-bank-branch"><Input id="mfg-bank-branch" value={form.bankBranch} onChange={(e) => set('bankBranch', e.target.value)} /></Field>
+          <Field label="UPI ID" htmlFor="mfg-upi"><Input id="mfg-upi" value={form.upiId} onChange={(e) => set('upiId', e.target.value)} /></Field>
           <Field label="Notes" htmlFor="mfg-notes" className="sm:col-span-2"><Textarea id="mfg-notes" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
         </div>
         {isEdit ? <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} /> Manufacturer is active</label> : null}

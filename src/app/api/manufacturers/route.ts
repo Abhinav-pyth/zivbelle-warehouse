@@ -14,6 +14,12 @@ const manufacturerSchema = z.object({
   email: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
   address: z.string().trim().max(500).nullable().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
+  bankAccountHolder: z.string().trim().max(150).nullable().optional(),
+  bankName: z.string().trim().max(100).nullable().optional(),
+  bankAccountNumber: z.string().trim().max(40).nullable().optional(),
+  bankIfsc: z.string().trim().max(20).nullable().optional(),
+  bankBranch: z.string().trim().max(100).nullable().optional(),
+  upiId: z.string().trim().max(100).nullable().optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -46,7 +52,7 @@ export async function POST(request: Request) {
       if (dup.deletedAt) {
         const restored = await prisma.manufacturer.update({
           where: { id: dup.id },
-          data: { deletedAt: null, isActive: body.isActive ?? true, contactPerson: body.contactPerson || null, phone: body.phone || null, email: body.email || null, address: body.address || null, notes: body.notes || null },
+          data: { deletedAt: null, isActive: body.isActive ?? true, contactPerson: body.contactPerson || null, phone: body.phone || null, email: body.email || null, address: body.address || null, notes: body.notes || null, bankAccountHolder: body.bankAccountHolder || null, bankName: body.bankName || null, bankAccountNumber: body.bankAccountNumber || null, bankIfsc: body.bankIfsc || null, bankBranch: body.bankBranch || null, upiId: body.upiId || null },
         });
         return NextResponse.json(serialize({ manufacturer: restored }), { status: 201 });
       }
@@ -56,6 +62,9 @@ export async function POST(request: Request) {
       data: {
         name: body.name, contactPerson: body.contactPerson || null, phone: body.phone || null,
         email: body.email || null, address: body.address || null, notes: body.notes || null,
+        bankAccountHolder: body.bankAccountHolder || null, bankName: body.bankName || null,
+        bankAccountNumber: body.bankAccountNumber || null, bankIfsc: body.bankIfsc || null,
+        bankBranch: body.bankBranch || null, upiId: body.upiId || null,
         isActive: body.isActive ?? true,
       },
     });

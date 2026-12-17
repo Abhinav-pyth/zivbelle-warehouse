@@ -1,0 +1,1258 @@
+{
+  "manufacturers": [
+    {
+      "name": "Wasim",
+      "contactPerson": null,
+      "phone": null,
+      "email": null,
+      "address": null,
+      "notes": null,
+      "bankAccountHolder": null,
+      "bankName": null,
+      "bankAccountNumber": null,
+      "bankIfsc": null,
+      "bankBranch": null,
+      "upiId": null,
+      "isActive": true
+    },
+    {
+      "name": "Aamir sohel",
+      "contactPerson": null,
+      "phone": null,
+      "email": null,
+      "address": null,
+      "notes": null,
+      "bankAccountHolder": null,
+      "bankName": null,
+      "bankAccountNumber": null,
+      "bankIfsc": null,
+      "bankBranch": null,
+      "upiId": null,
+      "isActive": true
+    }
+  ],
+  "products": [
+    {
+      "name": "AIRA",
+      "designCode": "AIRA",
+      "categoryName": "Flats",
+      "manufacturerName": "Wasim",
+      "brand": "ZIVBELLE",
+      "description": "Orthopedic comfort flat sandal",
+      "imageUrl": "/products/aira-beige.jpg",
+      "costPrice": 260,
+      "sellingPrice": 650,
+      "mrp": 1040,
+      "hsnCode": "6402",
+      "gstRate": 5,
+      "isActive": true,
+      "variants": [
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 12",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 12",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 12",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Tan",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Tan",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Tan",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Tan",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Tan",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Tan",
+          "sizeLabel": "UK 12",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        }
+      ]
+    },
+    {
+      "name": "ELARA",
+      "designCode": "ELARA",
+      "categoryName": "Heels",
+      "manufacturerName": "Aamir sohel",
+      "brand": "ZIVBELLE",
+      "description": "Block heel sandals",
+      "imageUrl": "/products/elara-beige.jpg",
+      "costPrice": 400,
+      "sellingPrice": 1000,
+      "mrp": 1600,
+      "hsnCode": "6402",
+      "gstRate": 5,
+      "isActive": true,
+      "variants": [
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 7",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 8",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 9",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 10",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 11",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 12",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 7",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 8",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 9",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 10",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 11",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 12",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 7",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 8",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 9",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 10",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 11",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 12",
+          "costPrice": 400,
+          "sellingPrice": 1000,
+          "mrp": 1600,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        }
+      ]
+    },
+    {
+      "name": "MIRA",
+      "designCode": "MIRA",
+      "categoryName": "Flats",
+      "manufacturerName": "Wasim",
+      "brand": "ZIVBELLE",
+      "description": "Orthopedic comfort flat sandal",
+      "imageUrl": "/products/mira-beige.jpg",
+      "costPrice": 260,
+      "sellingPrice": 650,
+      "mrp": 1040,
+      "hsnCode": "6402",
+      "gstRate": 5,
+      "isActive": true,
+      "variants": [
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 12",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Taupe",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Taupe",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Taupe",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Taupe",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Taupe",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Taupe",
+          "sizeLabel": "UK 12",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 12",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Rose Pink",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Rose Pink",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Rose Pink",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Rose Pink",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Rose Pink",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Rose Pink",
+          "sizeLabel": "UK 12",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        }
+      ]
+    },
+    {
+      "name": "NOVA",
+      "designCode": "NOVA",
+      "categoryName": "Flats",
+      "manufacturerName": "Aamir sohel",
+      "brand": "ZIVBELLE",
+      "description": "Slip-on flat sandal",
+      "imageUrl": "/products/nova-pink.jpg",
+      "costPrice": 260,
+      "sellingPrice": 650,
+      "mrp": 1040,
+      "hsnCode": "6402",
+      "gstRate": 5,
+      "isActive": true,
+      "variants": [
+        {
+          "colourName": "Blue",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Blue",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Blue",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Blue",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 8",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 9",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 10",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 11",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Blue",
+          "sizeLabel": "UK 7",
+          "costPrice": 260,
+          "sellingPrice": 650,
+          "mrp": 1040,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        }
+      ]
+    },
+    {
+      "name": "RIVA",
+      "designCode": "RIVA",
+      "categoryName": "Flats",
+      "manufacturerName": "Wasim",
+      "brand": "ZIVBELLE",
+      "description": "Flat sandal with ankle strap",
+      "imageUrl": "/products/riva-black.jpg",
+      "costPrice": 240,
+      "sellingPrice": 600,
+      "mrp": 960,
+      "hsnCode": "6402",
+      "gstRate": 5,
+      "isActive": true,
+      "variants": [
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 7",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 8",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 9",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 10",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 11",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Black",
+          "sizeLabel": "UK 12",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 7",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 8",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 9",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 10",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 11",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 12",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 7",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 8",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 9",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 10",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 11",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Pink",
+          "sizeLabel": "UK 12",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 7",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 8",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 9",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 10",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 11",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 12",
+          "costPrice": 240,
+          "sellingPrice": 600,
+          "mrp": 960,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        }
+      ]
+    },
+    {
+      "name": "TERRA",
+      "designCode": "TERRA",
+      "categoryName": "Sandals",
+      "manufacturerName": "Aamir sohel",
+      "brand": "ZIVBELLE",
+      "description": "Cork sandal",
+      "imageUrl": "/products/terra-beige.jpg",
+      "costPrice": 450,
+      "sellingPrice": 1125,
+      "mrp": 1800,
+      "hsnCode": "6402",
+      "gstRate": 5,
+      "isActive": true,
+      "variants": [
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 7",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 8",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 9",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 10",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 11",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Beige",
+          "sizeLabel": "UK 12",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 7",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 8",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 9",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 8
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 10",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 11",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        },
+        {
+          "colourName": "Olive",
+          "sizeLabel": "UK 12",
+          "costPrice": 450,
+          "sellingPrice": 1125,
+          "mrp": 1800,
+          "reorderLevel": 5,
+          "locationCode": null,
+          "openingStock": 4
+        }
+      ]
+    }
+  ]
+}
