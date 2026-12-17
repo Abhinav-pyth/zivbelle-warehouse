@@ -1,0 +1,570 @@
+'use client';
+
+import * as React from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Ban, CheckCircle2, Download, Eye, FileText, PackageCheck, Plus, Search, Truck, Upload } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge, statusVariant } from '@/components/ui/badge';
+import { Dialog } from '@/components/ui/dialog';
+import { Field, Input, Select, Textarea } from '@/components/ui/form';
+import { Alert, EmptyState, PageHeader, Spinner } from '@/components/ui/feedback';
+import { useToast } from '@/components/ui/toast';
+import { apiFetch, apiUpload } from '@/lib/client';
+import { formatCurrency, formatDate } from '@/lib/utils';
+import { SALES_MONEY_KINDS, SALES_MONEY_LABEL, salesMoneySummary } from '@/lib/account-math';
+
+interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; unitPrice: number; lineTotal: number; variant: { sku: string; product: { id: string; name: string; designCode: string }; colour: { name: string }; size: { label: string } } }
+interface ShipmentRow { id: string; courier: string; awbNumber: string; trackingStatus: string; createdAt: string; labelFileName: string | null; labelSizeBytes: number | null; labelUploadedAt: string | null }
+interface OrderRow {
+  id: string; orderNumber: string; externalOrderId: string | null; channel: { id: string; code: string; name: string };
+  customer: { id: string; name: string; phone: string; email: string | null; addressLine1: string; addressLine2: string | null; city: string; state: string; pincode: string; country: string };
+  orderDate: string; status: string; paymentStatus: string; paymentMethod: string | null; subtotal: number; shippingCharges: number; discount: number; totalAmount: number;
+  courier: string | null; awbNumber: string | null; trackingStatus: string | null; notes: string | null; packedAt: string | null; dispatchedAt: string | null; createdAt: string;
+  createdBy: { id: string; name: string } | null; packedBy: { id: string; name: string } | null; items: OrderItemRow[]; shipments: ShipmentRow[];
+}
+interface ChannelOpt { id: string; code: string; name: string; requiresExternalId: boolean }
+interface VariantOpt { id: string; sku: string; sellingPrice: number; available: number; label: string }
+interface Perms { write: boolean; reserve: boolean; pick: boolean; pack: boolean; dispatch: boolean; cancel: boolean; money: boolean }
+interface BankOpt { id: string; bankName: string; accountNumber: string; isPrimary: boolean }
+interface OrderMoneyRow { id: string; kind: string; amount: number; bankAccountId: string | null; bankAccountName: string | null; transactionId: string | null; occurredOn: string; notes: string | null }
+interface Filters { search: string; status: string; channelId: string; from: string; to: string }
+interface ListData { items: OrderRow[]; total: number; page: number; pageSize: number; filters: Filters }
+
+const STATUSES = ['NEW', 'CONFIRMED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
+const FLOW = ['NEW', 'CONFIRMED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'SHIPPED', 'DELIVERED'];
+
+export function OrdersClient({ initial, channels, variants, bankAccounts, perms }: { initial: ListData; channels: ChannelOpt[]; variants: VariantOpt[]; bankAccounts: BankOpt[]; perms: Perms }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [filters, setFilters] = React.useState<Filters>(initial.filters);
+  const [detailId, setDetailId] = React.useState<string | null>(null);
+  const [detail, setDetail] = React.useState<OrderRow | null>(null);
+  const [detailLoading, setDetailLoading] = React.useState(false);
+  const [newOpen, setNewOpen] = React.useState(false);
+  const [importOpen, setImportOpen] = React.useState(false);
+
+  function navigate(page = 1, f: Filters = filters) {
+    const params = new URLSearchParams();
+    (Object.keys(f) as (keyof Filters)[]).forEach((k) => { if (f[k]) params.set(k, f[k]); });
+    if (page > 1) params.set('page', String(page));
+    router.push(`/orders${params.toString() ? `?${params.toString()}` : ''}`);
+  }
+
+  async function openOrder(id: string) {
+    setDetailId(id); setDetail(initial.items.find((o) => o.id === id) ?? null); setDetailLoading(true);
+    try {
+      const res = await apiFetch<{ order: OrderRow }>(`/api/orders/${id}`);
+      setDetail(res.order);
+    } catch (err) { toast(err instanceof Error ? err.message : 'Could not load order.', 'error'); setDetailId(null); } finally { setDetailLoading(false); }
+  }
+
+  const pages = Math.max(1, Math.ceil(initial.total / initial.pageSize));
+
+  return (
+    <div>
+      <PageHeader
+        title="Orders"
+        description="Website and marketplace orders. Reserve stock, then pick and pack with barcode verification."
+        actions={
+          <>
+            {perms.write ? <Button variant="secondary" onClick={() => setImportOpen(true)}><Upload /> Import CSV / Excel</Button> : null}
+            {perms.write ? <Button onClick={() => setNewOpen(true)}><Plus /> New order</Button> : null}
+          </>
+        }
+      />
+
+      <Card className="mb-4">
+        <CardContent className="px-4 py-3.5">
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
+            <div className="relative min-w-[210px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+              <Input value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} placeholder="Order no, marketplace order ID, AWB, customer name or phone" className="pl-9" aria-label="Search orders" />
+            </div>
+            <Select value={filters.status} onChange={(e) => { const f = { ...filters, status: e.target.value }; setFilters(f); navigate(1, f); }} className="w-[150px]" aria-label="Filter by status">
+              <option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </Select>
+            <Select value={filters.channelId} onChange={(e) => { const f = { ...filters, channelId: e.target.value }; setFilters(f); navigate(1, f); }} className="w-[150px]" aria-label="Filter by channel">
+              <option value="">All channels</option>{channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+            <div><label htmlFor="ord-from" className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-neutral-500">From</label><Input id="ord-from" type="date" value={filters.from} onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))} className="h-10 w-[140px]" /></div>
+            <div><label htmlFor="ord-to" className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-neutral-500">To</label><Input id="ord-to" type="date" value={filters.to} onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value }))} className="h-10 w-[140px]" /></div>
+            <Button type="submit" variant="secondary">Apply</Button>
+            {Object.values(filters).some(Boolean) ? <Button type="button" variant="ghost" onClick={() => { const f = { search: '', status: '', channelId: '', from: '', to: '' }; setFilters(f); navigate(1, f); }}>Clear</Button> : null}
+          </form>
+        </CardContent>
+      </Card>
+
+      <div className="table-wrap">
+        {initial.items.length === 0 ? (
+          <EmptyState icon={PackageCheck} title="No orders found" description={Object.values(filters).some(Boolean) ? 'Try different filters or clear the search.' : 'Create a manual order, import a marketplace CSV, or connect the website webhook.'} action={perms.write ? <Button onClick={() => setNewOpen(true)}><Plus /> New order</Button> : undefined} />
+        ) : (
+          <table className="data-table">
+            <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th className="text-right">Total</th><th>Payment</th><th>Status</th><th>Courier / AWB</th><th className="text-right">Action</th></tr></thead>
+            <tbody>
+              {initial.items.map((o) => (
+                <tr key={o.id}>
+                  <td><p className="font-mono text-xs font-bold text-ink">{o.orderNumber}</p><p className="mt-0.5 text-xs text-neutral-500">{o.channel.name}{o.externalOrderId ? ` · ${o.externalOrderId}` : ''}</p><p className="text-[11px] text-neutral-400">{formatDate(o.orderDate, true)}</p></td>
+                  <td><p className="font-semibold">{o.customer.name}</p><p className="text-xs text-neutral-500">{o.customer.phone} · {o.customer.city}</p></td>
+                  <td className="max-w-[260px]"><p className="text-xs font-semibold">{o.items.reduce((s, i) => s + i.quantity, 0)} unit(s) · {o.items.length} line(s)</p><p className="truncate text-xs text-neutral-500">{o.items.map((i) => `${i.skuSnapshot} × ${i.quantity}`).join(', ')}</p></td>
+                  <td className="text-right font-semibold tabular-nums">{formatCurrency(o.totalAmount)}</td>
+                  <td><Badge variant={statusVariant(o.paymentStatus)}>{o.paymentStatus}</Badge></td>
+                  <td><Badge variant={statusVariant(o.status)}>{o.status}</Badge></td>
+                  <td className="text-xs">{o.awbNumber ? <><span className="font-semibold">{o.courier}</span><br /><span className="font-mono">{o.awbNumber}</span></> : <span className="text-neutral-400">Not dispatched</span>}</td>
+                  <td className="text-right"><Button size="sm" variant="secondary" onClick={() => openOrder(o.id)}><Eye /> View</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-neutral-500">
+        <span>Showing {initial.items.length === 0 ? 0 : (initial.page - 1) * initial.pageSize + 1}–{Math.min(initial.page * initial.pageSize, initial.total)} of {initial.total} orders</span>
+        <div className="flex items-center gap-2"><Button size="sm" variant="secondary" disabled={initial.page <= 1} onClick={() => navigate(initial.page - 1)}>Previous</Button><span className="text-xs">Page {initial.page} of {pages}</span><Button size="sm" variant="secondary" disabled={initial.page >= pages} onClick={() => navigate(initial.page + 1)}>Next</Button></div>
+      </div>
+
+      {detailId ? (
+        <OrderDetailDialog
+          order={detail} loading={detailLoading} perms={perms} bankAccounts={bankAccounts}
+          onClose={() => { setDetailId(null); setDetail(null); }}
+          onUpdated={(order, message) => { setDetail(order); if (message) toast(message, 'success'); router.refresh(); }}
+        />
+      ) : null}
+      {newOpen ? <NewOrderDialog channels={channels} variants={variants} onClose={() => setNewOpen(false)} onCreated={(msg) => { toast(msg, 'success'); setNewOpen(false); router.refresh(); }} /> : null}
+      <ImportOrdersDialog open={importOpen} onClose={() => setImportOpen(false)} onImported={() => router.refresh()} />
+    </div>
+  );
+}
+
+function OrderDetailDialog({ order, loading, perms, bankAccounts, onClose, onUpdated }: { order: OrderRow | null; loading: boolean; perms: Perms; bankAccounts: BankOpt[]; onClose: () => void; onUpdated: (order: OrderRow, message?: string) => void }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [error, setError] = React.useState('');
+  const [message, setMessage] = React.useState('');
+  const [courier, setCourier] = React.useState(order?.courier ?? order?.shipments[0]?.courier ?? '');
+  const [awb, setAwb] = React.useState(order?.awbNumber ?? order?.shipments[0]?.awbNumber ?? '');
+  const [confirmCancel, setConfirmCancel] = React.useState(false);
+  const [cancelReason, setCancelReason] = React.useState('');
+  // Sales money: order income, courier fees and refunds (Accounts)
+  const [moneyRows, setMoneyRows] = React.useState<OrderMoneyRow[]>([]);
+  const [moneyKind, setMoneyKind] = React.useState('INCOME');
+  const [moneyAmount, setMoneyAmount] = React.useState(order ? String(order.totalAmount) : '');
+  const [moneyBank, setMoneyBank] = React.useState(bankAccounts.find((b) => b.isPrimary)?.id ?? '');
+  const [moneyTxn, setMoneyTxn] = React.useState('');
+  const [moneyDate, setMoneyDate] = React.useState(new Date().toISOString().slice(0, 10));
+  const [moneyNotes, setMoneyNotes] = React.useState('');
+  const [moneyError, setMoneyError] = React.useState('');
+  const [moneyBusy, setMoneyBusy] = React.useState(false);
+  const moneyTotals = React.useMemo(() => salesMoneySummary(moneyRows), [moneyRows]);
+  const orderId = order?.id;
+
+  const loadMoney = React.useCallback(async () => {
+    if (!perms.money || !orderId) return;
+    try {
+      const res = await apiFetch<{ items: OrderMoneyRow[] }>(`/api/orders/${orderId}/money`);
+      setMoneyRows(res.items);
+    } catch { /* The section stays empty if the list cannot load. */ }
+  }, [perms.money, orderId]);
+
+  React.useEffect(() => {
+    setError(''); setMessage(''); setConfirmCancel(false);
+    setCourier(order?.courier ?? order?.shipments[0]?.courier ?? '');
+    setAwb(order?.awbNumber ?? order?.shipments[0]?.awbNumber ?? '');
+    setMoneyRows([]); setMoneyError(''); setMoneyKind('INCOME');
+    setMoneyAmount(order ? String(order.totalAmount) : ''); setMoneyTxn(''); setMoneyNotes('');
+    setMoneyDate(new Date().toISOString().slice(0, 10));
+  }, [order?.id]);
+
+  React.useEffect(() => { void loadMoney(); }, [loadMoney]);
+
+  async function recordMoney(e: React.FormEvent) {
+    e.preventDefault(); if (!order) return;
+    setMoneyError(''); setMoneyBusy(true);
+    try {
+      await apiFetch(`/api/orders/${order.id}/money`, {
+        method: 'POST',
+        json: { kind: moneyKind, amount: Number(moneyAmount), bankAccountId: moneyBank || null, transactionId: moneyTxn.trim() || null, occurredOn: moneyDate || null, notes: moneyNotes || null },
+      });
+      toast(`${SALES_MONEY_LABEL[moneyKind] ?? 'Money'} recorded in Accounts.`, 'success');
+      setMoneyTxn(''); setMoneyNotes('');
+      if (moneyKind === 'INCOME') setMoneyAmount('');
+      await loadMoney(); router.refresh();
+    } catch (err) { setMoneyError(err instanceof Error ? err.message : 'Could not record money.'); } finally { setMoneyBusy(false); }
+  }
+
+  async function removeMoney(id: string) {
+    setMoneyError('');
+    try {
+      await apiFetch(`/api/order-money/${id}`, { method: 'DELETE' });
+      toast('Money entry removed.', 'success');
+      await loadMoney(); router.refresh();
+    } catch (err) { setMoneyError(err instanceof Error ? err.message : 'Could not remove money entry.'); }
+  }
+
+  if (!order) {
+    return (
+      <Dialog open onClose={onClose} title="Order details" size="lg">
+        {loading ? <div className="flex items-center justify-center gap-2 py-10 text-sm text-neutral-500"><Spinner /> Loading order…</div> : <Alert variant="error">Order could not be loaded.</Alert>}
+      </Dialog>
+    );
+  }
+
+  async function run(action: 'reserve' | 'cancel' | 'deliver') {
+    setBusy(action); setError(''); setMessage('');
+    try {
+      const res = await apiFetch<{ order: OrderRow; message: string }>(`/api/orders/${order!.id}/${action}`, { method: 'POST', json: action === 'cancel' ? { reason: cancelReason || undefined } : {} });
+      setConfirmCancel(false);
+      onUpdated(res.order, res.message);
+      setMessage(res.message);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Action failed.'); toast(err instanceof Error ? err.message : 'Action failed.', 'error'); } finally { setBusy(null); }
+  }
+
+  async function dispatch(e: React.FormEvent) {
+    e.preventDefault(); setError(''); setMessage('');
+    setBusy('dispatch');
+    try {
+      const res = await apiFetch<{ order: OrderRow; message: string }>(`/api/orders/${order!.id}/dispatch`, { method: 'POST', json: { courier, awbNumber: awb } });
+      onUpdated(res.order, res.message);
+      setMessage(res.message);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Dispatch failed.'); toast(err instanceof Error ? err.message : 'Dispatch failed.', 'error'); } finally { setBusy(null); }
+  }
+
+  const flowIndex = FLOW.indexOf(order.status);
+  const canSlip = !['NEW', 'CANCELLED'].includes(order.status);
+  const openPickUrl = `/picking?order=${order.id}`;
+
+  return (
+    <Dialog open onClose={onClose} title={`Order ${order.orderNumber}`} description={`${order.channel.name}${order.externalOrderId ? ` · ${order.externalOrderId}` : ''} · ${formatDate(order.orderDate, true)}`} size="xl"
+      footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+      <div className="space-y-4">
+        {loading ? <div className="flex items-center gap-2 text-xs text-neutral-500"><Spinner className="h-4 w-4" /> Refreshing latest order state…</div> : null}
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        {message ? <Alert variant="success">{message}</Alert> : null}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={statusVariant(order.status)}>{order.status}</Badge>
+          <Badge variant={statusVariant(order.paymentStatus)}>{order.paymentStatus}</Badge>
+          {order.paymentMethod ? <Badge variant="outline">{order.paymentMethod}</Badge> : null}
+          {order.awbNumber ? <Badge variant="outline">{order.courier} · {order.awbNumber}</Badge> : null}
+        </div>
+
+        {order.status === 'CANCELLED' ? (
+          <Alert variant="error" title="Order cancelled">Cancelled orders cannot be reserved, picked or dispatched. Any reserved stock was released back to available stock.</Alert>
+        ) : (
+          <ol className="flex flex-wrap gap-1.5">
+            {FLOW.map((step, i) => (
+              <li key={step} className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${i < flowIndex ? 'bg-neutral-900 text-white' : i === flowIndex ? 'bg-neutral-900 text-white ring-2 ring-neutral-900 ring-offset-2' : 'bg-neutral-100 text-neutral-400'}`}>
+                {i < flowIndex ? <CheckCircle2 className="h-3 w-3" /> : null}{step}
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-neutral-200 p-4">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Customer &amp; shipping address</p>
+            <p className="text-sm font-semibold">{order.customer.name}</p>
+            <p className="text-sm text-neutral-600">{order.customer.addressLine1}{order.customer.addressLine2 ? `, ${order.customer.addressLine2}` : ''}</p>
+            <p className="text-sm text-neutral-600">{order.customer.city}, {order.customer.state} - {order.customer.pincode}, {order.customer.country}</p>
+            <p className="mt-1 text-sm text-neutral-600">Phone: {order.customer.phone}{order.customer.email ? ` · ${order.customer.email}` : ''}</p>
+          </div>
+          <div className="rounded-xl border border-neutral-200 p-4">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Order summary</p>
+            <dl className="space-y-1 text-sm">
+              <div className="flex justify-between"><dt className="text-neutral-500">Subtotal</dt><dd className="tabular-nums">{formatCurrency(order.subtotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-neutral-500">Shipping</dt><dd className="tabular-nums">{formatCurrency(order.shippingCharges)}</dd></div>
+              <div className="flex justify-between"><dt className="text-neutral-500">Discount</dt><dd className="tabular-nums">− {formatCurrency(order.discount)}</dd></div>
+              <div className="flex justify-between border-t border-neutral-200 pt-1.5 font-bold"><dt>Total</dt><dd className="tabular-nums">{formatCurrency(order.totalAmount)}</dd></div>
+            </dl>
+            <p className="mt-2 text-xs text-neutral-500">Created by {order.createdBy?.name ?? 'Website / import'}{order.packedBy ? ` · Packed by ${order.packedBy.name}` : ''}{order.packedAt ? ` at ${formatDate(order.packedAt, true)}` : ''}</p>
+            {order.notes ? <p className="mt-1.5 text-xs text-neutral-600">Notes: {order.notes}</p> : null}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-neutral-200">
+          <table className="data-table">
+            <thead><tr><th>SKU / Product</th><th>Variant</th><th className="text-right">Qty</th><th className="text-right">Picked</th><th className="text-right">Packed</th><th className="text-right">Unit price</th><th className="text-right">Line total</th></tr></thead>
+            <tbody>
+              {order.items.map((i) => (
+                <tr key={i.id}>
+                  <td><p className="font-mono text-xs font-bold">{i.skuSnapshot}</p><p className="text-sm">{i.productNameSnapshot}</p></td>
+                  <td className="whitespace-nowrap text-sm">{i.variantLabelSnapshot}</td>
+                  <td className="text-right font-semibold tabular-nums">{i.quantity}</td>
+                  <td className={`text-right tabular-nums ${i.pickedQty >= i.quantity ? 'font-semibold text-emerald-700' : 'text-neutral-600'}`}>{i.pickedQty}/{i.quantity}</td>
+                  <td className={`text-right tabular-nums ${i.packedQty >= i.quantity ? 'font-semibold text-emerald-700' : 'text-neutral-600'}`}>{i.packedQty}/{i.quantity}</td>
+                  <td className="text-right tabular-nums">{formatCurrency(i.unitPrice)}</td>
+                  <td className="text-right font-semibold tabular-nums">{formatCurrency(i.lineTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {order.status === 'NEW' && perms.reserve ? <Button loading={busy === 'reserve'} disabled={Boolean(busy)} onClick={() => run('reserve')}><CheckCircle2 /> Reserve stock ({order.items.reduce((s, i) => s + i.quantity, 0)} units)</Button> : null}
+          {order.status === 'NEW' && !perms.reserve ? <p className="text-sm text-neutral-500">This order is waiting for stock reservation by a manager or permitted user.</p> : null}
+          {['CONFIRMED', 'PICKING'].includes(order.status) && perms.pick ? <Button onClick={() => { onClose(); router.push(openPickUrl); }}><PackageCheck /> Open picking</Button> : null}
+          {['PICKED', 'PACKING'].includes(order.status) && perms.pack ? <Button onClick={() => { onClose(); router.push(`${openPickUrl}&tab=packing`); }}><PackageCheck /> Open packing</Button> : null}
+          {['CONFIRMED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'SHIPPED', 'DELIVERED'].includes(order.status) ? (
+            <a href={`/api/orders/${order.id}/packing-slip`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 text-sm font-semibold text-ink hover:bg-neutral-100"><FileText className="h-4 w-4" /> Packing slip PDF</a>
+          ) : null}
+          <a href={`/api/orders/${order.id}/invoice`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 text-sm font-semibold text-ink hover:bg-neutral-100"><FileText className="h-4 w-4" /> GST invoice PDF</a>
+          {['SHIPPED', 'DELIVERED'].includes(order.status) ? <Link href="/shipping" className="inline-flex h-10 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 text-sm font-semibold text-ink hover:bg-neutral-100"><Truck className="h-4 w-4" /> Shipping labels</Link> : null}
+          {order.status === 'SHIPPED' && perms.dispatch ? <Button variant="secondary" loading={busy === 'deliver'} disabled={Boolean(busy)} onClick={() => run('deliver')}><CheckCircle2 /> Mark delivered</Button> : null}
+        </div>
+
+        {order.status === 'PACKED' && perms.dispatch ? (
+          <form onSubmit={dispatch} className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+            <p className="text-sm font-semibold">Dispatch this order</p>
+            <p className="mt-0.5 text-xs text-neutral-500">Enter the real courier name and AWB / tracking number from the courier. The app never generates an AWB. Dispatch reduces on-hand and reserved stock and records a SALE movement.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <Field label="Courier" htmlFor="dispatch-courier"><Input id="dispatch-courier" required value={courier} onChange={(e) => setCourier(e.target.value)} placeholder="Delhivery, Blue Dart, India Post…" /></Field>
+              <Field label="AWB / tracking number" htmlFor="dispatch-awb"><Input id="dispatch-awb" required value={awb} onChange={(e) => setAwb(e.target.value)} placeholder="From courier manifest" className="font-mono" /></Field>
+              <Button type="submit" loading={busy === 'dispatch'} disabled={Boolean(busy)}><Truck /> Dispatch order</Button>
+            </div>
+          </form>
+        ) : null}
+        {order.status === 'PACKED' && !perms.dispatch ? <p className="text-sm text-neutral-500">Packing is complete. A manager or administrator must dispatch the order.</p> : null}
+
+        {order.shipments.length > 0 ? (
+          <div className="rounded-xl border border-neutral-200 p-4">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Shipments</p>
+            <ul className="space-y-1.5 text-sm">
+              {order.shipments.map((s) => <li key={s.id} className="flex flex-wrap items-center justify-between gap-2"><span><strong>{s.courier}</strong> · <span className="font-mono text-xs">{s.awbNumber}</span> · {s.trackingStatus}</span><span className="text-xs text-neutral-500">{s.labelFileName ? `Label uploaded: ${s.labelFileName}` : 'No uploaded courier PDF'}</span></li>)}
+            </ul>
+          </div>
+        ) : null}
+
+        {perms.money ? (
+          <div className="rounded-xl border border-neutral-200 p-4">
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Sales money (Accounts)</p>
+            <p className="text-xs text-neutral-500">Record the money this order brings in and the money it costs: order income, courier fee and refunds. Linked bank accounts include these in their balance.</p>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">
+              <span className="rounded-md bg-neutral-100 px-2.5 py-1">Income <strong className="tabular-nums text-emerald-700">{formatCurrency(moneyTotals.income)}</strong></span>
+              <span className="rounded-md bg-neutral-100 px-2.5 py-1">Courier fees <strong className="tabular-nums text-red-700">{formatCurrency(moneyTotals.courierFees)}</strong></span>
+              <span className="rounded-md bg-neutral-100 px-2.5 py-1">Refunds <strong className="tabular-nums text-red-700">{formatCurrency(moneyTotals.refunds)}</strong></span>
+              <span className="rounded-md bg-neutral-100 px-2.5 py-1">Net <strong className={`tabular-nums ${moneyTotals.net < 0 ? 'text-red-700' : 'text-ink'}`}>{formatCurrency(moneyTotals.net)}</strong></span>
+            </div>
+            {moneyRows.length > 0 ? (
+              <ul className="mt-3 space-y-1.5 text-sm">
+                {moneyRows.map((m) => {
+                  const isIncome = m.kind === 'INCOME';
+                  return (
+                    <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-neutral-50 px-3 py-2">
+                      <span>
+                        <strong>{SALES_MONEY_LABEL[m.kind] ?? m.kind}</strong> · <span className={`tabular-nums ${isIncome ? 'text-emerald-700' : 'text-red-700'}`}>{isIncome ? '+' : '−'}{formatCurrency(m.amount)}</span>
+                        <span className="block text-xs text-neutral-500">{new Date(m.occurredOn).toLocaleDateString('en-IN')} · {m.bankAccountName ?? 'Cash / not linked'}{m.transactionId ? ` · ${m.transactionId}` : ''}{m.notes ? ` · ${m.notes}` : ''}</span>
+                      </span>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => removeMoney(m.id)} aria-label="Remove money entry"><Ban className="h-4 w-4 text-red-600" /></Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            {moneyError ? <div className="mt-3"><Alert variant="error">{moneyError}</Alert></div> : null}
+            <form onSubmit={recordMoney} className="mt-3 grid gap-3 rounded-lg border border-neutral-200 bg-neutral-50 p-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Money type" htmlFor="om-kind">
+                <Select id="om-kind" value={moneyKind} onChange={(e) => { const k = e.target.value; setMoneyKind(k); setMoneyAmount(k === 'COURIER_FEE' ? '' : String(order.totalAmount)); }}>
+                  {SALES_MONEY_KINDS.map((k) => <option key={k} value={k}>{SALES_MONEY_LABEL[k]}</option>)}
+                </Select>
+              </Field>
+              <Field label="Amount (Rs.)" htmlFor="om-amount"><Input id="om-amount" type="number" step="0.01" min="0" required value={moneyAmount} onChange={(e) => setMoneyAmount(e.target.value)} /></Field>
+              <Field label="Bank account" htmlFor="om-bank">
+                <Select id="om-bank" value={moneyBank} onChange={(e) => setMoneyBank(e.target.value)}>
+                  <option value="">Cash / not linked</option>
+                  {bankAccounts.map((b) => <option key={b.id} value={b.id}>{b.bankName} · {b.accountNumber}</option>)}
+                </Select>
+              </Field>
+              <Field label="Date" htmlFor="om-date"><Input id="om-date" type="date" value={moneyDate} onChange={(e) => setMoneyDate(e.target.value)} /></Field>
+              <Field label="Transaction ID" htmlFor="om-txn"><Input id="om-txn" value={moneyTxn} onChange={(e) => setMoneyTxn(e.target.value)} placeholder="Bank ref / UPI txn id" /></Field>
+              <Field label="Notes" htmlFor="om-notes"><Input id="om-notes" value={moneyNotes} onChange={(e) => setMoneyNotes(e.target.value)} placeholder="Optional" /></Field>
+              <div className="sm:col-span-2 lg:col-span-3 lg:flex lg:justify-end"><Button type="submit" loading={moneyBusy}>{moneyKind === 'INCOME' ? 'Record income' : moneyKind === 'COURIER_FEE' ? 'Record courier fee' : 'Record refund'}</Button></div>
+            </form>
+          </div>
+        ) : null}
+
+        {perms.cancel && !['SHIPPED', 'DELIVERED', 'CANCELLED'].includes(order.status) ? (
+          confirmCancel ? (
+            <div className="rounded-xl border border-red-300 bg-red-50 p-4">
+              <p className="text-sm font-bold text-red-800">Cancel order {order.orderNumber}?</p>
+              <p className="mt-1 text-xs text-red-800">{order.status === 'NEW' ? 'No stock is reserved for this order.' : 'All reserved stock for this order will be released back to available stock.'} This cannot be undone.</p>
+              <div className="mt-3 flex flex-wrap items-end gap-2">
+                <div className="min-w-[200px] flex-1"><label htmlFor="cancel-reason" className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-red-800">Reason (optional)</label><Input id="cancel-reason" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Customer cancelled, out of stock…" /></div>
+                <Button variant="destructive" loading={busy === 'cancel'} disabled={Boolean(busy)} onClick={() => run('cancel')}><Ban /> Confirm cancellation</Button>
+                <Button variant="secondary" onClick={() => setConfirmCancel(false)}>Keep order</Button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="ghost" className="text-red-700 hover:bg-red-50 hover:text-red-800" onClick={() => setConfirmCancel(true)}><Ban /> Cancel order</Button>
+          )
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
+
+let orderLineKey = 0;
+interface OrderLine { key: number; sku: string; quantity: string; unitPrice: string }
+const newOrderLine = (): OrderLine => ({ key: ++orderLineKey, sku: '', quantity: '1', unitPrice: '' });
+
+function NewOrderDialog({ channels, variants, onClose, onCreated }: { channels: ChannelOpt[]; variants: VariantOpt[]; onClose: () => void; onCreated: (message: string) => void }) {
+  const [channelCode, setChannelCode] = React.useState('WEBSITE');
+  const [externalOrderId, setExternalOrderId] = React.useState('');
+  const [orderDate, setOrderDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [paymentStatus, setPaymentStatus] = React.useState('PENDING');
+  const [paymentMethod, setPaymentMethod] = React.useState('');
+  const [customer, setCustomer] = React.useState({ name: '', phone: '', email: '', addressLine1: '', addressLine2: '', city: '', state: '', pincode: '' });
+  const [lines, setLines] = React.useState<OrderLine[]>([newOrderLine()]);
+  const [shipping, setShipping] = React.useState('0');
+  const [discount, setDiscount] = React.useState('0');
+  const [notes, setNotes] = React.useState('');
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const channel = channels.find((c) => c.code === channelCode);
+  const variantBySku = React.useMemo(() => new Map(variants.map((v) => [v.sku, v])), [variants]);
+
+  const subtotal = lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0);
+  const total = subtotal + (Number(shipping) || 0) - (Number(discount) || 0);
+
+  function updateLine(key: number, patch: Partial<OrderLine>) {
+    setLines((prev) => prev.map((l) => {
+      if (l.key !== key) return l;
+      const next = { ...l, ...patch };
+      if (patch.sku !== undefined) {
+        const v = variantBySku.get(patch.sku.trim().toUpperCase());
+        if (v) next.unitPrice = String(v.sellingPrice);
+      }
+      return next;
+    }));
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setError('');
+    if (channel?.requiresExternalId && !externalOrderId.trim()) { setError(`${channel.name} orders need an external marketplace order ID.`); return; }
+    const items = lines.map((l) => ({ sku: l.sku.trim().toUpperCase(), quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) }));
+    if (lines.some((l) => !l.sku.trim())) { setError('Enter a SKU on every item line.'); return; }
+    if (items.some((i) => !i.sku || !Number.isInteger(i.quantity) || i.quantity < 1)) { setError('Each item needs a SKU and a whole-number quantity of at least 1.'); return; }
+    if (items.some((i) => !Number.isFinite(i.unitPrice) || i.unitPrice < 0)) { setError('Item prices must be zero or more.'); return; }
+    if (items.some((i) => !variantBySku.has(i.sku))) { setError('One or more SKUs are not active variants. Pick a SKU from the suggestions.'); return; }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ order: OrderRow }>('/api/orders', {
+        method: 'POST',
+        json: {
+          channelCode, externalOrderId: externalOrderId.trim() || null, orderDate: orderDate || null, paymentStatus, paymentMethod: paymentMethod || null,
+          customer: { ...customer, email: customer.email || null, addressLine2: customer.addressLine2 || null }, items,
+          shippingCharges: Number(shipping) || 0, discount: Number(discount) || 0, notes: notes || null,
+        },
+      });
+      onCreated(`Order ${res.order.orderNumber} created for ${res.order.customer.name}. Reserve stock before picking.`);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create order.'); } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title="New order" description="Manual order entry for the website or a marketplace. The order starts as NEW and does not reserve stock until you reserve it." size="xl">
+      <form onSubmit={submit} className="space-y-5">
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        <div className="grid gap-4 sm:grid-cols-4">
+          <Field label="Sales channel" htmlFor="no-channel"><Select id="no-channel" value={channelCode} onChange={(e) => setChannelCode(e.target.value)}>{channels.map((c) => <option key={c.id} value={c.code}>{c.name}</option>)}</Select></Field>
+          <Field label={`External order ID${channel?.requiresExternalId ? ' (required)' : ' (optional)'}`} htmlFor="no-ext" className="sm:col-span-2"><Input id="no-ext" required={channel?.requiresExternalId} value={externalOrderId} onChange={(e) => setExternalOrderId(e.target.value)} placeholder={channel?.requiresExternalId ? 'Marketplace order number' : 'Website order number if available'} /></Field>
+          <Field label="Order date" htmlFor="no-date"><Input id="no-date" type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} /></Field>
+          <Field label="Payment status" htmlFor="no-pay"><Select id="no-pay" value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)}>{['PENDING', 'PAID', 'COD', 'FAILED', 'REFUNDED'].map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
+          <Field label="Payment method (optional)" htmlFor="no-pm"><Input id="no-pm" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} placeholder="UPI, Card, COD…" /></Field>
+        </div>
+
+        <fieldset>
+          <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">Customer &amp; shipping address</legend>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Full name" htmlFor="c-name"><Input id="c-name" required value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} /></Field>
+            <Field label="Phone" htmlFor="c-phone"><Input id="c-phone" required value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} placeholder="10-digit mobile" /></Field>
+            <Field label="Email (optional)" htmlFor="c-email"><Input id="c-email" type="email" value={customer.email} onChange={(e) => setCustomer({ ...customer, email: e.target.value })} /></Field>
+            <Field label="Address line 1" htmlFor="c-addr1" className="sm:col-span-2"><Input id="c-addr1" required value={customer.addressLine1} onChange={(e) => setCustomer({ ...customer, addressLine1: e.target.value })} /></Field>
+            <Field label="Address line 2 (optional)" htmlFor="c-addr2"><Input id="c-addr2" value={customer.addressLine2} onChange={(e) => setCustomer({ ...customer, addressLine2: e.target.value })} /></Field>
+            <Field label="City" htmlFor="c-city"><Input id="c-city" required value={customer.city} onChange={(e) => setCustomer({ ...customer, city: e.target.value })} /></Field>
+            <Field label="State" htmlFor="c-state"><Input id="c-state" required value={customer.state} onChange={(e) => setCustomer({ ...customer, state: e.target.value })} /></Field>
+            <Field label="Pincode" htmlFor="c-pin"><Input id="c-pin" required inputMode="numeric" maxLength={6} value={customer.pincode} onChange={(e) => setCustomer({ ...customer, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="452001" /></Field>
+          </div>
+        </fieldset>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between"><p className="field-label mb-0">Order items</p><Button type="button" size="sm" variant="secondary" onClick={() => setLines((p) => [...p, newOrderLine()])}><Plus /> Add item</Button></div>
+          <datalist id="order-sku-options">{variants.map((v) => <option key={v.id} value={v.sku}>{v.label} · {v.available} available</option>)}</datalist>
+          <div className="space-y-2">
+            {lines.map((l, idx) => {
+              const known = variantBySku.get(l.sku.trim().toUpperCase());
+              return (
+                <div key={l.key} className="grid gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/50 p-3 sm:grid-cols-[minmax(0,1fr)_92px_130px_auto] sm:items-end">
+                  <Field label={`SKU (line ${idx + 1})`} htmlFor={`ol-sku-${l.key}`}><Input id={`ol-sku-${l.key}`} list="order-sku-options" required value={l.sku} onChange={(e) => updateLine(l.key, { sku: e.target.value.toUpperCase() })} placeholder="Type or scan SKU" className="font-mono text-xs font-semibold" autoComplete="off" /></Field>
+                  <Field label="Quantity" htmlFor={`ol-qty-${l.key}`}><Input id={`ol-qty-${l.key}`} type="number" min={1} step={1} required value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} /></Field>
+                  <Field label="Unit price ₹" htmlFor={`ol-price-${l.key}`}><Input id={`ol-price-${l.key}`} type="number" min={0} step="0.01" required value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} /></Field>
+                  <Button type="button" size="icon" variant="ghost" onClick={() => setLines((prev) => prev.length === 1 ? [newOrderLine()] : prev.filter((x) => x.key !== l.key))} aria-label="Remove item"><Ban className="text-red-600" /></Button>
+                  {l.sku.trim() ? <p className="text-xs text-neutral-500 sm:col-span-4">{known ? `${known.label} · ${known.available} available · selling price ${formatCurrency(known.sellingPrice)}` : 'SKU is not an active variant.'}</p> : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-4">
+          <Field label="Shipping charges ₹" htmlFor="no-ship"><Input id="no-ship" type="number" min={0} step="0.01" value={shipping} onChange={(e) => setShipping(e.target.value)} /></Field>
+          <Field label="Discount ₹" htmlFor="no-disc"><Input id="no-disc" type="number" min={0} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
+          <Field label="Notes (optional)" htmlFor="no-notes" className="sm:col-span-2"><Input id="no-notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        </div>
+        <div className="flex flex-col gap-2 rounded-xl bg-neutral-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-neutral-600">Subtotal {formatCurrency(subtotal)} · Total <strong className="text-ink">{formatCurrency(Math.max(0, total))}</strong></p>
+          <div className="flex gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}><Plus /> Create order</Button></div>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+interface OrderImportSummary { totalRows: number; ordersCreated: number; duplicates: number; failed: number; errors: { row: number; message: string }[] }
+
+function ImportOrdersDialog({ open, onClose, onImported }: { open: boolean; onClose: () => void; onImported: () => void }) {
+  const { toast } = useToast();
+  const [file, setFile] = React.useState<File | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [result, setResult] = React.useState<OrderImportSummary | null>(null);
+  const [error, setError] = React.useState('');
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
+  async function upload(e: React.FormEvent) {
+    e.preventDefault(); if (!file) { setError('Choose a CSV or XLSX file first.'); return; }
+    setBusy(true); setError(''); setResult(null);
+    try {
+      const res = await apiUpload<OrderImportSummary>('/api/orders/import', file);
+      setResult(res);
+      if (res.ordersCreated > 0) { toast(`Imported ${res.ordersCreated} order(s).`, 'success'); onImported(); }
+      else if (res.duplicates > 0 && res.failed === 0) toast(`All ${res.duplicates} order(s) already exist. No duplicates created.`, 'info');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Import failed.'); } finally { setBusy(false); }
+  }
+
+  function close() { setFile(null); setResult(null); setError(''); if (inputRef.current) inputRef.current.value = ''; onClose(); }
+
+  return (
+    <Dialog open={open} onClose={close} title="Import orders" description="Upload a marketplace or website export as CSV or Excel (.xlsx)." size="lg">
+      <form onSubmit={upload} className="space-y-4">
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        <Alert variant="info" title="File format">
+          Columns: channel (WEBSITE, MEESHO, AMAZON, FLIPKART, OTHER), externalOrderId, orderDate, customerName, phone, email, addressLine1, addressLine2, city, state, pincode, sku, quantity, unitPrice, paymentStatus, shippingCharges, discount, notes. One row = one order item. Rows with the same channel and externalOrderId are grouped into one order. externalOrderId is required and is used to detect duplicates. &quot;Paid&quot; or &quot;COD&quot; prepaid orders use paymentStatus PAID/COD; nothing is paid automatically.
+        </Alert>
+        <a href="/api/orders/import/template" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink underline underline-offset-2"><Download className="h-4 w-4" /> Download CSV template</a>
+        <div>
+          <label htmlFor="order-import-file" className="field-label">CSV or XLSX file (max 5 MB, 2000 rows)</label>
+          <input ref={inputRef} id="order-import-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full rounded-lg border border-dashed border-neutral-300 bg-neutral-50 px-3 py-3 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white" />
+        </div>
+        {result ? (
+          <div className="rounded-xl border border-neutral-200 p-4">
+            <p className="text-sm font-semibold">Import result</p>
+            <p className="mt-1 text-sm text-neutral-600">{result.ordersCreated} order(s) created · {result.duplicates} duplicate order(s) skipped · {result.failed} failed · {result.totalRows} data rows read</p>
+            {result.errors.length ? <div className="mt-3 max-h-44 overflow-y-auto rounded-lg border border-red-200 bg-red-50 p-2.5"><ul className="space-y-1 text-xs text-red-800">{result.errors.map((er, i) => <li key={i}>Row {er.row}: {er.message}</li>)}</ul></div> : null}
+          </div>
+        ) : null}
+        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={close}>Close</Button><Button type="submit" loading={busy} disabled={!file}><Upload /> Import orders</Button></div>
+      </form>
+    </Dialog>
+  );
+}

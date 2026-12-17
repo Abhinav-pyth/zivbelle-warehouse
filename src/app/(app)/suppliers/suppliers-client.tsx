@@ -1,0 +1,112 @@
+'use client';
+
+import * as React from 'react';
+import { useRouter } from 'next/navigation';
+import { Building2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Dialog } from '@/components/ui/dialog';
+import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
+import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { useToast } from '@/components/ui/toast';
+import { apiFetch } from '@/lib/client';
+
+interface SupplierRow { id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; gstin: string | null; address: string | null; isActive: boolean; createdAt: string; _count: { purchases: number } }
+
+export function SuppliersClient({ initial, canWrite }: { initial: { items: SupplierRow[]; search: string }; canWrite: boolean }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [search, setSearch] = React.useState(initial.search);
+  const [formOpen, setFormOpen] = React.useState(false);
+  const [editing, setEditing] = React.useState<SupplierRow | null>(null);
+  const [archiving, setArchiving] = React.useState<SupplierRow | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  function go(term = search) { router.push(term.trim() ? `/suppliers?search=${encodeURIComponent(term.trim())}` : '/suppliers'); }
+
+  async function archive() {
+    if (!archiving) return;
+    setBusy(true);
+    try { await apiFetch(`/api/suppliers/${archiving.id}`, { method: 'DELETE' }); toast(`${archiving.name} archived.`, 'success'); setArchiving(null); router.refresh(); }
+    catch (e) { toast(e instanceof Error ? e.message : 'Could not archive supplier.', 'error'); } finally { setBusy(false); }
+  }
+
+  return (
+    <div>
+      <PageHeader title="Suppliers" description="Vendors used for purchase receipts and stock-in records." actions={canWrite ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New supplier</Button> : null} />
+      <Card className="mb-4">
+        <CardContent className="px-4 py-3.5">
+          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); go(); }}>
+            <div className="relative min-w-[220px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search supplier name, contact, phone or GSTIN" className="pl-9" aria-label="Search suppliers" /></div>
+            <Button type="submit" variant="secondary">Search</Button>
+            {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); go(''); }}>Clear</Button> : null}
+          </form>
+        </CardContent>
+      </Card>
+
+      <div className="table-wrap">
+        {initial.items.length === 0 ? <EmptyState icon={Building2} title="No suppliers found" description={initial.search ? 'Try another search.' : 'Add your footwear suppliers to record purchases and stock-in.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New supplier</Button> : undefined} /> : (
+          <table className="data-table">
+            <thead><tr><th>Supplier</th><th>Contact person</th><th>Phone / Email</th><th>GSTIN</th><th>Address</th><th className="text-right">Purchases</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
+            <tbody>
+              {initial.items.map((s) => (
+                <tr key={s.id}>
+                  <td><p className="font-semibold text-ink">{s.name}</p></td>
+                  <td>{s.contactPerson ?? <span className="text-neutral-400">—</span>}</td>
+                  <td className="text-xs">{s.phone ?? '—'}<br /><span className="text-neutral-500">{s.email ?? ''}</span></td>
+                  <td className="font-mono text-xs">{s.gstin ?? '—'}</td>
+                  <td className="max-w-[240px] text-xs text-neutral-600">{s.address ?? '—'}</td>
+                  <td className="text-right tabular-nums">{s._count.purchases}</td>
+                  <td><Badge variant={s.isActive ? 'success' : 'muted'}>{s.isActive ? 'Active' : 'Inactive'}</Badge></td>
+                  <td><div className="flex justify-end gap-1">{canWrite ? <Button size="sm" variant="ghost" onClick={() => { setEditing(s); setFormOpen(true); }}><Pencil /> Edit</Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => setArchiving(s)} aria-label={`Archive ${s.name}`}><Trash2 className="text-red-600" /></Button> : null}</div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {formOpen ? <SupplierFormDialog key={editing?.id ?? 'new'} supplier={editing} onClose={() => setFormOpen(false)} onSaved={(msg) => { toast(msg, 'success'); setFormOpen(false); router.refresh(); }} /> : null}
+      <Dialog open={Boolean(archiving)} onClose={() => setArchiving(null)} title="Archive supplier?" description="The supplier is hidden from new purchase entries. Past purchases are kept." size="sm"
+        footer={<><Button variant="secondary" onClick={() => setArchiving(null)}>Cancel</Button><Button variant="destructive" loading={busy} onClick={archive}><Trash2 /> Archive supplier</Button></>}>
+        <p className="text-sm text-neutral-700">Archive <span className="font-semibold">{archiving?.name}</span>? This does not change any stock or purchase records.</p>
+      </Dialog>
+    </div>
+  );
+}
+
+function SupplierFormDialog({ supplier, onClose, onSaved }: { supplier: SupplierRow | null; onClose: () => void; onSaved: (message: string) => void }) {
+  const isEdit = Boolean(supplier);
+  const [form, setForm] = React.useState({ name: supplier?.name ?? '', contactPerson: supplier?.contactPerson ?? '', phone: supplier?.phone ?? '', email: supplier?.email ?? '', gstin: supplier?.gstin ?? '', address: supplier?.address ?? '', isActive: supplier?.isActive ?? true });
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const set = (k: keyof typeof form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setError(''); setBusy(true);
+    try {
+      const payload = { name: form.name, contactPerson: form.contactPerson || null, phone: form.phone || null, email: form.email || null, gstin: form.gstin || null, address: form.address || null, isActive: form.isActive };
+      if (isEdit) { await apiFetch(`/api/suppliers/${supplier!.id}`, { method: 'PUT', json: payload }); onSaved('Supplier updated.'); }
+      else { await apiFetch('/api/suppliers', { method: 'POST', json: payload }); onSaved('Supplier created.'); }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save supplier.'); } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={isEdit ? 'Edit supplier' : 'New supplier'} size="lg">
+      <form onSubmit={submit} className="space-y-4">
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Supplier name" htmlFor="sup-name" className="sm:col-span-2"><Input id="sup-name" required value={form.name} onChange={(e) => set('name', e.target.value)} /></Field>
+          <Field label="Contact person" htmlFor="sup-contact"><Input id="sup-contact" value={form.contactPerson} onChange={(e) => set('contactPerson', e.target.value)} /></Field>
+          <Field label="Phone" htmlFor="sup-phone"><Input id="sup-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
+          <Field label="Email" htmlFor="sup-email"><Input id="sup-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} /></Field>
+          <Field label="GSTIN" htmlFor="sup-gstin"><Input id="sup-gstin" value={form.gstin} onChange={(e) => set('gstin', e.target.value.toUpperCase())} className="font-mono" /></Field>
+          <Field label="Address" htmlFor="sup-address" className="sm:col-span-2"><Textarea id="sup-address" rows={2} value={form.address} onChange={(e) => set('address', e.target.value)} /></Field>
+        </div>
+        {isEdit ? <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} /> Supplier is active</label> : null}
+        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>{isEdit ? 'Save changes' : 'Create supplier'}</Button></div>
+      </form>
+    </Dialog>
+  );
+}

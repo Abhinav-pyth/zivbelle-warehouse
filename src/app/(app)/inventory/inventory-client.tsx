@@ -1,0 +1,250 @@
+'use client';
+
+import * as React from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ClipboardList, PackageMinus, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge, statusVariant } from '@/components/ui/badge';
+import { Dialog } from '@/components/ui/dialog';
+import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
+import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { useToast } from '@/components/ui/toast';
+import { apiFetch } from '@/lib/client';
+import { formatDate } from '@/lib/utils';
+
+interface InventoryRow {
+  id: string; sku: string; barcodeValue: string; productName: string; designCode: string; colour: string; size: string;
+  location: string | null; onHand: number; reserved: number; available: number; damaged: number; reorderLevel: number; openingStock: number;
+  totalReceived: number; totalSold: number; totalReturned: number; isActive: boolean;
+}
+interface CountRow { id: string; countNumber: string; status: string; notes: string | null; createdAt: string; warehouse: { name: string; code: string }; createdBy: { name: string }; approvedBy: { name: string } | null; _count: { items: number } }
+interface ListData { items: InventoryRow[]; total: number; page: number; pageSize: number; search: string; filter: string }
+
+export function InventoryClient({ initial, counts, canStockOut, canAdjust, canCount }: { initial: ListData; counts: CountRow[]; canStockOut: boolean; canAdjust: boolean; canCount: boolean }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [search, setSearch] = React.useState(initial.search);
+  const [filter, setFilter] = React.useState(initial.filter);
+  const [stockOut, setStockOut] = React.useState<InventoryRow | null>(null);
+  const [adjust, setAdjust] = React.useState<InventoryRow | null>(null);
+  const [countOpen, setCountOpen] = React.useState(false);
+
+  function navigate(page = 1, next?: { search?: string; filter?: string }) {
+    const params = new URLSearchParams();
+    const s = next?.search ?? search; const f = next?.filter ?? filter;
+    if (s) params.set('search', s);
+    if (f) params.set('filter', f);
+    if (page > 1) params.set('page', String(page));
+    router.push(`/inventory${params.toString() ? `?${params.toString()}` : ''}`);
+  }
+
+  const pages = Math.max(1, Math.ceil(initial.total / initial.pageSize));
+
+  return (
+    <div>
+      <PageHeader
+        title="Inventory"
+        description="Available stock = physical on-hand stock − reserved stock. Every change is written to an immutable movement ledger."
+        actions={<Link href="/stock-in" className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-neutral-800"><Plus className="h-4 w-4" /> Receive stock</Link>}
+      />
+
+      <Card className="mb-4">
+        <CardContent className="flex flex-col gap-3 px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <form className="flex flex-1 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
+            <div className="relative min-w-[220px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search SKU, barcode, product or location" className="pl-9" aria-label="Search inventory" />
+            </div>
+            <Select value={filter} onChange={(e) => { setFilter(e.target.value); navigate(1, { filter: e.target.value }); }} className="w-[190px]" aria-label="Stock filter">
+              <option value="">All stock levels</option>
+              <option value="low">Low stock only</option>
+              <option value="out">Out of stock only</option>
+            </Select>
+            <Button type="submit" variant="secondary">Search</Button>
+            {search || filter ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setFilter(''); router.push('/inventory'); }}>Clear</Button> : null}
+          </form>
+          {canCount ? <Button variant="outline" onClick={() => setCountOpen(true)}><ClipboardList /> New stock count</Button> : null}
+        </CardContent>
+      </Card>
+
+      <div className="table-wrap">
+        {initial.items.length === 0 ? (
+          <EmptyState icon={ClipboardList} title="No stock records found" description="Try another search or filter. New variants appear here as soon as they are created." />
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr><th>SKU / Product</th><th>Colour / Size</th><th>Location</th><th className="text-right">Opening</th><th className="text-right">Received</th><th className="text-right">Sold</th><th className="text-right">Returned</th><th className="text-right">On hand</th><th className="text-right">Reserved</th><th className="text-right">Available</th><th className="text-right">Reorder</th><th>Status</th><th className="text-right">Actions</th></tr>
+            </thead>
+            <tbody>
+              {initial.items.map((v) => (
+                <tr key={v.id}>
+                  <td><div className="min-w-[180px]"><p className="font-mono text-xs font-bold text-ink">{v.sku}</p><p className="mt-0.5 text-sm text-neutral-700">{v.productName}</p></div></td>
+                  <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
+                  <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
+                  <td className="text-right tabular-nums text-neutral-600">{v.openingStock}</td>
+                  <td className="text-right tabular-nums text-neutral-600">{v.totalReceived}</td>
+                  <td className="text-right tabular-nums text-neutral-600">{v.totalSold}</td>
+                  <td className="text-right tabular-nums text-neutral-600">{v.totalReturned}</td>
+                  <td className="text-right font-semibold tabular-nums">{v.onHand}</td>
+                  <td className="text-right tabular-nums">{v.reserved}</td>
+                  <td className="text-right font-bold tabular-nums">{v.available}</td>
+                  <td className="text-right tabular-nums">{v.reorderLevel}</td>
+                  <td><Badge variant={v.available <= 0 ? 'danger' : v.available <= v.reorderLevel ? 'warning' : 'success'}>{v.available <= 0 ? 'Out of stock' : v.available <= v.reorderLevel ? 'Low stock' : 'In stock'}</Badge></td>
+                  <td>
+                    <div className="flex justify-end gap-1">
+                      {canStockOut ? <Button size="sm" variant="ghost" onClick={() => setStockOut(v)}><PackageMinus /> Stock out</Button> : null}
+                      {canAdjust ? <Button size="sm" variant="ghost" onClick={() => setAdjust(v)}><SlidersHorizontal /> Adjust</Button> : null}
+                      {!canStockOut && !canAdjust ? <span className="text-xs text-neutral-400">View only</span> : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-neutral-500">
+        <span>Showing {initial.items.length === 0 ? 0 : (initial.page - 1) * initial.pageSize + 1}–{Math.min(initial.page * initial.pageSize, initial.total)} of {initial.total} SKUs</span>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="secondary" disabled={initial.page <= 1} onClick={() => navigate(initial.page - 1)}>Previous</Button>
+          <span className="text-xs">Page {initial.page} of {pages}</span>
+          <Button size="sm" variant="secondary" disabled={initial.page >= pages} onClick={() => navigate(initial.page + 1)}>Next</Button>
+        </div>
+      </div>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Stock count sessions</CardTitle>
+          <CardDescription>Physical counts are compared with system stock. Discrepancies post to the ledger only after administrator approval.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {counts.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 px-4 py-6 text-center text-sm text-neutral-500">No stock count sessions yet.{canCount ? ' Use “New stock count” to start one.' : ''}</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead><tr><th>Count</th><th>Warehouse</th><th>Status</th><th className="text-right">SKUs</th><th>Created</th><th>Approved by</th><th className="text-right">Open</th></tr></thead>
+                <tbody>
+                  {counts.map((c) => (
+                    <tr key={c.id}>
+                      <td className="font-mono text-xs font-semibold">{c.countNumber}</td>
+                      <td>{c.warehouse.name}</td>
+                      <td><Badge variant={statusVariant(c.status)}>{c.status}</Badge></td>
+                      <td className="text-right tabular-nums">{c._count.items}</td>
+                      <td className="whitespace-nowrap text-xs">{formatDate(c.createdAt, true)} · {c.createdBy.name}</td>
+                      <td className="text-xs">{c.approvedBy?.name ?? '—'}</td>
+                      <td className="text-right"><Link href={`/inventory/counts/${c.id}`} className="inline-flex h-8 items-center rounded-lg border border-neutral-300 px-3 text-xs font-semibold hover:bg-neutral-100">Open count</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {stockOut ? <StockOutDialog key={stockOut.id} variant={stockOut} onClose={() => setStockOut(null)} onDone={(msg) => { toast(msg, 'success'); setStockOut(null); router.refresh(); }} /> : null}
+      {adjust ? <AdjustmentDialog key={adjust.id} variant={adjust} onClose={() => setAdjust(null)} onDone={(msg) => { toast(msg, 'success'); setAdjust(null); router.refresh(); }} /> : null}
+      <NewCountDialog open={countOpen} onClose={() => setCountOpen(false)} />
+    </div>
+  );
+}
+
+function StockOutDialog({ variant, onClose, onDone }: { variant: InventoryRow; onClose: () => void; onDone: (message: string) => void }) {
+  const [quantity, setQuantity] = React.useState('1');
+  const [reason, setReason] = React.useState('');
+  const [reference, setReference] = React.useState('');
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setError('');
+    const qty = Number(quantity);
+    if (!Number.isInteger(qty) || qty < 1) { setError('Enter a whole number of at least 1.'); return; }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ message: string }>('/api/inventory/stock-out', { method: 'POST', json: { variantId: variant.id, quantity: qty, reason, reference: reference || null } });
+      onDone(res.message);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Stock out failed.'); } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title="Stock out" description={`${variant.productName} · ${variant.sku}`} size="sm"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="destructive" type="submit" form="stock-out-form" loading={busy}><PackageMinus /> Remove stock</Button></>}>
+      <form id="stock-out-form" onSubmit={submit} className="space-y-4">
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        <div className="rounded-lg bg-neutral-50 px-3.5 py-2.5 text-sm">On hand <strong>{variant.onHand}</strong> · Reserved <strong>{variant.reserved}</strong> · Available <strong>{variant.available}</strong></div>
+        <Field label="Quantity to remove" htmlFor="so-qty"><Input id="so-qty" type="number" min={1} step={1} required value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
+        <Field label="Reason" htmlFor="so-reason" hint="For example: damaged, sample, stock transfer."><Input id="so-reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field label="Reference (optional)" htmlFor="so-ref"><Input id="so-ref" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Ticket, transfer or note number" /></Field>
+        <p className="text-xs text-neutral-500">Stock out cannot reduce on-hand stock below reserved stock. Use Stock Adjustment (administrator) for corrections.</p>
+      </form>
+    </Dialog>
+  );
+}
+
+function AdjustmentDialog({ variant, onClose, onDone }: { variant: InventoryRow; onClose: () => void; onDone: (message: string) => void }) {
+  const [delta, setDelta] = React.useState('');
+  const [reason, setReason] = React.useState('');
+  const [notes, setNotes] = React.useState('');
+  const [allowNegative, setAllowNegative] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setError('');
+    const qty = Number(delta);
+    if (!Number.isInteger(qty) || qty === 0) { setError('Enter a non-zero whole number. Use a negative value to reduce stock.'); return; }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ message: string }>('/api/inventory/adjustment', { method: 'POST', json: { variantId: variant.id, quantityDelta: qty, reason, notes: notes || null, allowNegative } });
+      onDone(res.message);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Adjustment failed.'); } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title="Stock adjustment (administrator)" description={`${variant.productName} · ${variant.sku}`} size="sm"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="adjust-form" loading={busy}><SlidersHorizontal /> Post adjustment</Button></>}>
+      <form id="adjust-form" onSubmit={submit} className="space-y-4">
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        <Alert variant="warning">A stock adjustment changes physical on-hand stock directly. It is recorded as an ADJUSTMENT movement with your name, reason and time. It cannot be edited or deleted.</Alert>
+        <div className="rounded-lg bg-neutral-50 px-3.5 py-2.5 text-sm">On hand <strong>{variant.onHand}</strong> · Reserved <strong>{variant.reserved}</strong> · Available <strong>{variant.available}</strong></div>
+        <Field label="Quantity change" htmlFor="adj-delta" hint="Positive adds stock, negative removes stock. Example: -2 or 5."><Input id="adj-delta" type="number" step={1} required value={delta} onChange={(e) => setDelta(e.target.value)} placeholder="e.g. -2" /></Field>
+        <Field label="Reason" htmlFor="adj-reason"><Input id="adj-reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Physical count correction, damaged unit…" /></Field>
+        <Field label="Notes (optional)" htmlFor="adj-notes"><Textarea id="adj-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={allowNegative} onChange={(e) => setAllowNegative(e.target.checked)} /><span>Allow this adjustment to go below zero / reserved stock (controlled administrator exception). A reason is mandatory.</span></label>
+      </form>
+    </Dialog>
+  );
+}
+
+function NewCountDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [notes, setNotes] = React.useState('');
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setError(''); setBusy(true);
+    try {
+      const res = await apiFetch<{ count: { id: string; countNumber: string; items: unknown[] } }>('/api/inventory/stock-count', { method: 'POST', json: { notes: notes || null } });
+      toast(`Stock count ${res.count.countNumber} created with ${res.count.items.length} SKUs.`, 'success');
+      onClose();
+      router.push(`/inventory/counts/${res.count.id}`);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create stock count.'); } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Start a physical stock count" description="Every active SKU is added to the count with its current system quantity." size="sm"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="new-count-form" loading={busy}><ClipboardList /> Create count session</Button></>}>
+      <form id="new-count-form" onSubmit={submit} className="space-y-4">
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        <Field label="Notes (optional)" htmlFor="count-notes"><Textarea id="count-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="For example: month-end count, zone A rack" /></Field>
+        <p className="text-xs leading-relaxed text-neutral-500">Stock quantities are frozen as system quantities when the session is created. Scanning or typing counted quantities does not change stock. After submission, an administrator reviews and approves the discrepancies.</p>
+      </form>
+    </Dialog>
+  );
+}

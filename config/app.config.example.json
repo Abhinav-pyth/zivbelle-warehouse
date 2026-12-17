@@ -1,0 +1,27 @@
+{
+  "appName": "Zivbelle Inventory Manager",
+  "brandWord": "ZIVBELLE",
+  "brandInitials": "ZB",
+  "brandTagline": "Inventory Manager",
+  "footerNote": "ZIVBELLE LIFESTYLE PRIVATE LIMITED",
+  "loginTitle": "Barcode to box. One simple flow.",
+  "loginSubtitle": "Generate footwear barcode labels, scan stock in and out, pick and pack orders, and keep every unit accounted for.",
+  "announcement": "",
+  "menu": {
+    "barcodes": { "label": "Barcode Generator", "hidden": false, "order": 3 },
+    "printer": { "hidden": true }
+  },
+  "groupLabels": {
+    "overview": "Overview",
+    "inventory": "Inventory",
+    "sales": "Sales",
+    "finance": "Finance",
+    "system": "System"
+  },
+  "options": {
+    "landingPath": "/dashboard",
+    "showScanButton": true,
+    "backupAutoUpload": true,
+    "documentsMaxMb": 10
+  }
+}

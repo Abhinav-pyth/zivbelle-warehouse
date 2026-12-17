@@ -1,0 +1,95 @@
+import type { RoleCode } from '@prisma/client';
+
+export const PERMISSIONS = [
+  'products.read',
+  'products.write',
+  'products.delete',
+  'variants.write',
+  'barcodes.generate',
+  'inventory.read',
+  'inventory.receive',
+  'inventory.stockout',
+  'inventory.adjust',
+  'inventory.count',
+  'inventory.count.approve',
+  'orders.read',
+  'orders.write',
+  'orders.pick',
+  'orders.pack',
+  'orders.dispatch',
+  'orders.cancel',
+  'returns.read',
+  'returns.create',
+  'returns.receive',
+  'returns.inspect',
+  'returns.restock',
+  'shipping.read',
+  'shipping.upload',
+  'suppliers.read',
+  'suppliers.write',
+  'reports.read',
+  'reports.financial',
+  'users.manage',
+  'settings.manage',
+  'integrations.manage',
+  'audit.read',
+] as const;
+
+export type PermissionCode = (typeof PERMISSIONS)[number];
+
+export const ROLE_LABELS: Record<RoleCode, string> = {
+  ADMIN: 'Administrator',
+  WAREHOUSE_MANAGER: 'Warehouse Manager',
+  WAREHOUSE_STAFF: 'Warehouse Staff',
+  ACCOUNTANT: 'Accountant',
+};
+
+const STAFF: PermissionCode[] = [
+  'products.read',
+  'barcodes.generate',
+  'inventory.read',
+  'inventory.receive',
+  'inventory.stockout',
+  'inventory.count',
+  'orders.read',
+  'orders.pick',
+  'orders.pack',
+  'returns.read',
+  'returns.receive',
+  'shipping.read',
+  'shipping.upload',
+  'suppliers.read',
+  'reports.read',
+];
+
+const MANAGER: PermissionCode[] = [
+  ...STAFF,
+  'products.write',
+  'variants.write',
+  'inventory.adjust',
+  'inventory.count.approve',
+  'orders.write',
+  'orders.dispatch',
+  'orders.cancel',
+  'returns.create',
+  'returns.inspect',
+  'returns.restock',
+  'suppliers.write',
+  'reports.financial',
+];
+
+export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
+  ADMIN: [...PERMISSIONS],
+  WAREHOUSE_MANAGER: MANAGER,
+  WAREHOUSE_STAFF: STAFF,
+  ACCOUNTANT: ['reports.read', 'reports.financial', 'orders.read', 'returns.read', 'suppliers.read'],
+};
+
+export function can(role: RoleCode | undefined | null, permission: PermissionCode) {
+  if (!role) return false;
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+export function permissionsFor(role: RoleCode) {
+  return ROLE_PERMISSIONS[role];
+}

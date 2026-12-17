@@ -1,0 +1,211 @@
+/** Shared app configuration types and helpers. This file has no server-only imports so the browser can use it too. */
+
+export const MENU_GROUPS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'inventory', label: 'Inventory' },
+  { key: 'sales', label: 'Sales' },
+  { key: 'finance', label: 'Finance' },
+  { key: 'system', label: 'System' },
+] as const;
+export type GroupKey = (typeof MENU_GROUPS)[number]['key'];
+
+export const MENU_KEYS = [
+  'dashboard', 'contacts', 'documents',
+  'products', 'manufacturers', 'variants', 'barcodes', 'scanner', 'inventory', 'stock-in',
+  'orders', 'picking', 'returns', 'shipping',
+  'suppliers', 'accounts', 'reports',
+  'printer', 'audit', 'settings', 'tutorial',
+] as const;
+export type MenuKey = (typeof MENU_KEYS)[number];
+
+export interface MenuItemDef {
+  key: MenuKey;
+  group: GroupKey;
+  label: string;
+  href: string;
+  permission?: string;
+  adminOnly?: boolean;
+}
+
+export const MENU_ITEMS: MenuItemDef[] = [
+  { key: 'dashboard', group: 'overview', label: 'Dashboard', href: '/dashboard' },
+  { key: 'contacts', group: 'overview', label: 'Important Contacts', href: '/contacts' },
+  { key: 'documents', group: 'overview', label: 'Company Documents', href: '/documents' },
+  { key: 'products', group: 'inventory', label: 'Products', href: '/products', permission: 'products.read' },
+  { key: 'manufacturers', group: 'inventory', label: 'Manufacturers', href: '/manufacturers', permission: 'products.read' },
+  { key: 'variants', group: 'inventory', label: 'Product Variants', href: '/variants', permission: 'products.read' },
+  { key: 'barcodes', group: 'inventory', label: 'Barcode Generator', href: '/barcodes', permission: 'barcodes.generate' },
+  { key: 'scanner', group: 'inventory', label: 'Barcode Scanner', href: '/scanner', permission: 'products.read' },
+  { key: 'inventory', group: 'inventory', label: 'Inventory', href: '/inventory', permission: 'inventory.read' },
+  { key: 'stock-in', group: 'inventory', label: 'Purchase / Stock In', href: '/stock-in', permission: 'inventory.receive' },
+  { key: 'orders', group: 'sales', label: 'Orders', href: '/orders', permission: 'orders.read' },
+  { key: 'picking', group: 'sales', label: 'Picking & Packing', href: '/picking', permission: 'orders.read' },
+  { key: 'returns', group: 'sales', label: 'Returns', href: '/returns', permission: 'returns.read' },
+  { key: 'shipping', group: 'sales', label: 'Shipping Labels', href: '/shipping', permission: 'shipping.read' },
+  { key: 'suppliers', group: 'finance', label: 'Suppliers', href: '/suppliers', permission: 'suppliers.read' },
+  { key: 'accounts', group: 'finance', label: 'Accounts', href: '/accounts', permission: 'reports.financial' },
+  { key: 'reports', group: 'finance', label: 'Reports', href: '/reports', permission: 'reports.read' },
+  { key: 'printer', group: 'system', label: 'Printer Test', href: '/printer', permission: 'barcodes.generate' },
+  { key: 'audit', group: 'system', label: 'Audit Log', href: '/audit', permission: 'audit.read' },
+  { key: 'tutorial', group: 'system', label: 'Tutorial', href: '/tutorial' },
+  { key: 'settings', group: 'system', label: 'Users & Settings', href: '/settings', adminOnly: true },
+];
+
+export interface MenuItemConfig {
+  label?: string;
+  hidden?: boolean;
+  order?: number;
+}
+
+export interface AppOptions {
+  landingPath: string;
+  showScanButton: boolean;
+  backupAutoUpload: boolean;
+  documentsMaxMb: number;
+}
+
+export interface AppConfig {
+  appName: string;
+  brandWord: string;
+  brandInitials: string;
+  brandTagline: string;
+  footerNote: string;
+  loginTitle: string;
+  loginSubtitle: string;
+  announcement: string;
+  menu: Partial<Record<MenuKey, MenuItemConfig>>;
+  groupLabels: Partial<Record<GroupKey, string>>;
+  options: AppOptions;
+}
+
+export const CONFIG_LIMITS = {
+  appName: 80, brandWord: 24, brandInitials: 3, brandTagline: 40, footerNote: 120,
+  loginTitle: 160, loginSubtitle: 400, announcement: 300, menuLabel: 40, groupLabel: 30,
+  documentsMaxMb: { min: 1, max: 50 },
+};
+
+export function defaultAppConfig(): AppConfig {
+  return {
+    appName: 'Zivbelle Inventory Manager',
+    brandWord: 'ZIVBELLE',
+    brandInitials: 'ZB',
+    brandTagline: 'Inventory Manager',
+    footerNote: '',
+    loginTitle: 'Barcode to box. One simple flow.',
+    loginSubtitle: 'Generate footwear barcode labels, scan stock in and out, pick and pack orders, and keep every unit accounted for.',
+    announcement: '',
+    menu: {},
+    groupLabels: {},
+    options: { landingPath: '/dashboard', showScanButton: true, backupAutoUpload: true, documentsMaxMb: 10 },
+  };
+}
+
+function text(value: unknown, fallback: string, max: number): string {
+  if (typeof value !== 'string') return fallback;
+  return value.trim().slice(0, max);
+}
+
+function bool(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function intIn(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+/** Merge a raw config patch over a base config. Bad fields and unknown menu keys are ignored. */
+export function mergeAppConfig(base: AppConfig, patch: unknown): AppConfig {
+  const p = (patch && typeof patch === 'object' ? patch : {}) as Record<string, unknown>;
+  const next: AppConfig = {
+    appName: text(p.appName, base.appName, CONFIG_LIMITS.appName) || base.appName,
+    brandWord: text(p.brandWord, base.brandWord, CONFIG_LIMITS.brandWord) || base.brandWord,
+    brandInitials: text(p.brandInitials, base.brandInitials, CONFIG_LIMITS.brandInitials).toUpperCase() || base.brandInitials,
+    brandTagline: text(p.brandTagline, base.brandTagline, CONFIG_LIMITS.brandTagline),
+    footerNote: text(p.footerNote, base.footerNote, CONFIG_LIMITS.footerNote),
+    loginTitle: text(p.loginTitle, base.loginTitle, CONFIG_LIMITS.loginTitle) || base.loginTitle,
+    loginSubtitle: text(p.loginSubtitle, base.loginSubtitle, CONFIG_LIMITS.loginSubtitle),
+    announcement: text(p.announcement, base.announcement, CONFIG_LIMITS.announcement),
+    menu: { ...base.menu },
+    groupLabels: { ...base.groupLabels },
+    options: { ...base.options },
+  };
+
+  const rawMenu = (p.menu && typeof p.menu === 'object' ? p.menu : {}) as Record<string, unknown>;
+  for (const key of MENU_KEYS) {
+    const entry = rawMenu[key];
+    if (entry === undefined) continue;
+    if (!entry || typeof entry !== 'object') { delete next.menu[key]; continue; }
+    const e = entry as Record<string, unknown>;
+    const current = next.menu[key] ?? {};
+    const label = typeof e.label === 'string' ? e.label.trim().slice(0, CONFIG_LIMITS.menuLabel) : current.label;
+    const hidden = key === 'dashboard' ? false : bool(e.hidden, current.hidden ?? false);
+    const order = typeof e.order === 'number' && Number.isFinite(e.order) ? Math.min(999, Math.max(0, Math.round(e.order))) : current.order;
+    const merged: MenuItemConfig = {};
+    if (label) merged.label = label;
+    if (hidden) merged.hidden = true;
+    if (order !== undefined) merged.order = order;
+    if (Object.keys(merged).length) next.menu[key] = merged;
+    else delete next.menu[key];
+  }
+
+  const rawGroups = (p.groupLabels && typeof p.groupLabels === 'object' ? p.groupLabels : {}) as Record<string, unknown>;
+  for (const group of MENU_GROUPS) {
+    if (!(group.key in rawGroups)) continue;
+    const label = typeof rawGroups[group.key] === 'string' ? String(rawGroups[group.key]).trim().slice(0, CONFIG_LIMITS.groupLabel) : '';
+    if (label) next.groupLabels[group.key] = label;
+    else delete next.groupLabels[group.key];
+  }
+
+  const rawOptions = (p.options && typeof p.options === 'object' ? p.options : {}) as Record<string, unknown>;
+  const landing = typeof rawOptions.landingPath === 'string' ? rawOptions.landingPath.trim() : base.options.landingPath;
+  next.options = {
+    landingPath: MENU_ITEMS.some((i) => i.href === landing) ? landing : base.options.landingPath,
+    showScanButton: bool(rawOptions.showScanButton, base.options.showScanButton),
+    backupAutoUpload: bool(rawOptions.backupAutoUpload, base.options.backupAutoUpload),
+    documentsMaxMb: intIn(rawOptions.documentsMaxMb, base.options.documentsMaxMb, CONFIG_LIMITS.documentsMaxMb.min, CONFIG_LIMITS.documentsMaxMb.max),
+  };
+  return next;
+}
+
+export interface ResolvedMenuItem {
+  key: MenuKey;
+  href: string;
+  label: string;
+  permission?: string;
+  adminOnly?: boolean;
+}
+
+export interface ResolvedMenuGroup {
+  key: GroupKey;
+  label: string;
+  items: ResolvedMenuItem[];
+}
+
+/** Apply labels, hidden flags and order to the menu definitions. Dashboard is always shown. */
+export function buildMenu(config: AppConfig): ResolvedMenuGroup[] {
+  const indexOf = (key: MenuKey) => MENU_ITEMS.findIndex((i) => i.key === key);
+  const groups: ResolvedMenuGroup[] = [];
+  for (const group of MENU_GROUPS) {
+    const items = MENU_ITEMS
+      .filter((i) => i.group === group.key)
+      .map((i) => {
+        const custom = config.menu[i.key] ?? {};
+        return {
+          key: i.key,
+          href: i.href,
+          label: custom.label?.trim() || i.label,
+          permission: i.permission,
+          adminOnly: i.adminOnly,
+          hidden: Boolean(custom.hidden) && i.key !== 'dashboard',
+          order: typeof custom.order === 'number' ? custom.order : indexOf(i.key),
+        };
+      })
+      .filter((i) => !i.hidden)
+      .sort((a, b) => (a.order - b.order) || (indexOf(a.key) - indexOf(b.key)))
+      .map(({ key, href, label, permission, adminOnly }) => ({ key, href, label, permission, adminOnly }));
+    if (!items.length) continue;
+    groups.push({ key: group.key, label: config.groupLabels[group.key]?.trim() || group.label, items });
+  }
+  return groups;
+}

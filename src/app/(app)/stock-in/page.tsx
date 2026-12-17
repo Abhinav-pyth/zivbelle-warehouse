@@ -1,0 +1,41 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ScanLine } from 'lucide-react';
+import { prisma } from '@/lib/db';
+import { requirePageUser } from '@/lib/auth';
+import { can } from '@/lib/permissions';
+import { serialize, formatDate } from '@/lib/utils';
+import { PurchaseClient } from './purchase-client';
+
+export const metadata: Metadata = { title: 'Purchase / Stock In' };
+export const dynamic = 'force-dynamic';
+
+export default async function StockInPage() {
+  const user = await requirePageUser('inventory.receive');
+  const [suppliers, variants, purchases, bankAccounts] = await Promise.all([
+    prisma.supplier.findMany({ where: { deletedAt: null, isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, gstin: true } }),
+    prisma.productVariant.findMany({
+      where: { deletedAt: null, isActive: true, product: { deletedAt: null, isActive: true } },
+      orderBy: { sku: 'asc' },
+      select: { id: true, sku: true, costPrice: true, product: { select: { name: true } }, colour: { select: { name: true } }, size: { select: { label: true } } },
+    }),
+    prisma.purchase.findMany({
+      orderBy: { createdAt: 'desc' }, take: 30,
+      include: { supplier: { select: { name: true } }, createdBy: { select: { name: true } }, items: { include: { variant: { select: { sku: true, product: { select: { name: true } } } } } } },
+    }),
+    prisma.bankAccount.findMany({ orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], select: { id: true, bankName: true, accountNumber: true } }),
+  ]);
+  const options = variants.map((v) => ({ id: v.id, sku: v.sku, costPrice: Number(v.costPrice), label: `${v.product.name} · ${v.colour.name} / ${v.size.label}` }));
+  const recent = purchases.map((p) => ({
+    id: p.id, purchaseNumber: p.purchaseNumber, invoiceNumber: p.invoiceNumber, purchaseDate: p.purchaseDate, notes: p.notes,
+    totalAmount: Number(p.totalAmount), supplier: p.supplier.name, createdBy: p.createdBy.name, createdAt: p.createdAt,
+    items: p.items.map((i) => ({ id: i.id, sku: i.variant.sku, quantity: i.quantity, unitCost: Number(i.unitCost), productName: i.variant.product.name })),
+  }));
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <div>
+      <PurchaseClient suppliers={serialize(suppliers)} variants={options} recent={serialize({ rows: recent, today })} canRecordExpense={can(user.role, 'reports.financial')} bankAccounts={bankAccounts.map((b) => ({ id: b.id, label: `${b.bankName} · ${b.accountNumber}` }))} />
+      <p className="mt-4 text-xs text-neutral-500">Tip: for single-item receiving without a purchase entry, use <Link href="/scanner" className="font-semibold text-ink underline underline-offset-2">Barcode Scanner → Stock In</Link>. Both methods write STOCK_IN ledger movements. <span className="sr-only">{formatDate(new Date())}<ScanLine /></span></p>
+    </div>
+  );
+}

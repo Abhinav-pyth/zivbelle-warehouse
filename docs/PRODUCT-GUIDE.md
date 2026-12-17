@@ -1,0 +1,119 @@
+# Product Guide
+
+## What is this app?
+
+Zivbelle Inventory Manager helps ZIVBELLE LIFESTYLE PRIVATE LIMITED track products, orders, returns, and stock. It runs in a browser at `http://127.0.0.1:3000` (or your own domain).
+
+## Who can use it?
+
+Three roles exist:
+
+- **Administrator** – full access, can manage users, settings, integrations, edit SKUs, approve stock counts.
+- **Warehouse Manager** – can write products, variants, stock in/out, adjustments, purchases, orders, returns; cannot manage users or settings.
+- **Warehouse Staff** – can read products, inventory, orders, returns, shipping, reports; can do stock in/out, pick/pack, create stock counts, receive returns, upload shipping PDFs, generate barcodes.
+
+Sign in with the administrator account created during setup:
+- Email: `admin@zivbelle.local`
+- Password: `ChangeMe@12345` (change it after first login).
+
+## Main menus
+
+The top navigation has these groups:
+
+**Overview**
+- Dashboard – key numbers and charts.
+
+**Inventory**
+- Products – list and create products with variants.
+- Manufacturers – list and create manufacturers.
+- Product Variants – SKU, colour, size, opening stock.
+- Barcode Generator – print 50 × 25 mm product labels.
+- Barcode Scanner – scan a code to look up a variant.
+
+**Sales**
+- Orders – create, view, pick, pack, dispatch, cancel orders.
+- Purchase / Stock In – receive stock from a supplier.
+- Returns – create, receive, inspect, restock or mark damaged/rejected.
+
+**Finance**
+- Reports – run inventory, orders, returns, barcodes, profit-and-loss, GST summary, expense reports.
+- Accounts – view chart of accounts, bank transactions.
+- Suppliers – list and create suppliers.
+
+**System**
+- Audit Log – who changed what and when; export CSV.
+- Users & Settings – manage users, app configuration, company details, OneDrive backup.
+
+## Search (Ctrl+K)
+
+- Press **Ctrl+K** or click the Search button in the top right.
+- Type at least 2 characters. Results appear grouped by category (products, SKUs, orders, contacts, documents).
+- Use the date filter on the dashboard to narrow the inventory range.
+
+## Date filters (dashboard and reports)
+
+- The dashboard has **From** and **To** date pickers.
+- Click **Apply** to refresh the numbers.
+- Buttons: **Today**, **7 days**, **30 days**.
+
+## GST summary report
+
+- Go to **Reports → GST summary**.
+- Select **From** and **To** dates (must be at least 2 characters).
+- Click **Run report**.
+- The report shows month-by-month output GST, input GST, and net payable.
+- Use **Export → CSV** or **Export → Excel** to download.
+- Financial reports need Warehouse Manager or Administrator role.
+
+## Audit log and CSV export
+
+- Go to **Audit Log** in the menu.
+- Use **From** and **To** date filters to narrow the list.
+- Type in the **Search by action, entity, record ID or user** box to filter.
+- Click **Export CSV** to download a CSV file with all visible rows.
+- The CSV has columns: Time, User, Email, Action, Entity, Entity ID, Details.
+
+## Archive action (audit logs)
+
+- Only Administrators can archive old audit logs.
+- In the **Users & Settings → App configuration** page, or via the API, set **olderThanDays** (30 to 3650).
+- Click **Archive**. The app deletes audit entries older than the specified days and records the action in the audit log.
+
+## Company documents
+
+- In the menu, open **Company Documents**.
+- All signed-in users can **view** and **download** documents.
+- **Administrators** and **Warehouse Managers** can **upload**, **edit**, and **delete**.
+- Allowed file types: PDF, JPG, PNG, WebP, DOC, DOCX, XLS, XLSX, CSV, TXT.
+- Maximum size is set in App configuration (default 10 MB, range 1–50 MB).
+- Documents are included in database backups.
+
+## OneDrive backup (administrator)
+
+- In **Users & Settings → Backup & restore**, click **Connect OneDrive**.
+- Sign in with a Microsoft account. The refresh token is stored securely.
+- Click **Create backup now** to upload a JSON backup to your OneDrive folder.
+- Set **BACKUP_AUTO_UPLOAD** in the environment to tick the box automatically on future backups.
+- To disconnect, click **Disconnect**.
+
+## Reports
+
+- Go to **Reports** in the menu.
+- Select a report type (for example, **GST summary**, **Sales report**, **Low stock / reorder**).
+- Set **From** and **To** dates if the report needs them.
+- Click **Run report**.
+- Use the **Export** buttons to download CSV, Excel (.xlsx), or PDF.
+- Financial reports need the proper role.
+
+## Printer labels (H30CPro)
+
+- Product labels: 50 × 25 mm. Use the **Barcode Generator** page, select variants, click **Print labels**.
+- Courier labels: 100 × 150 mm. Use **Shipping Labels**, select an order, click **Print PDF**.
+- In the printer dialog: choose the Helett H30CPro printer, set **Scale 100% / Actual size**, **Margins: None**.
+- Print one label first and measure with a ruler. Adjust if bars are clipped.
+
+## Need help?
+
+- Open the **Help** icon (question mark) on any page.
+- Contact your system administrator.
+- Backup the database before making major changes (see `docs/BACKUP.md`).

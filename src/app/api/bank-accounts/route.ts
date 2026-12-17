@@ -1,0 +1,55 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { prisma } from '@/lib/db';
+import { jsonError, readJson, parseSearchParams } from '@/lib/http';
+import { requireApiUser } from '@/lib/auth';
+
+const createSchema = z.object({
+  accountHolder: z.string().trim().min(2).max(200),
+  bankName: z.string().trim().min(2).max(120),
+  branch: z.string().trim().max(120).optional().nullable(),
+  accountNumber: z.string().trim().min(4).max(40),
+  ifsc: z.string().trim().min(4).max(20),
+  accountType: z.string().trim().max(40).optional().nullable(),
+  upiId: z.string().trim().max(120).optional().nullable(),
+  openingBalance: z.number().finite().min(-100_000_000).max(100_000_000).optional(),
+  notes: z.string().trim().max(500).optional().nullable(),
+  isPrimary: z.boolean().optional(),
+});
+
+export async function GET(request: Request) {
+  try {
+    await requireApiUser(request, { permission: 'reports.financial' });
+    const { searchParams } = parseSearchParams(request.url);
+    const items = await prisma.bankAccount.findMany({
+      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+    });
+    return NextResponse.json({ items });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    await requireApiUser(request, { permission: 'reports.financial' });
+    const body = createSchema.parse(await readJson(request));
+    const item = await prisma.bankAccount.create({
+      data: {
+        accountHolder: body.accountHolder,
+        bankName: body.bankName,
+        branch: body.branch ?? null,
+        accountNumber: body.accountNumber,
+        ifsc: body.ifsc,
+        accountType: body.accountType ?? 'Current',
+        upiId: body.upiId ?? null,
+        openingBalance: body.openingBalance ?? 0,
+        notes: body.notes ?? null,
+        isPrimary: body.isPrimary ?? false,
+      },
+    });
+    return NextResponse.json({ id: item.id }, { status: 201 });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
