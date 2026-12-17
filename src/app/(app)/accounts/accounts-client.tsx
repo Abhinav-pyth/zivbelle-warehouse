@@ -38,6 +38,7 @@ interface ExpenseRow {
   purchaseId: string | null;
   purchaseNumber: string | null;
   purchaseSupplier: string | null;
+  manufacturerName: string | null;
   receiptUrl: string | null;
   receiptName: string | null;
   spentOn: string;
@@ -105,7 +106,7 @@ interface SalesMoneyRow {
 }
 
 const CATEGORIES = EXPENSE_CATEGORIES;
-const CATEGORY_LABEL: Record<string, string> = { STOCK: 'Stock', FURNITURE: 'Furniture', OFFICE: 'Office items', OTHER: 'Other' };
+const CATEGORY_LABEL: Record<string, string> = { STOCK: 'Stock', FURNITURE: 'Furniture', OFFICE: 'Office items', MANUFACTURING: 'Manufacturing', OTHER: 'Other' };
 
 function money(n: number) { return `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 
@@ -190,7 +191,7 @@ export function AccountsClient({ initial, canWrite }: {
     if (expTo && new Date(e.spentOn) > new Date(expTo + 'T23:59:59')) return false;
     if (expQ) {
       const q = expQ.toLowerCase();
-      if (![e.description, e.notes ?? '', e.paidBy ?? '', e.transactionId ?? '', e.purchaseNumber ?? '', e.purchaseSupplier ?? ''].join(' ').toLowerCase().includes(q)) return false;
+      if (![e.description, e.notes ?? '', e.paidBy ?? '', e.transactionId ?? '', e.purchaseNumber ?? '', e.purchaseSupplier ?? '', e.manufacturerName ?? ''].join(' ').toLowerCase().includes(q)) return false;
     }
     return true;
   }), [expenses, expCategory, expPaidBy, expBank, expFrom, expTo, expQ]);
@@ -431,6 +432,7 @@ export function AccountsClient({ initial, canWrite }: {
                     {e.description}
                     {e.notes ? <span className="block text-xs text-neutral-500">{e.notes}</span> : null}
                     {e.purchaseNumber ? <span className="mt-0.5 block text-xs text-neutral-600">Linked purchase <span className="font-mono font-semibold">{e.purchaseNumber}</span>{e.purchaseSupplier ? ` · ${e.purchaseSupplier}` : ''}</span> : null}
+                    {e.manufacturerName ? <span className="mt-0.5 block text-xs text-neutral-600">Manufacturer <span className="font-semibold">{e.manufacturerName}</span></span> : null}
                     {e.receiptUrl ? <a href={e.receiptUrl} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-ink underline underline-offset-2"><FileText className="h-3.5 w-3.5" />View bill{e.receiptName ? ` (${e.receiptName})` : ''}<ExternalLink className="h-3 w-3" /></a> : null}
                   </td>
                   <td className="text-xs font-mono">{e.transactionId ?? '—'}</td>
