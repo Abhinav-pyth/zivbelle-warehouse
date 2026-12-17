@@ -5,7 +5,7 @@
   "description": "Zivbelle Inventory Manager - barcode, warehouse and order management for ZIVBELLE LIFESTYLE PRIVATE LIMITED",
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
-    "build": "prisma migrate deploy && prisma generate && next build",
+    "build": "prisma generate && next build",
     "start": "next start -H 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
