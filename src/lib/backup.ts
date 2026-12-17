@@ -1,4 +1,5 @@
 import { mkdir, readdir, readFile, writeFile } from 'fs/promises';
+import os from 'os';
 import path from 'path';
 import { prisma } from './db';
 import { ApiError } from './http';
@@ -53,6 +54,11 @@ const BACKUP_MODELS = [
 const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;
 
 export function backupDir() {
+  // On Vercel the project directory is read-only, so use the writable /tmp folder.
+  // Backups there are ephemeral; use OneDrive upload or Neon backups for persistence.
+  if (process.env.VERCEL === '1') {
+    return path.join(os.tmpdir(), 'zivbelle-backups');
+  }
   return path.join(process.cwd(), 'storage', 'backups');
 }
 
