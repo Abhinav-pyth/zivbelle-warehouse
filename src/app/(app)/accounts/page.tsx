@@ -20,6 +20,7 @@ export default async function AccountsPage() {
       include: {
         bankAccount: { select: { id: true, bankName: true } },
         purchase: { select: { id: true, purchaseNumber: true, supplier: { select: { name: true } } } },
+        manufacturer: { select: { id: true, name: true } },
       },
     }),
     prisma.partner.findMany({ orderBy: { name: 'asc' } }),
@@ -68,6 +69,8 @@ export default async function AccountsPage() {
       purchaseId: e.purchaseId,
       purchaseNumber: e.purchase?.purchaseNumber ?? null,
       purchaseSupplier: e.purchase?.supplier.name ?? null,
+      manufacturerId: e.manufacturerId,
+      manufacturerName: e.manufacturer?.name ?? null,
       receiptUrl: e.receiptUrl,
       receiptName: e.receiptName,
       spentOn: e.spentOn,

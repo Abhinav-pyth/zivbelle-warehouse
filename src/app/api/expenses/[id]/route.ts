@@ -17,6 +17,7 @@ const updateSchema = z.object({
   transactionId: z.string().trim().max(120).optional().nullable(),
   bankAccountId: z.string().trim().optional().nullable(),
   purchaseId: z.string().trim().optional().nullable(),
+  manufacturerId: z.string().trim().optional().nullable(),
   receiptUrl: z.string().trim().regex(RECEIPT_URL, 'Receipt file is not valid.').optional().nullable(),
   receiptName: z.string().trim().max(200).optional().nullable(),
   spentOn: z.string().trim().optional(),
@@ -49,6 +50,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         if (purchase.expense && purchase.expense.id !== id) throw new ApiError(409, 'This purchase is already linked to another expense.', 'PURCHASE_LINKED');
       }
       data.purchaseId = body.purchaseId || null;
+    }
+    if (body.manufacturerId !== undefined) {
+      if (body.manufacturerId) {
+        const mfg = await prisma.manufacturer.findUnique({ where: { id: body.manufacturerId }, select: { id: true, deletedAt: true } });
+        if (!mfg || mfg.deletedAt) throw new ApiError(422, 'Select a valid manufacturer.', 'INVALID_MANUFACTURER');
+      }
+      data.manufacturerId = body.manufacturerId || null;
     }
     if (body.receiptUrl !== undefined) {
       data.receiptUrl = body.receiptUrl || null;

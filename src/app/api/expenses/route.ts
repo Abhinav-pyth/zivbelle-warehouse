@@ -15,6 +15,7 @@ const createSchema = z.object({
   transactionId: z.string().trim().max(120).optional().nullable(),
   bankAccountId: z.string().trim().optional().nullable(),
   purchaseId: z.string().trim().optional().nullable(),
+  manufacturerId: z.string().trim().optional().nullable(),
   receiptUrl: z.string().trim().regex(RECEIPT_URL, 'Receipt file is not valid.').optional().nullable(),
   receiptName: z.string().trim().max(200).optional().nullable(),
   spentOn: z.string().trim().optional(),
@@ -29,6 +30,7 @@ export async function GET(request: Request) {
     const category = searchParams.get('category')?.trim() || undefined;
     const paidBy = searchParams.get('paidBy')?.trim() || undefined;
     const bankAccountId = searchParams.get('bankAccountId')?.trim() || undefined;
+    const manufacturerId = searchParams.get('manufacturerId')?.trim() || undefined;
     const transactionId = searchParams.get('transactionId')?.trim() || undefined;
     const from = searchParams.get('from')?.trim();
     const to = searchParams.get('to')?.trim();
@@ -38,6 +40,7 @@ export async function GET(request: Request) {
     if (category) where.category = category;
     if (paidBy) where.paidBy = { equals: paidBy, mode: 'insensitive' };
     if (bankAccountId) where.bankAccountId = bankAccountId;
+    if (manufacturerId) where.manufacturerId = manufacturerId;
     if (transactionId) where.transactionId = { contains: transactionId, mode: 'insensitive' };
     if (from || to) {
       where.spentOn = {};
@@ -57,6 +60,7 @@ export async function GET(request: Request) {
       include: {
         bankAccount: { select: { id: true, bankName: true } },
         purchase: { select: { id: true, purchaseNumber: true, supplier: { select: { name: true } } } },
+        manufacturer: { select: { id: true, name: true } },
       },
     });
     const total = items.reduce((s, e) => s + Number(e.amount), 0);
@@ -77,6 +81,8 @@ export async function GET(request: Request) {
         purchaseId: e.purchaseId,
         purchaseNumber: e.purchase?.purchaseNumber ?? null,
         purchaseSupplier: e.purchase?.supplier.name ?? null,
+        manufacturerId: e.manufacturerId,
+        manufacturerName: e.manufacturer?.name ?? null,
         receiptUrl: e.receiptUrl,
         receiptName: e.receiptName,
         spentOn: e.spentOn.toISOString(),
@@ -107,6 +113,10 @@ export async function POST(request: Request) {
       if (!purchase) throw new ApiError(422, 'Select a valid stock purchase.', 'INVALID_PURCHASE');
       if (purchase.expense) throw new ApiError(409, 'This purchase is already linked to another expense.', 'PURCHASE_LINKED');
     }
+    if (body.manufacturerId) {
+      const mfg = await prisma.manufacturer.findUnique({ where: { id: body.manufacturerId }, select: { id: true, deletedAt: true } });
+      if (!mfg || mfg.deletedAt) throw new ApiError(422, 'Select a valid manufacturer.', 'INVALID_MANUFACTURER');
+    }
     const spentOn = body.spentOn ? new Date(body.spentOn) : new Date();
     if (Number.isNaN(spentOn.getTime())) throw new ApiError(422, 'Date is invalid.', 'INVALID_DATE');
     const item = await prisma.expense.create({
@@ -117,6 +127,7 @@ export async function POST(request: Request) {
         transactionId: body.transactionId || null,
         bankAccountId: body.bankAccountId || null,
         purchaseId: body.purchaseId || null,
+        manufacturerId: body.manufacturerId || null,
         receiptUrl: body.receiptUrl || null,
         receiptName: body.receiptUrl ? (body.receiptName || null) : null,
         spentOn,

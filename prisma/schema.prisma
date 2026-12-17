@@ -292,6 +292,7 @@ model Manufacturer {
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?
   products      Product[]
+  expenses      Expense[]
 
   @@index([deletedAt])
 }
@@ -746,6 +747,8 @@ model Expense {
   bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
   purchaseId    String?  @unique
   purchase      Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  manufacturerId String?
+  manufacturer   Manufacturer? @relation(fields: [manufacturerId], references: [id], onDelete: SetNull)
   receiptUrl    String?
   receiptName   String?
   spentOn       DateTime @default(now())
@@ -758,6 +761,7 @@ model Expense {
 
   @@index([category])
   @@index([bankAccountId])
+  @@index([manufacturerId])
   @@index([spentOn])
   @@index([transactionId])
 }

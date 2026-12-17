@@ -7,7 +7,7 @@ export const LEDGER_KIND_LABEL: Record<string, string> = {
   PROFIT_SHARE: 'Profit share paid',
 };
 
-export const EXPENSE_CATEGORIES = ['STOCK', 'FURNITURE', 'OFFICE', 'OTHER'] as const;
+export const EXPENSE_CATEGORIES = ['STOCK', 'FURNITURE', 'OFFICE', 'MANUFACTURING', 'OTHER'] as const;
 
 export const SALES_MONEY_KINDS = ['INCOME', 'COURIER_FEE', 'REFUND'] as const;
 export type SalesMoneyKind = (typeof SALES_MONEY_KINDS)[number];

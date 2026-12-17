@@ -2,12 +2,12 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { Factory, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Banknote, Factory, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
-import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
+import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
@@ -21,6 +21,7 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<ManufacturerRow | null>(null);
   const [archiving, setArchiving] = React.useState<ManufacturerRow | null>(null);
+  const [paying, setPaying] = React.useState<ManufacturerRow | null>(null);
   const [busy, setBusy] = React.useState(false);
 
   function go(term = search) { router.push(term.trim() ? `/manufacturers?search=${encodeURIComponent(term.trim())}` : '/manufacturers'); }
@@ -60,7 +61,7 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
                   <td className="max-w-[200px] text-xs text-neutral-600">{m.notes ?? '—'}</td>
                   <td className="text-right tabular-nums">{m._count.products}</td>
                   <td><Badge variant={m.isActive ? 'success' : 'muted'}>{m.isActive ? 'Active' : 'Inactive'}</Badge></td>
-                  <td><div className="flex justify-end gap-1">{canWrite ? <Button size="sm" variant="ghost" onClick={() => { setEditing(m); setFormOpen(true); }}><Pencil /> Edit</Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => setArchiving(m)} aria-label={`Archive ${m.name}`}><Trash2 className="text-red-600" /></Button> : null}</div></td>
+                  <td><div className="flex justify-end gap-1">{canWrite ? <Button size="sm" variant="ghost" onClick={() => setPaying(m)}><Banknote /> Payments</Button> : null}{canWrite ? <Button size="sm" variant="ghost" onClick={() => { setEditing(m); setFormOpen(true); }}><Pencil /> Edit</Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => setArchiving(m)} aria-label={`Archive ${m.name}`}><Trash2 className="text-red-600" /></Button> : null}</div></td>
                 </tr>
               ))}
             </tbody>
@@ -69,6 +70,7 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
       </div>
 
       {formOpen ? <ManufacturerFormDialog key={editing?.id ?? 'new'} manufacturer={editing} onClose={() => setFormOpen(false)} onSaved={(msg) => { toast(msg, 'success'); setFormOpen(false); router.refresh(); }} /> : null}
+      {paying ? <ManufacturerPaymentsDialog manufacturer={paying} onClose={() => setPaying(null)} /> : null}
       <Dialog open={Boolean(archiving)} onClose={() => setArchiving(null)} title="Archive manufacturer?" description="Products of this manufacturer keep their stock and history, but the link is removed." size="sm"
         footer={<><Button variant="secondary" onClick={() => setArchiving(null)}>Cancel</Button><Button variant="destructive" loading={busy} onClick={archive}><Trash2 /> Archive manufacturer</Button></>}>
         <p className="text-sm text-neutral-700">Archive <span className="font-semibold">{archiving?.name}</span>? This does not change any stock records.</p>
@@ -114,6 +116,114 @@ function ManufacturerFormDialog({ manufacturer, onClose, onSaved }: { manufactur
         {isEdit ? <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} /> Manufacturer is active</label> : null}
         <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>{isEdit ? 'Save changes' : 'Create manufacturer'}</Button></div>
       </form>
+    </Dialog>
+  );
+}
+
+function money(n: number) { return `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+function day(d: string | null | undefined) { return d ? new Date(d).toLocaleDateString('en-IN') : '—'; }
+
+function ManufacturerPaymentsDialog({ manufacturer, onClose }: { manufacturer: ManufacturerRow; onClose: () => void }) {
+  const { toast } = useToast();
+  const router = useRouter();
+  const [payments, setPayments] = React.useState<any[] | null>(null);
+  const [bankAccounts, setBankAccounts] = React.useState<any[]>([]);
+  const [error, setError] = React.useState('');
+  const [amount, setAmount] = React.useState('');
+  const [bankAccountId, setBankAccountId] = React.useState('');
+  const [transactionId, setTransactionId] = React.useState('');
+  const [spentOn, setSpentOn] = React.useState(new Date().toISOString().slice(0, 10));
+  const [paidBy, setPaidBy] = React.useState('');
+  const [notes, setNotes] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+
+  async function load() {
+    setError('');
+    try {
+      const [p, b] = await Promise.all([
+        apiFetch<{ items: any[] }>(`/api/expenses?manufacturerId=${manufacturer.id}`),
+        apiFetch<{ items: any[] }>('/api/bank-accounts'),
+      ]);
+      setPayments(p.items);
+      setBankAccounts(b.items);
+      if (b.items.length && !bankAccountId) setBankAccountId(b.items[0].id);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load payments.'); }
+  }
+  React.useEffect(() => { void load(); }, [manufacturer.id]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setError(''); setBusy(true);
+    try {
+      await apiFetch('/api/expenses', { method: 'POST', json: {
+        category: 'MANUFACTURING',
+        description: `Payment to ${manufacturer.name}`,
+        amount: Number(amount),
+        bankAccountId: bankAccountId || null,
+        transactionId: transactionId || null,
+        spentOn,
+        paidBy: paidBy || null,
+        notes: notes || null,
+        manufacturerId: manufacturer.id,
+      } });
+      toast('Payment recorded.', 'success');
+      setAmount(''); setTransactionId(''); setNotes('');
+      await load();
+      router.refresh();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save payment.'); } finally { setBusy(false); }
+  }
+
+  async function remove(id: string) {
+    setError('');
+    try { await apiFetch(`/api/expenses/${id}`, { method: 'DELETE' }); toast('Payment removed.', 'success'); await load(); router.refresh(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not remove payment.'); }
+  }
+
+  const total = (payments ?? []).reduce((s, p) => s + Number(p.amount), 0);
+
+  return (
+    <Dialog open onClose={onClose} title={`Payments · ${manufacturer.name}`} description="Money paid to this manufacturer. Each payment is saved as an expense and updates the bank balance." size="lg">
+      <div className="space-y-4">
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm">Total paid: <strong className="tabular-nums">{money(total)}</strong></p>
+        </div>
+        {payments === null ? <p className="text-sm text-neutral-500">Loading…</p> : payments.length === 0 ? <EmptyState icon={Banknote} title="No payments yet" description="Record the first payment to this manufacturer below." /> : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead><tr><th>Date</th><th className="text-right">Amount</th><th>Bank</th><th>Transaction ID</th><th>Paid by</th><th>Notes</th><th className="text-right">Action</th></tr></thead>
+              <tbody>
+                {payments.map((p) => (
+                  <tr key={p.id}>
+                    <td className="text-xs">{day(p.spentOn)}</td>
+                    <td className="text-right tabular-nums font-semibold">{money(Number(p.amount))}</td>
+                    <td className="text-xs">{p.bankAccountName ?? 'Cash'}</td>
+                    <td className="text-xs font-mono">{p.transactionId ?? '—'}</td>
+                    <td className="text-xs">{p.paidBy ?? '—'}</td>
+                    <td className="max-w-[200px] text-xs text-neutral-600">{p.notes ?? '—'}</td>
+                    <td className="text-right"><Button size="icon" variant="ghost" onClick={() => remove(p.id)} aria-label="Remove payment"><Trash2 className="h-4 w-4 text-red-600" /></Button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <form onSubmit={submit} className="space-y-3 rounded-lg border border-neutral-200 p-3">
+          <p className="text-sm font-semibold">Record a new payment</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Amount paid (Rs.)" htmlFor="mfg-pay-amount"><Input id="mfg-pay-amount" type="number" step="0.01" min="0" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+            <Field label="Paid from" htmlFor="mfg-pay-bank"><Select id="mfg-pay-bank" value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)}><option value="">Cash / not linked</option>{bankAccounts.map((b: any) => <option key={b.id} value={b.id}>{b.bankName} · {b.accountNumber}</option>)}</Select></Field>
+            <Field label="Transaction ID" htmlFor="mfg-pay-txn"><Input id="mfg-pay-txn" value={transactionId} onChange={(e) => setTransactionId(e.target.value)} placeholder="Bank ref / UPI txn id" /></Field>
+            <Field label="Date" htmlFor="mfg-pay-date"><Input id="mfg-pay-date" type="date" value={spentOn} onChange={(e) => setSpentOn(e.target.value)} /></Field>
+            <Field label="Paid by" htmlFor="mfg-pay-by"><Input id="mfg-pay-by" value={paidBy} onChange={(e) => setPaidBy(e.target.value)} placeholder="Partner or business" /></Field>
+            <Field label="Notes" htmlFor="mfg-pay-notes"><Textarea id="mfg-pay-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
+            <Button type="submit" loading={busy}>Save payment</Button>
+          </div>
+        </form>
+      </div>
     </Dialog>
   );
 }
