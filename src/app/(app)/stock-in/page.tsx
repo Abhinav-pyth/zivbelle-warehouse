@@ -22,7 +22,7 @@ export default async function StockInPage() {
     }),
     prisma.purchase.findMany({
       orderBy: { createdAt: 'desc' }, take: 30,
-      include: { supplier: { select: { name: true } }, createdBy: { select: { name: true } }, items: { include: { variant: { select: { sku: true, product: { select: { name: true } } } } } } },
+      include: { supplier: { select: { name: true } }, createdBy: { select: { name: true } }, items: { include: { variant: { select: { id: true, sku: true, product: { select: { id: true, name: true } } } } } } },
     }),
     prisma.bankAccount.findMany({ orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], select: { id: true, bankName: true, accountNumber: true } }),
   ]);
@@ -30,7 +30,7 @@ export default async function StockInPage() {
   const recent = purchases.map((p) => ({
     id: p.id, purchaseNumber: p.purchaseNumber, invoiceNumber: p.invoiceNumber, purchaseDate: p.purchaseDate, notes: p.notes,
     totalAmount: Number(p.totalAmount), supplier: p.supplier.name, createdBy: p.createdBy.name, createdAt: p.createdAt,
-    items: p.items.map((i) => ({ id: i.id, sku: i.variant.sku, quantity: i.quantity, unitCost: Number(i.unitCost), productName: i.variant.product.name })),
+    items: p.items.map((i) => ({ id: i.id, variantId: i.variant.id, productId: i.variant.product.id, sku: i.variant.sku, quantity: i.quantity, unitCost: Number(i.unitCost), productName: i.variant.product.name })),
   }));
   const today = new Date().toISOString().slice(0, 10);
   return (

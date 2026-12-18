@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Building2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -60,12 +59,12 @@ export function SuppliersClient({ initial, canWrite }: { initial: { items: Suppl
             <tbody>
               {sorted.map((s) => (
                 <tr key={s.id}>
-                  <td><p className="font-semibold text-ink"><Link href="/stock-in" className="hover:underline">{s.name}</Link></p></td>
+                  <td><p className="font-semibold text-ink">{s.name}</p></td>
                   <td>{s.contactPerson ?? <span className="text-neutral-400">—</span>}</td>
                   <td className="text-xs">{s.phone ?? '—'}<br /><span className="text-neutral-500">{s.email ?? ''}</span></td>
                   <td className="font-mono text-xs">{s.gstin ?? '—'}</td>
                   <td className="max-w-[240px] text-xs text-neutral-600">{s.address ?? '—'}</td>
-                  <td className="text-right tabular-nums"><Link href="/stock-in" className="hover:underline">{s._count.purchases}</Link></td>
+                  <td className="text-right tabular-nums">{s._count.purchases}</td>
                   <td><Badge variant={s.isActive ? 'success' : 'muted'}>{s.isActive ? 'Active' : 'Inactive'}</Badge></td>
                   <td><div className="flex justify-end gap-1">{canWrite ? <Button size="sm" variant="ghost" onClick={() => { setEditing(s); setFormOpen(true); }}><Pencil /> Edit</Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => setArchiving(s)} aria-label={`Archive ${s.name}`}><Trash2 className="text-red-600" /></Button> : null}</div></td>
                 </tr>

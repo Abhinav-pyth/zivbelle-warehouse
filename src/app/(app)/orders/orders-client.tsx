@@ -19,7 +19,7 @@ import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
 import { cn } from '@/lib/utils';
 import { SALES_MONEY_KINDS, SALES_MONEY_LABEL, salesMoneySummary } from '@/lib/account-math';
 
-interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; unitPrice: number; lineTotal: number; variant: { sku: string; product: { id: string; name: string; designCode: string }; colour: { name: string }; size: { label: string } } }
+interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; unitPrice: number; lineTotal: number; variant: { id: string; sku: string; product: { id: string; name: string; designCode: string }; colour: { name: string }; size: { label: string } } }
 interface ShipmentRow { id: string; courier: string; awbNumber: string; trackingStatus: string; createdAt: string; labelFileName: string | null; labelSizeBytes: number | null; labelUploadedAt: string | null }
 interface OrderRow {
   id: string; orderNumber: string; externalOrderId: string | null; channel: { id: string; code: string; name: string };
@@ -314,7 +314,7 @@ function OrderDetailDialog({ order, loading, perms, bankAccounts, onClose, onUpd
             <tbody>
               {order.items.map((i) => (
                 <tr key={i.id}>
-                  <td><Link href={`/inventory?search=${encodeURIComponent(i.skuSnapshot)}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products?search=${encodeURIComponent(i.productNameSnapshot)}`} className="hover:underline">{i.productNameSnapshot}</Link></p></td>
+                  <td><Link href={`/variants/${i.variant.id}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products/${i.variant.product.id}`} className="hover:underline">{i.productNameSnapshot}</Link></p></td>
                   <td className="whitespace-nowrap text-sm">{i.variantLabelSnapshot}</td>
                   <td className="text-right font-semibold tabular-nums">{i.quantity}</td>
                   <td className={`text-right tabular-nums ${i.pickedQty >= i.quantity ? 'font-semibold text-emerald-700' : 'text-neutral-600'}`}>{i.pickedQty}/{i.quantity}</td>

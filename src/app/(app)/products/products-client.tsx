@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Download, FileSpreadsheet, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -146,7 +147,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
                   </td>
                   <td>
                     <div className="min-w-[200px]">
-                      <p className="font-semibold text-ink">{p.name}</p>
+                      <p className="font-semibold text-ink"><Link href={`/products/${p.id}`} className="hover:underline">{p.name}</Link></p>
                       <p className="text-xs text-neutral-500">{p.productCode} · {p.brand}</p>
                     </div>
                   </td>

@@ -14,7 +14,7 @@ import { formatCurrency, formatDate } from '@/lib/utils';
 
 interface SupplierOpt { id: string; name: string; gstin?: string | null }
 interface VariantOpt { id: string; sku: string; costPrice: number; label: string }
-interface PurchaseRow { id: string; purchaseNumber: string; invoiceNumber: string | null; purchaseDate: string; notes: string | null; totalAmount: number; supplier: string; createdBy: string; createdAt: string; items: { id: string; sku: string; quantity: number; unitCost: number; productName: string }[] }
+interface PurchaseRow { id: string; purchaseNumber: string; invoiceNumber: string | null; purchaseDate: string; notes: string | null; totalAmount: number; supplier: string; createdBy: string; createdAt: string; items: { id: string; variantId: string; productId: string; sku: string; quantity: number; unitCost: number; productName: string }[] }
 interface Line { key: number; sku: string; quantity: string; unitCost: string }
 
 let lineKey = 0;
@@ -170,7 +170,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
                     </div>
                     <p className="mt-1 text-xs text-neutral-500">{formatDate(p.purchaseDate)} · {p.invoiceNumber ? `Invoice ${p.invoiceNumber}` : 'No invoice number'} · by {p.createdBy}</p>
                     <ul className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-xs text-neutral-600">
-                      {p.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="truncate"><Link href={`/inventory?search=${encodeURIComponent(i.sku)}`} className="font-mono font-semibold text-neutral-800 hover:underline">{i.sku}</Link> · <Link href={`/products?search=${encodeURIComponent(i.productName)}`} className="hover:underline">{i.productName}</Link></span><span className="shrink-0 font-semibold tabular-nums">{i.quantity} × {formatCurrency(i.unitCost)}</span></li>)}
+                      {p.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="truncate"><Link href={`/variants/${i.variantId}`} className="font-mono font-semibold text-neutral-800 hover:underline">{i.sku}</Link> · <Link href={`/products/${i.productId}`} className="hover:underline">{i.productName}</Link></span><span className="shrink-0 font-semibold tabular-nums">{i.quantity} × {formatCurrency(i.unitCost)}</span></li>)}
                     </ul>
                     {p.notes ? <p className="mt-1.5 text-xs text-neutral-500">{p.notes}</p> : null}
                   </div>

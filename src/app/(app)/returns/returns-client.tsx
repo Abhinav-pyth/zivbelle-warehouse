@@ -16,7 +16,7 @@ import { cn, formatDate } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
 
-interface ReturnItemRow { id: string; orderItemId: string; variantId: string; quantity: number; receivedQty: number; inspectedQty: number; restockedQty: number; condition: string | null; variant: { sku: string; product: { id: string; name: string }; colour: { name: string }; size: { label: string } }; orderItem: { skuSnapshot: string; variantLabelSnapshot: string; productNameSnapshot: string } }
+interface ReturnItemRow { id: string; orderItemId: string; variantId: string; quantity: number; receivedQty: number; inspectedQty: number; restockedQty: number; condition: string | null; variant: { id: string; sku: string; product: { id: string; name: string }; colour: { name: string }; size: { label: string } }; orderItem: { skuSnapshot: string; variantLabelSnapshot: string; productNameSnapshot: string } }
 interface ReturnRow {
   id: string; returnNumber: string; status: string; reason: string; inspectionNotes: string | null; createdAt: string; receivedAt: string | null; inspectedAt: string | null; restockedAt: string | null;
   order: { id: string; orderNumber: string; externalOrderId: string | null; status: string; courier: string | null; awbNumber: string | null; orderDate: string; channel: { name: string }; customer: { name: string; phone: string; city: string } };
@@ -93,7 +93,7 @@ export function ReturnsClient({ initial, perms }: { initial: { items: ReturnRow[
                 <tr key={r.id}>
                   <td><p className="font-mono text-xs font-bold text-ink">{r.returnNumber}</p><p className="mt-0.5 text-xs text-neutral-500">Order {r.order.orderNumber} · {r.order.channel.name}</p>{r.order.externalOrderId ? <p className="text-[11px] text-neutral-400">{r.order.externalOrderId}</p> : null}</td>
                   <td><p className="font-semibold">{r.order.customer.name}</p><p className="text-xs text-neutral-500">{r.order.customer.phone} · {r.order.customer.city}</p></td>
-                  <td className="max-w-[240px]"><p className="text-xs font-semibold">{r.items.reduce((s, i) => s + i.quantity, 0)} unit(s) · {r.items.length} line(s)</p><p className="truncate text-xs text-neutral-500">{r.items.map((i, idx) => (<React.Fragment key={i.id}>{idx > 0 ? ', ' : null}<Link href={`/inventory?search=${encodeURIComponent(i.variant.sku)}`} className="hover:underline">{i.variant.sku}</Link> × {i.quantity}</React.Fragment>))}</p></td>
+                  <td className="max-w-[240px]"><p className="text-xs font-semibold">{r.items.reduce((s, i) => s + i.quantity, 0)} unit(s) · {r.items.length} line(s)</p><p className="truncate text-xs text-neutral-500">{r.items.map((i, idx) => (<React.Fragment key={i.id}>{idx > 0 ? ', ' : null}<Link href={`/variants/${i.variant.id}`} className="hover:underline">{i.variant.sku}</Link> × {i.quantity}</React.Fragment>))}</p></td>
                   <td className="max-w-[180px] truncate text-sm">{r.reason}</td>
                   <td><Badge variant={statusVariant(r.status)}>{r.status}</Badge></td>
                   <td className="whitespace-nowrap text-xs">{formatDate(r.createdAt, true)}<br /><span className="text-neutral-500">by {r.createdBy.name}</span></td>

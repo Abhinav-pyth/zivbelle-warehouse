@@ -140,8 +140,8 @@ export function DashboardClient({ user, data, denied, announcement }: { user: { 
                 <tbody>
                   {data.lowStockItems.map((row) => (
                     <tr key={row.variantId}>
-                      <td className="truncate font-mono text-xs font-bold"><Link href={`/inventory?search=${encodeURIComponent(row.sku)}`} className="hover:underline">{row.sku}</Link></td>
-                      <td className="truncate text-sm"><Link href={`/products?search=${encodeURIComponent(row.productName)}`} className="hover:underline">{row.productName}</Link></td>
+                      <td className="truncate font-mono text-xs font-bold"><Link href={`/variants/${row.variantId}`} className="hover:underline">{row.sku}</Link></td>
+                      <td className="truncate text-sm"><Link href={`/products/${row.productId}`} className="hover:underline">{row.productName}</Link></td>
                       <td className="truncate text-sm">{row.colour} / {row.size}</td>
                       <td className="text-right tabular-nums">{row.onHand}</td>
                       <td className="text-right tabular-nums">{row.reserved}</td>

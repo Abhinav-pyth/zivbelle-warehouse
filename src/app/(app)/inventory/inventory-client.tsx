@@ -159,7 +159,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                     {isOpen && g.rows.map((v) => (
                       <tr key={v.id}>
                         <td></td>
-                        <td><div className="min-w-[180px] pl-2"><Link href={`/inventory?search=${encodeURIComponent(v.sku)}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link><p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products?search=${encodeURIComponent(v.productName)}`} className="hover:underline">{v.productName}</Link></p></div></td>
+                        <td><div className="min-w-[180px] pl-2"><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link><p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products/${v.productId}`} className="hover:underline">{v.productName}</Link></p></div></td>
                         <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                         <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
                         <td className="text-right tabular-nums text-neutral-600">{v.openingStock}</td>
@@ -208,7 +208,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
             <tbody>
               {sorted.map((v) => (
                 <tr key={v.id}>
-                  <td><div className="min-w-[180px]"><Link href={`/inventory?search=${encodeURIComponent(v.sku)}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link><p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products?search=${encodeURIComponent(v.productName)}`} className="hover:underline">{v.productName}</Link></p></div></td>
+                  <td><div className="min-w-[180px]"><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link><p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products/${v.productId}`} className="hover:underline">{v.productName}</Link></p></div></td>
                   <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                   <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
                   <td className="text-right tabular-nums text-neutral-600">{v.openingStock}</td>

@@ -12,7 +12,7 @@ import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 
-interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; variant: { sku: string; barcodeValue: string } }
+interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; variant: { id: string; sku: string; barcodeValue: string; product: { id: string; name: string } } }
 interface QueueOrder { id: string; orderNumber: string; externalOrderId: string | null; status: string; orderDate: string; channel: { name: string }; customer: { name: string; city: string; state: string }; notes: string | null; items: OrderItemRow[] }
 type Tab = 'picking' | 'packing';
 interface Feedback { tone: 'success' | 'error'; title: string; message: string; code?: string }
@@ -185,7 +185,7 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
                           const complete = done >= i.quantity;
                           return (
                             <tr key={i.id} className={complete ? 'bg-emerald-50/50' : undefined}>
-                              <td><Link href={`/inventory?search=${encodeURIComponent(i.skuSnapshot)}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products?search=${encodeURIComponent(i.productNameSnapshot)}`} className="hover:underline">{i.productNameSnapshot}</Link></p></td>
+                              <td><Link href={`/variants/${i.variant.id}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products/${i.variant.product.id}`} className="hover:underline">{i.productNameSnapshot}</Link></p></td>
                               <td className="whitespace-nowrap text-sm">{i.variantLabelSnapshot}</td>
                               <td className="text-right font-semibold tabular-nums">{i.quantity}</td>
                               <td className={cn('text-right font-bold tabular-nums', complete ? 'text-emerald-700' : 'text-ink')}>{done}/{i.quantity}</td>

@@ -128,10 +128,10 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
               {sorted.map((v) => (
                 <tr key={v.id}>
                   <td>
-                    <Link href={`/variants?search=${encodeURIComponent(v.sku)}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link>
+                    <Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link>
                     <p className="mt-0.5 text-[11px] text-neutral-500">Barcode: {v.barcodeValue}{v.gtin ? ` · GTIN ${v.gtin}` : ''}</p>
                   </td>
-                  <td><div className="min-w-[160px]"><Link href={`/products?search=${encodeURIComponent(v.productName)}`} className="font-semibold hover:underline">{v.productName}</Link><p className="text-xs text-neutral-500">{v.category} · Design {v.designCode}</p></div></td>
+                  <td><div className="min-w-[160px]"><Link href={`/products/${v.productId}`} className="font-semibold hover:underline">{v.productName}</Link><p className="text-xs text-neutral-500">{v.category} · Design {v.designCode}</p></div></td>
                   <td>{v.colour}</td>
                   <td className="whitespace-nowrap">{v.size}</td>
                   <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>

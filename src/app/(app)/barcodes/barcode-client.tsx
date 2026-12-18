@@ -24,7 +24,7 @@ const ProductLabel = dynamic(() => import('@/components/barcode/product-label').
 
 interface BarcodeInfo { format: string; value: string; printCount: number; lastPrintedAt: string | null }
 interface Variant {
-  id: string; sku: string; barcodeValue: string; gtin: string | null; productName: string; designCode: string; category: string;
+  id: string; sku: string; barcodeValue: string; gtin: string | null; productId: string; productName: string; designCode: string; category: string;
   colour: string; size: string; location: string | null; onHand: number; available: number; reorderLevel: number; isActive: boolean;
   barcodes: BarcodeInfo[];
 }
@@ -245,8 +245,8 @@ export function BarcodeClient({ initialItems, initialSearch }: { initialItems: V
                           </button>
                         </td>
                         <td>
-                          <Link href={`/inventory?search=${encodeURIComponent(v.sku)}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link>
-                          <p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products?search=${encodeURIComponent(v.productName)}`} className="hover:underline">{v.productName}</Link></p>
+                          <Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link>
+                          <p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products/${v.productId}`} className="hover:underline">{v.productName}</Link></p>
                         </td>
                         <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                         <td className="text-right tabular-nums"><span className="font-semibold">{v.available}</span><br /><span className="text-xs text-neutral-500">{v.onHand} on hand</span></td>

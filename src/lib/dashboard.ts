@@ -141,7 +141,7 @@ export async function getDashboardData(range: DateRange) {
       id: true,
       sku: true,
       reorderLevel: true,
-      product: { select: { name: true } },
+      product: { select: { id: true, name: true } },
       colour: { select: { name: true } },
       size: { select: { label: true } },
       balance: { select: { onHand: true, reserved: true } },
@@ -154,6 +154,7 @@ export async function getDashboardData(range: DateRange) {
       const available = onHand - reserved;
       return {
         variantId: variant.id,
+        productId: variant.product.id,
         sku: variant.sku,
         productName: variant.product.name,
         colour: variant.colour.name,

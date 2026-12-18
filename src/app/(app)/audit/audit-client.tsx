@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { History, RotateCcw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -114,7 +113,7 @@ export function AuditClient({ logs, initialQuery, initialFrom = '', initialTo = 
                     <td className="whitespace-nowrap text-xs">{formatDate(l.createdAt, true)}</td>
                     <td className="text-sm">{l.user ? <><span className="font-semibold">{l.user.name}</span><br /><span className="text-xs text-neutral-500">{l.user.email}</span></> : <span className="text-neutral-500">System</span>}</td>
                     <td><span className="font-mono text-xs font-semibold">{l.action}</span></td>
-                    <td className="text-xs">{(() => { const href = l.entityType === 'PRODUCT' ? '/products' : l.entityType === 'VARIANT' ? '/variants' : l.entityType === 'INVENTORY' ? '/inventory' : null; return href ? <Link href={href} className="font-semibold hover:underline">{l.entityType}</Link> : <span className="font-semibold">{l.entityType}</span>; })()}{l.entityId ? <span className="block max-w-[140px] truncate font-mono text-[10px] text-neutral-400">{l.entityId}</span> : null}</td>
+                    <td className="text-xs"><span className="font-semibold">{l.entityType}</span>{l.entityId ? <span className="block max-w-[140px] truncate font-mono text-[10px] text-neutral-400">{l.entityId}</span> : null}</td>
                     <td className="max-w-[340px] truncate font-mono text-[11px] text-neutral-600" title={JSON.stringify(l.details ?? '')}>{displayDetails(l.details)}</td>
                     {canRestore ? (
                       <td className="text-right">

@@ -34,7 +34,7 @@ const MODES: { value: Mode; label: string; short: string; icon: React.ComponentT
 ];
 
 interface ScanVariant {
-  id: string; sku: string; barcodeValue: string; productName: string; designCode: string; category: string; imageUrl: string | null;
+  id: string; productId: string; sku: string; barcodeValue: string; productName: string; designCode: string; category: string; imageUrl: string | null;
   colour: string; size: string; sellingPrice: number; location: string | null; onHand: number; reserved: number; available: number;
   reorderLevel: number; damaged: number; isActive: boolean;
 }
@@ -417,8 +417,8 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                       ) : <Package className="h-9 w-9 text-neutral-300" />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-base font-bold leading-tight text-ink"><Link href={`/products?search=${encodeURIComponent(variant.productName)}`} className="hover:underline">{variant.productName}</Link></p>
-                      <p className="mt-1 font-mono text-xs font-semibold text-neutral-700"><Link href={`/inventory?search=${encodeURIComponent(variant.sku)}`} className="hover:underline">{variant.sku}</Link></p>
+                      <p className="text-base font-bold leading-tight text-ink"><Link href={`/products/${variant.productId}`} className="hover:underline">{variant.productName}</Link></p>
+                      <p className="mt-1 font-mono text-xs font-semibold text-neutral-700"><Link href={`/variants/${variant.id}`} className="hover:underline">{variant.sku}</Link></p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         <Badge variant="neutral">{variant.category}</Badge>
                         <Badge variant={variant.available <= 0 ? 'danger' : variant.available <= variant.reorderLevel ? 'warning' : 'success'}>{variant.available <= 0 ? 'Out of stock' : variant.available <= variant.reorderLevel ? 'Low stock' : 'In stock'}</Badge>

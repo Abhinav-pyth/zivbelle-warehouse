@@ -463,7 +463,7 @@ export function AccountsClient({ initial, canWrite }: {
                   <td>
                     {e.description}
                     {e.notes ? <span className="block text-xs text-neutral-500">{e.notes}</span> : null}
-                    {e.purchaseNumber ? <span className="mt-0.5 block text-xs text-neutral-600">Linked purchase <Link href="/stock-in" className="font-mono font-semibold hover:underline">{e.purchaseNumber}</Link>{e.purchaseSupplier ? ` · ${e.purchaseSupplier}` : ''}</span> : null}
+                    {e.purchaseNumber ? <span className="mt-0.5 block text-xs text-neutral-600">Linked purchase <span className="font-mono font-semibold">{e.purchaseNumber}</span>{e.purchaseSupplier ? ` · ${e.purchaseSupplier}` : ''}</span> : null}
                     {e.manufacturerName ? <span className="mt-0.5 block text-xs text-neutral-600">Manufacturer <Link href={`/manufacturers?search=${encodeURIComponent(e.manufacturerName)}`} className="font-semibold hover:underline">{e.manufacturerName}</Link></span> : null}
                     {e.receiptUrl ? <a href={e.receiptUrl} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-ink underline underline-offset-2"><FileText className="h-3.5 w-3.5" />View bill{e.receiptName ? ` (${e.receiptName})` : ''}<ExternalLink className="h-3 w-3" /></a> : null}
                   </td>
