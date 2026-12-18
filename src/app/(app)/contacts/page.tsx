@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { requirePageUser } from '@/lib/auth';
 import { serialize } from '@/lib/utils';
 import { listContacts } from '@/lib/contacts';
+import { getManufacturers, getSuppliers } from '@/lib/reference-data';
 import { ContactsClient } from './contacts-client';
 
 export const metadata: Metadata = { title: 'Important Contacts' };
@@ -13,8 +14,8 @@ export default async function ContactsPage() {
   const canWrite = user.role === 'ADMIN' || user.role === 'WAREHOUSE_MANAGER';
   const [contacts, suppliers, manufacturers, partners, companyRow] = await Promise.all([
     listContacts(),
-    prisma.supplier.findMany({ where: { deletedAt: null, isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, contactPerson: true, phone: true, email: true } }),
-    prisma.manufacturer.findMany({ where: { deletedAt: null }, orderBy: { name: 'asc' }, select: { id: true, name: true, contactPerson: true, phone: true, email: true } }),
+    getSuppliers(),
+    getManufacturers(),
     prisma.partner.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, phone: true, email: true } }),
     prisma.setting.findUnique({ where: { key: 'company_info' } }),
   ]);

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { Barcode as BarcodeIcon, CheckSquare, Download, FileDown, Printer, QrCode, Search, Square, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,10 +10,14 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
-import { ProductLabel, type LabelData } from '@/components/barcode/product-label';
+import type { LabelData } from '@/components/barcode/product-label';
 import { apiFetch, downloadFrom } from '@/lib/client';
-import { printProductLabels } from '@/lib/label-print';
 import { cn } from '@/lib/utils';
+
+const ProductLabel = dynamic(() => import('@/components/barcode/product-label').then((m) => m.ProductLabel), {
+  ssr: false,
+  loading: () => <div className="h-[25mm] w-[50mm] animate-pulse rounded border border-neutral-200 bg-neutral-100" />,
+});
 
 interface BarcodeInfo { format: string; value: string; printCount: number; lastPrintedAt: string | null }
 interface Variant {
@@ -329,7 +334,7 @@ export function BarcodeClient({ initialItems, initialSearch }: { initialItems: V
         footer={
           <>
             <Button variant="secondary" onClick={() => setPreviewOpen(false)}>Close</Button>
-            <Button onClick={() => { printProductLabels(previewLabels); toast('Print dialog opened. Select the Helett H30CPro (4-inch thermal label printer) with 50 × 25 mm stock and scaling at 100%.', 'info'); }}><Printer /> Print {previewLabels.length} label{previewLabels.length === 1 ? '' : 's'}</Button>
+            <Button onClick={async () => { const { printProductLabels } = await import('@/lib/label-print'); printProductLabels(previewLabels); toast('Print dialog opened. Select the Helett H30CPro (4-inch thermal label printer) with 50 × 25 mm stock and scaling at 100%.', 'info'); }}><Printer /> Print {previewLabels.length} label{previewLabels.length === 1 ? '' : 's'}</Button>
           </>
         }
       >

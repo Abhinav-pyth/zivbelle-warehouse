@@ -5,10 +5,15 @@ import { buildSku, mergeSkuSettings, normaliseColourName, validateBarcodeValue, 
 import { applyMovement, getDefaultWarehouse, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
 import type { SessionUser } from './auth';
+import { CACHE_TAGS, cachedRead } from './server-cache';
 
-export async function getSkuSettings(): Promise<SkuSettings> {
+const loadSkuSettings = cachedRead('sku-rules', [CACHE_TAGS.skuRules], async (): Promise<SkuSettings> => {
   const row = await prisma.setting.findUnique({ where: { key: 'sku_rules' } });
   return mergeSkuSettings(row?.value);
+}, 300);
+
+export function getSkuSettings(): Promise<SkuSettings> {
+  return loadSkuSettings();
 }
 
 export const variantInclude = {

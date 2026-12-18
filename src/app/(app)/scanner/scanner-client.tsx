@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import {
   AlertTriangle, Boxes, Camera, CheckCircle2, ClipboardCheck, ListChecks, MapPin, Package, PackageCheck,
   PackageMinus, PackagePlus, ScanLine, Search, Undo2,
@@ -11,9 +12,13 @@ import { Badge, statusVariant } from '@/components/ui/badge';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Spinner } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
-import { CameraScannerDialog } from '@/components/scanner/camera-scanner-dialog';
 import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
+
+const CameraScannerDialog = dynamic(() => import('@/components/scanner/camera-scanner-dialog').then((m) => m.CameraScannerDialog), {
+  ssr: false,
+  loading: () => null,
+});
 
 type Mode = 'LOOKUP' | 'STOCK_IN' | 'STOCK_OUT' | 'PICKING' | 'PACKING' | 'STOCK_COUNT' | 'RETURNS';
 
@@ -441,7 +446,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
         </div>
       </div>
 
-      <CameraScannerDialog open={cameraOpen} onClose={() => { setCameraOpen(false); cameraOpenRef.current = false; refocus(); }} onDetected={onCameraDetected} />
+      {cameraOpen ? <CameraScannerDialog open onClose={() => { setCameraOpen(false); cameraOpenRef.current = false; refocus(); }} onDetected={onCameraDetected} /> : null}
     </div>
   );
 }

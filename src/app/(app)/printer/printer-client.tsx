@@ -8,8 +8,8 @@ import { Field, Input } from '@/components/ui/form';
 import { Alert, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import {
-  PRINTER_CALIBRATION_KEY, clampCalibration, getPrinterCalibration, printProductLabels, type PrinterCalibration,
-} from '@/lib/label-print';
+  PRINTER_CALIBRATION_KEY, clampCalibration, getPrinterCalibration, type PrinterCalibration,
+} from '@/lib/printer-calibration';
 
 interface PrintLogEntry { time: string; label: string }
 
@@ -43,7 +43,8 @@ export function PrinterClient() {
     toast(message, 'success');
   }
 
-  function testPrint(label: string) {
+  async function testPrint(label: string) {
+    const { printProductLabels } = await import('@/lib/label-print');
     printProductLabels([{ ...TEST_LABEL, productName: `${TEST_LABEL.productName} - ${label}` }], cal);
     const entry = { time: new Date().toISOString(), label };
     const next = [entry, ...log].slice(0, 10);

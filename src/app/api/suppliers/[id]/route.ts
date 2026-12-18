@@ -5,6 +5,7 @@ import { requireApiUser } from '@/lib/auth';
 import { ApiError, jsonError, readJson } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
+import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
 
 const updateSchema = z.object({
   name: z.string().trim().min(2).max(150).optional(),
@@ -47,6 +48,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
       },
     });
+    dropCache(CACHE_TAGS.suppliers);
     await auditSafe({ userId: user.id, action: 'SUPPLIER_UPDATED', entityType: 'SUPPLIER', entityId: id, details: { name: supplier.name } });
     return NextResponse.json(serialize({ supplier }));
   } catch (error) {
@@ -61,6 +63,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const existing = await prisma.supplier.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new ApiError(404, 'Supplier not found.', 'SUPPLIER_NOT_FOUND');
     await prisma.supplier.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
+    dropCache(CACHE_TAGS.suppliers);
     await auditSafe({ userId: user.id, action: 'SUPPLIER_ARCHIVED', entityType: 'SUPPLIER', entityId: id, details: { name: existing.name } });
     return NextResponse.json({ ok: true });
   } catch (error) {

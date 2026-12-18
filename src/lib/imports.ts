@@ -5,6 +5,7 @@ import { buildSku, DEFAULT_SKU_SETTINGS, mergeSkuSettings, type SkuSettings } fr
 import { createProduct, createVariant, getSkuSettings } from './products';
 import { createOrder } from './orders';
 import type { SessionUser } from './auth';
+import { CACHE_TAGS, dropCache } from './server-cache';
 
 const MAX_IMPORT_ROWS = 2000;
 
@@ -39,7 +40,9 @@ async function resolveColour(nameRaw: string, settings: SkuSettings) {
     n += 1;
     code = `${base.slice(0, 4)}${n}`;
   }
-  return prisma.colour.create({ data: { name, code } });
+  const created = await prisma.colour.create({ data: { name, code } });
+  dropCache(CACHE_TAGS.colours);
+  return created;
 }
 
 async function resolveSize(labelRaw: string) {
@@ -49,7 +52,9 @@ async function resolveSize(labelRaw: string) {
   if (existing) return existing;
   const num = Number(label.match(/\d+(?:\.\d+)?/)?.[0] ?? 0);
   const sortOrder = num ? Math.round(num * 10) : Date.now() % 100000;
-  return prisma.size.create({ data: { label, sortOrder } });
+  const created = await prisma.size.create({ data: { label, sortOrder } });
+  dropCache(CACHE_TAGS.sizes);
+  return created;
 }
 
 export interface ImportResult {

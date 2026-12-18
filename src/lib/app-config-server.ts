@@ -1,6 +1,8 @@
 import { readFile } from 'fs/promises';
 import path from 'path';
+import { cache } from 'react';
 import { prisma } from './db';
+import { CACHE_TAGS, cachedRead, dropCache } from './server-cache';
 import { defaultAppConfig, mergeAppConfig, type AppConfig } from './app-config';
 
 export const APP_CONFIG_SETTING_KEY = 'app_config';
@@ -64,7 +66,8 @@ async function filePatch(): Promise<unknown> {
  * Resolve the app config. Order (later wins): built-in defaults, .env values,
  * config/app.config.json property file, then the saved database row (Settings page).
  */
-export async function getAppConfig(): Promise<AppConfig> {
+/** Cached across requests; dropped when the config is saved or reset. */
+const loadAppConfig = cachedRead('app-config', [CACHE_TAGS.appConfig], async (): Promise<AppConfig> => {
   let config = mergeAppConfig(defaultAppConfig(), envPatch());
   config = mergeAppConfig(config, await filePatch());
   try {
@@ -75,7 +78,10 @@ export async function getAppConfig(): Promise<AppConfig> {
     console.warn('[app-config] Could not read app config from database:', error instanceof Error ? error.message : String(error));
   }
   return config;
-}
+}, 300);
+
+/** Cached per request so the layout and the page share one read. */
+export const getAppConfig = cache(() => loadAppConfig());
 
 export async function saveAppConfig(config: AppConfig, userId: string) {
   await prisma.setting.upsert({
@@ -83,16 +89,18 @@ export async function saveAppConfig(config: AppConfig, userId: string) {
     create: { key: APP_CONFIG_SETTING_KEY, value: config as unknown as object, updatedById: userId },
     update: { value: config as unknown as object, updatedById: userId },
   });
+  dropCache(CACHE_TAGS.appConfig);
   return config;
 }
 
 export async function resetAppConfig() {
   await prisma.setting.deleteMany({ where: { key: APP_CONFIG_SETTING_KEY } });
+  dropCache(CACHE_TAGS.appConfig);
   return getAppConfig();
 }
 
 /** Company legal details, used on printouts, login footer and the config page. */
-export async function getCompanyInfo(): Promise<CompanyInfo> {
+const loadCompanyInfo = cachedRead('company-info', [CACHE_TAGS.companyInfo], async (): Promise<CompanyInfo> => {
   let raw: Record<string, unknown> = {};
   try {
     const row = await prisma.setting.findUnique({ where: { key: 'company_info' } });
@@ -111,4 +119,6 @@ export async function getCompanyInfo(): Promise<CompanyInfo> {
     phone: pick('phone', process.env.COMPANY_PHONE?.trim() || '', 40),
     email: pick('email', process.env.COMPANY_EMAIL?.trim() || '', 200),
   };
-}
+}, 300);
+
+export const getCompanyInfo = cache(() => loadCompanyInfo());

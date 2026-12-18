@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { requirePageUser } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { serialize, formatDate } from '@/lib/utils';
+import { getSuppliers } from '@/lib/reference-data';
 import { PurchaseClient } from './purchase-client';
 
 export const metadata: Metadata = { title: 'Purchase / Stock In' };
@@ -13,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export default async function StockInPage() {
   const user = await requirePageUser('inventory.receive');
   const [suppliers, variants, purchases, bankAccounts] = await Promise.all([
-    prisma.supplier.findMany({ where: { deletedAt: null, isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, gstin: true } }),
+    getSuppliers(),
     prisma.productVariant.findMany({
       where: { deletedAt: null, isActive: true, product: { deletedAt: null, isActive: true } },
       orderBy: { sku: 'asc' },

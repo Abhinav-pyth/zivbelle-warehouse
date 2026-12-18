@@ -6,6 +6,7 @@ import { requireApiUser } from '@/lib/auth';
 import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
+import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
 
 const supplierSchema = z.object({
   name: z.string().trim().min(2).max(150),
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
         isActive: body.isActive ?? true,
       },
     });
+    dropCache(CACHE_TAGS.suppliers);
     await auditSafe({ userId: user.id, action: 'SUPPLIER_CREATED', entityType: 'SUPPLIER', entityId: supplier.id, details: { name: supplier.name } });
     return NextResponse.json(serialize({ supplier }), { status: 201 });
   } catch (error) {

@@ -1,11 +1,12 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3, Barcode, Bell, Building2, CalendarDays, ClipboardCheck, Factory, FolderOpen, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu, Package,
-  PackagePlus, PhoneCall, Printer, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Warehouse, X, History,
+  PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Warehouse, X, History,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
 import { Button } from '@/components/ui/button';
@@ -17,8 +18,12 @@ import { apiFetch } from '@/lib/client';
 import { buildMenu, type AppConfig, type MenuKey } from '@/lib/app-config';
 import { cn } from '@/lib/utils';
 import { useTour } from '@/hooks/use-tour';
-import { ProductTour } from '@/components/product-tour';
 import { TOUR_STEPS } from '@/lib/tour-steps';
+
+const ProductTour = dynamic(() => import('@/components/product-tour').then((m) => m.ProductTour), {
+  ssr: false,
+  loading: () => null,
+});
 
 const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
@@ -57,6 +62,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const router = useRouter();
   const { toast } = useToast();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [collapsed, setCollapsed] = React.useState(false);
   const [pwOpen, setPwOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState('');
@@ -68,6 +74,21 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const [navigating, setNavigating] = React.useState(false);
   const navTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const tour = useTour(TOUR_STEPS.length);
+
+  React.useEffect(() => {
+    try { setCollapsed(window.localStorage.getItem('ziv_sidebar_collapsed') === '1'); } catch { /* storage may be blocked */ }
+  }, []);
+
+  function toggleSidebar() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try { window.localStorage.setItem('ziv_sidebar_collapsed', next ? '1' : '0'); } catch { /* storage may be blocked */ }
+      return next;
+    });
+  }
+
+  // Keep the full sidebar visible while the tour points at menu items
+  React.useEffect(() => { if (tour.isActive) setCollapsed(false); }, [tour.isActive]);
 
   // Open the mobile menu drawer when the tour targets sidebar elements on small screens
   React.useEffect(() => {
@@ -143,20 +164,20 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
     router.refresh();
   }
 
-  const sidebar = (
+  const renderSidebar = (isCollapsed: boolean) => (
     <div className="flex h-full flex-col bg-gradient-to-b from-ink via-ink to-neutral-900 text-neutral-300">
-      <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
+      <div className={cn('flex h-16 items-center border-b border-white/10', isCollapsed ? 'justify-center px-2' : 'justify-between px-5')}>
         <Link href="/dashboard" aria-label="Open dashboard" onClick={() => { setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }}>
-          <BrandMark variant="light" word={config.brandWord} initials={config.brandInitials} tagline={config.brandTagline} />
+          <BrandMark variant="light" compact={isCollapsed} word={config.brandWord} initials={config.brandInitials} tagline={config.brandTagline} />
         </Link>
         <button type="button" onClick={() => setMobileOpen(false)} className="rounded-lg p-1.5 text-neutral-400 hover:bg-white/10 lg:hidden" aria-label="Close menu">
           <X className="h-5 w-5" />
         </button>
       </div>
-      <nav data-tour="sidebar-nav" className="flex-1 overflow-y-auto px-3 pb-4 pt-1" aria-label="Main navigation">
+      <nav data-tour="sidebar-nav" className={cn('flex-1 overflow-y-auto pb-4 pt-1', isCollapsed ? 'px-2' : 'px-3')} aria-label="Main navigation">
         {groups.map((group) => (
           <div key={group.key} className="pt-4 first:pt-2">
-            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500">{group.label}</p>
+            {isCollapsed ? null : <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500">{group.label}</p>}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -166,16 +187,18 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                     <Link
                       data-tour={item.key === 'products' ? 'menu-products' : item.key === 'orders' ? 'menu-orders' : item.key === 'reports' ? 'menu-reports' : undefined}
                       href={item.href}
+                      title={isCollapsed ? item.label : undefined}
                       onClick={() => { setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }}
                       className={cn(
-                        'group flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-all',
+                        'group flex items-center gap-3 rounded-lg py-2 text-[13.5px] font-medium transition-all',
+                        isCollapsed ? 'justify-center px-2' : 'px-3',
                         active ? 'bg-white text-ink shadow-[0_2px_8px_rgba(0,0,0,0.25)]' : 'text-neutral-300 hover:bg-white/[0.08] hover:text-white',
                       )}
                       aria-current={active ? 'page' : undefined}
                     >
                       <Icon className={cn('h-[17px] w-[17px] shrink-0', active ? 'text-ink' : 'text-neutral-400 group-hover:text-white')} />
-                      <span className="truncate">{item.label}</span>
-                      {active ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-ink" /> : null}
+                      {isCollapsed ? null : <span className="truncate">{item.label}</span>}
+                      {!isCollapsed && active ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-ink" /> : null}
                     </Link>
                   </li>
                 );
@@ -184,34 +207,43 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
           </div>
         ))}
       </nav>
-      <div className="border-t border-white/10 px-4 py-4">
-        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-ink">{user.name.slice(0, 2).toUpperCase()}</div>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-white">{user.name}</p>
-            <p className="truncate text-[11px] text-neutral-400">{user.roleName} · {user.email}</p>
-          </div>
-        </div>
-        {footerNote ? <p className="mt-3 px-1 text-[10px] leading-relaxed tracking-wide text-neutral-500">{footerNote}</p> : null}
+      <div className={cn('border-t border-white/10 py-4', isCollapsed ? 'px-2' : 'px-4')}>
+        {isCollapsed ? (
+          <div title={`${user.name} · ${user.roleName}`} className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-white text-xs font-bold text-ink">{user.name.slice(0, 2).toUpperCase()}</div>
+        ) : (
+          <>
+            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-ink">{user.name.slice(0, 2).toUpperCase()}</div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">{user.name}</p>
+                <p className="truncate text-[11px] text-neutral-400">{user.roleName} · {user.email}</p>
+              </div>
+            </div>
+            {footerNote ? <p className="mt-3 px-1 text-[10px] leading-relaxed tracking-wide text-neutral-500">{footerNote}</p> : null}
+          </>
+        )}
       </div>
     </div>
   );
 
   return (
     <div className="min-h-screen bg-paper">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">{sidebar}</aside>
+      <aside className={cn('fixed inset-y-0 left-0 z-40 hidden overflow-hidden transition-[width] duration-200 lg:block', collapsed ? 'w-16' : 'w-64')}>{renderSidebar(collapsed)}</aside>
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[270px] max-w-[85vw] shadow-2xl">{sidebar}</aside>
+          <aside className="absolute inset-y-0 left-0 w-[270px] max-w-[85vw] shadow-2xl">{renderSidebar(false)}</aside>
         </div>
       ) : null}
 
-      <div className="lg:pl-64">
+      <div className={cn('transition-[padding] duration-200', collapsed ? 'lg:pl-16' : 'lg:pl-64')}>
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-neutral-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button type="button" onClick={() => setMobileOpen(true)} className="rounded-lg border border-neutral-200 p-2 text-neutral-700 hover:bg-neutral-100 lg:hidden" aria-label="Open menu">
               <Menu className="h-5 w-5" />
+            </button>
+            <button type="button" onClick={toggleSidebar} className="hidden rounded-lg border border-neutral-200 p-2 text-neutral-700 hover:bg-neutral-100 lg:inline-flex" aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'} aria-expanded={!collapsed}>
+              {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
             </button>
             {ActiveIcon ? (
               <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-ink sm:flex"><ActiveIcon className="h-[18px] w-[18px]" /></div>
@@ -249,7 +281,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
         </header>
         <main className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">{children}</main>
         {navigating ? (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-white/70 backdrop-blur-sm" role="status" aria-live="polite" aria-label="Loading">
+          <div className={cn('fixed bottom-0 right-0 top-16 z-20 flex items-center justify-center bg-white/70 backdrop-blur-sm', collapsed ? 'left-0 lg:left-16' : 'left-0 lg:left-64')} role="status" aria-live="polite" aria-label="Loading">
             <div className="flex flex-col items-center gap-4 rounded-2xl border border-neutral-200 bg-white px-8 py-7 shadow-[0_20px_60px_rgba(0,0,0,0.12)]">
               <div className="relative">
                 <div className="h-12 w-12 animate-spin rounded-full border-[3px] border-neutral-200 border-t-ink" />
@@ -291,15 +323,17 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
         </div>
       </Dialog>
       <ChangePasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} onDone={() => toast('Password changed. Other sessions were signed out.', 'success')} />
-      <ProductTour
-        steps={TOUR_STEPS}
-        isActive={tour.isActive}
-        currentStep={tour.currentStep}
-        onNext={tour.next}
-        onBack={tour.back}
-        onSkip={tour.skip}
-        onFinish={tour.finish}
-      />
+      {tour.isActive ? (
+        <ProductTour
+          steps={TOUR_STEPS}
+          isActive
+          currentStep={tour.currentStep}
+          onNext={tour.next}
+          onBack={tour.back}
+          onSkip={tour.skip}
+          onFinish={tour.finish}
+        />
+      ) : null}
     </div>
   );
 }

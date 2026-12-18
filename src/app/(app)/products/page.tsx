@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { requirePageUser } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { serialize } from '@/lib/utils';
+import { getCategories, getColours, getLocations, getManufacturers, getSizes } from '@/lib/reference-data';
 import { ProductsClient } from './products-client';
 
 export const metadata: Metadata = { title: 'Products' };
@@ -48,11 +49,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         variants: { where: { deletedAt: null }, select: { id: true, isActive: true, balance: { select: { onHand: true, reserved: true, damaged: true } } } },
       },
     }),
-    prisma.category.findMany({ orderBy: { name: 'asc' } }),
-    prisma.manufacturer.findMany({ where: { deletedAt: null }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
-    prisma.colour.findMany({ orderBy: { name: 'asc' } }),
-    prisma.size.findMany({ orderBy: { sortOrder: 'asc' } }),
-    prisma.warehouseLocation.findMany({ where: { isActive: true }, include: { warehouse: { select: { code: true } } }, orderBy: { code: 'asc' } }),
+    getCategories(),
+    getManufacturers(),
+    getColours(),
+    getSizes(),
+    getLocations(),
   ]);
 
   const items = products.map((p) => ({

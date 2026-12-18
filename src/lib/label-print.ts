@@ -2,6 +2,10 @@
 
 import JsBarcode from 'jsbarcode';
 import type { LabelData } from '@/components/barcode/product-label';
+import { calibrationCss, clampCalibration, getPrinterCalibration, type PrinterCalibration } from './printer-calibration';
+
+export { PRINTER_CALIBRATION_KEY, calibrationCss, clampCalibration, getPrinterCalibration } from './printer-calibration';
+export type { PrinterCalibration } from './printer-calibration';
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string));
@@ -34,39 +38,6 @@ export function barcodeSvgMarkup(value: string) {
   JsBarcode(svg, value, { format: 'CODE128', width: 1.6, height: 36, displayValue: false, margin: 0, background: '#ffffff', lineColor: '#000000' });
   svg.setAttribute('preserveAspectRatio', 'none');
   return new XMLSerializer().serializeToString(svg);
-}
-
-export interface PrinterCalibration {
-  /** Shift label content right (mm). Negative moves left. */
-  offsetX: number;
-  /** Shift label content down (mm). Negative moves up. */
-  offsetY: number;
-}
-
-export const PRINTER_CALIBRATION_KEY = 'ziv_printer_calibration';
-
-export function clampCalibration(value: Partial<PrinterCalibration> | null | undefined): PrinterCalibration {
-  const num = (n: unknown) => Math.max(-3, Math.min(3, Number.isFinite(Number(n)) ? Number(n) : 0));
-  return { offsetX: Math.round(num(value?.offsetX) * 10) / 10, offsetY: Math.round(num(value?.offsetY) * 10) / 10 };
-}
-
-/** Saved calibration offsets for the thermal printer, kept in this browser. */
-export function getPrinterCalibration(): PrinterCalibration {
-  if (typeof window === 'undefined') return { offsetX: 0, offsetY: 0 };
-  try {
-    return clampCalibration(JSON.parse(window.localStorage.getItem(PRINTER_CALIBRATION_KEY) ?? '{}'));
-  } catch {
-    return { offsetX: 0, offsetY: 0 };
-  }
-}
-
-/** Padding that moves the label content by the saved offset in millimetres. */
-export function calibrationCss(c: PrinterCalibration) {
-  const top = Math.max(0, 2 + c.offsetY);
-  const right = Math.max(0, 2.8 - c.offsetX);
-  const bottom = Math.max(0, 1.4 - c.offsetY);
-  const left = Math.max(0, 2.8 + c.offsetX);
-  return `\n.ziv-label { padding: ${top}mm ${right}mm ${bottom}mm ${left}mm; }\n`;
 }
 
 /** Full HTML document for a print job. One label per 50 x 25 mm page, no app chrome or scaling. */

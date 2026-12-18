@@ -5,6 +5,7 @@ import { requirePageUser } from '@/lib/auth';
 import { can } from '@/lib/permissions';
 import { orderInclude } from '@/lib/orders';
 import { serialize } from '@/lib/utils';
+import { getSalesChannels } from '@/lib/reference-data';
 import { OrdersClient } from './orders-client';
 
 export const metadata: Metadata = { title: 'Orders' };
@@ -44,7 +45,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const [total, orders, channels, variants, bankAccounts] = await Promise.all([
     prisma.order.count({ where }),
     prisma.order.findMany({ where, orderBy: { orderDate: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, include: orderInclude }),
-    prisma.salesChannel.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, code: true, name: true, requiresExternalId: true } }),
+    getSalesChannels(),
     prisma.productVariant.findMany({
       where: { deletedAt: null, isActive: true, product: { deletedAt: null, isActive: true } },
       orderBy: { sku: 'asc' }, take: 1000,

@@ -7,6 +7,7 @@ import { getSkuSettings } from '@/lib/products';
 import { DEFAULT_SKU_SETTINGS, mergeSkuSettings, type SkuSettings } from '@/lib/sku';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
+import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
 
 const token = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,8}$/, 'Use 1 to 8 letters or digits.');
 const skuSchema = z.object({
@@ -89,6 +90,7 @@ export async function PUT(request: Request) {
         update: { value: merged, updatedById: user.id },
       });
     }
+    dropCache(CACHE_TAGS.skuRules, CACHE_TAGS.companyInfo);
     await auditSafe({ userId: user.id, action: 'SETTINGS_UPDATED', entityType: 'SETTINGS', details: { skuRulesUpdated: Boolean(body.skuRules), companyInfoUpdated: Boolean(body.companyInfo) } });
     const [skuRules, companyInfo] = await Promise.all([getSkuSettings(), loadCompany()]);
     return NextResponse.json(serialize({ skuRules, companyInfo, message: 'Settings saved. New SKUs use the updated rules; existing SKUs are unchanged.' }));

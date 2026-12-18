@@ -6,6 +6,7 @@ import { requireApiUser } from '@/lib/auth';
 import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
+import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
 
 const manufacturerSchema = z.object({
   name: z.string().trim().min(2).max(150),
@@ -63,6 +64,7 @@ export async function POST(request: Request) {
           where: { id: dup.id },
           data: { deletedAt: null, isActive: body.isActive ?? true, contactPerson: body.contactPerson || null, phone: body.phone || null, email: body.email || null, address: body.address || null, notes: body.notes || null, bankAccountHolder: body.bankAccountHolder || null, bankName: body.bankName || null, bankAccountNumber: body.bankAccountNumber || null, bankIfsc: body.bankIfsc || null, bankBranch: body.bankBranch || null, upiId: body.upiId || null },
         });
+        dropCache(CACHE_TAGS.manufacturers);
         return NextResponse.json(serialize({ manufacturer: restored }), { status: 201 });
       }
       return NextResponse.json({ error: { code: 'DUPLICATE_MANUFACTURER', message: 'A manufacturer with this name already exists.' } }, { status: 409 });
@@ -77,6 +79,7 @@ export async function POST(request: Request) {
         isActive: body.isActive ?? true,
       },
     });
+    dropCache(CACHE_TAGS.manufacturers);
     await auditSafe({ userId: user.id, action: 'MANUFACTURER_CREATED', entityType: 'MANUFACTURER', entityId: manufacturer.id, details: { name: manufacturer.name } });
     return NextResponse.json(serialize({ manufacturer }), { status: 201 });
   } catch (error) {

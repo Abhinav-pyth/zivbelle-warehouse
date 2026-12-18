@@ -8,6 +8,7 @@ import { flipkartConfigured, getFlipkartSyncState } from '@/lib/flipkart';
 import { listBackups } from '@/lib/backup';
 import { getOnedriveStatus } from '@/lib/onedrive';
 import { getAppConfig } from '@/lib/app-config-server';
+import { getCategories, getColours } from '@/lib/reference-data';
 import { SettingsClient } from './settings-client';
 
 const TABS = ['users', 'config', 'sku', 'integrations', 'activity', 'backups'] as const;
@@ -26,8 +27,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     }),
     getSkuSettings(),
     prisma.setting.findUnique({ where: { key: 'company_info' } }),
-    prisma.category.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, code: true } }),
-    prisma.colour.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, code: true } }),
+    getCategories().then((rows) => rows.map((r) => ({ id: r.id, name: r.name, code: r.code }))),
+    getColours().then((rows) => rows.map((r) => ({ id: r.id, name: r.name, code: r.code }))),
     prisma.integrationConfig.findMany({ orderBy: { key: 'asc' } }),
     prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 40, include: { user: { select: { name: true, email: true } } } }),
     getFlipkartSyncState(),

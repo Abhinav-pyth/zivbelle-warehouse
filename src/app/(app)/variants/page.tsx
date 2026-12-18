@@ -5,6 +5,7 @@ import { can } from '@/lib/permissions';
 import { variantInclude } from '@/lib/products';
 import { variantPublic } from '@/lib/variant-lookup';
 import { serialize } from '@/lib/utils';
+import { getColours, getLocations, getSizes } from '@/lib/reference-data';
 import { VariantsClient } from './variants-client';
 
 export const metadata: Metadata = { title: 'Product Variants' };
@@ -38,9 +39,9 @@ export default async function VariantsPage({ searchParams }: { searchParams: Pro
       orderBy: { sku: 'asc' },
     }),
     prisma.product.findMany({ where: { deletedAt: null }, include: { category: { select: { code: true, name: true } } }, orderBy: { name: 'asc' } }),
-    prisma.colour.findMany({ orderBy: { name: 'asc' } }),
-    prisma.size.findMany({ orderBy: { sortOrder: 'asc' } }),
-    prisma.warehouseLocation.findMany({ where: { isActive: true }, include: { warehouse: { select: { code: true } } }, orderBy: { code: 'asc' } }),
+    getColours(),
+    getSizes(),
+    getLocations(),
   ]);
 
   let rows = variants.map(variantPublic).filter((v): v is NonNullable<typeof v> => Boolean(v));

@@ -5,6 +5,7 @@ import { requireApiUser } from '@/lib/auth';
 import { ApiError, jsonError, readJson } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
+import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
 
 const updateSchema = z.object({
   name: z.string().trim().min(2).max(150).optional(),
@@ -63,6 +64,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
       },
     });
+    dropCache(CACHE_TAGS.manufacturers);
     await auditSafe({ userId: user.id, action: 'MANUFACTURER_UPDATED', entityType: 'MANUFACTURER', entityId: id, details: { name: manufacturer.name } });
     return NextResponse.json(serialize({ manufacturer }));
   } catch (error) {
@@ -80,6 +82,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       prisma.product.updateMany({ where: { manufacturerId: id }, data: { manufacturerId: null } }),
       prisma.manufacturer.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } }),
     ]);
+    dropCache(CACHE_TAGS.manufacturers);
     await auditSafe({ userId: user.id, action: 'MANUFACTURER_ARCHIVED', entityType: 'MANUFACTURER', entityId: id, details: { name: existing.name } });
     return NextResponse.json({ ok: true });
   } catch (error) {
