@@ -11,19 +11,22 @@ import { VariantsClient } from './variants-client';
 export const metadata: Metadata = { title: 'Product Variants' };
 export const dynamic = 'force-dynamic';
 
-export default async function VariantsPage({ searchParams }: { searchParams: Promise<{ search?: string; stock?: string; page?: string }> }) {
+export default async function VariantsPage({ searchParams }: { searchParams: Promise<{ search?: string; stock?: string; page?: string; categoryId?: string; colourId?: string }> }) {
   const user = await requirePageUser('products.read');
   const sp = await searchParams;
   const search = (sp.search ?? '').trim();
   const stock = sp.stock ?? '';
+  const categoryId = sp.categoryId ?? '';
+  const colourId = sp.colourId ?? '';
   const page = Math.max(1, Number(sp.page) || 1);
   const pageSize = 50;
 
-  const [variants, products, colours, sizes, locations] = await Promise.all([
+  const [variants, products, colours, sizes, locations, categories] = await Promise.all([
     prisma.productVariant.findMany({
       where: {
         deletedAt: null,
-        product: { deletedAt: null },
+        product: { deletedAt: null, ...(categoryId ? { categoryId } : {}) },
+        ...(colourId ? { colourId } : {}),
         ...(search
           ? {
               OR: [
@@ -42,6 +45,7 @@ export default async function VariantsPage({ searchParams }: { searchParams: Pro
     getColours(),
     getSizes(),
     getLocations(),
+    prisma.category.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
   ]);
 
   let rows = variants.map(variantPublic).filter((v): v is NonNullable<typeof v> => Boolean(v));
@@ -52,8 +56,8 @@ export default async function VariantsPage({ searchParams }: { searchParams: Pro
 
   return (
     <VariantsClient
-      initial={serialize({ items, total, page, pageSize, search, stock })}
-      meta={serialize({ products, colours, sizes, locations })}
+      initial={serialize({ items, total, page, pageSize, search, stock, categoryId, colourId })}
+      meta={serialize({ products, colours, sizes, locations, categories })}
       canWrite={can(user.role, 'variants.write')}
       canEditSku={user.role === 'ADMIN'}
       canDelete={can(user.role, 'products.delete')}

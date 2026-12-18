@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { History, RotateCcw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,6 +10,9 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
+import { cn } from '@/lib/utils';
 
 interface LogRow {
   id: string; createdAt: string; action: string; entityType: string; entityId: string | null;
@@ -36,6 +40,17 @@ export function AuditClient({ logs, initialQuery, initialFrom = '', initialTo = 
   const [to, setTo] = React.useState(initialTo);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [error, setError] = React.useState('');
+  const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
+  const { sortKey, sortDir, toggle, sorted } = useSortable(logs, 'createdAt', 'desc');
+  const filteredLogs = React.useMemo(() => sorted.filter((l) => {
+    const get = (k: string) => (colFilters[k] ?? '').trim().toLowerCase();
+    if (get('time') && !formatDate(l.createdAt, true).toLowerCase().includes(get('time'))) return false;
+    if (get('user') && !`${l.user?.name ?? ''} ${l.user?.email ?? ''}`.toLowerCase().includes(get('user'))) return false;
+    if (get('action') && !String(l.action ?? '').toLowerCase().includes(get('action'))) return false;
+    if (get('entity') && !`${l.entityType ?? ''} ${l.entityId ?? ''}`.toLowerCase().includes(get('entity'))) return false;
+    if (get('details') && !displayDetails(l.details).toLowerCase().includes(get('details'))) return false;
+    return true;
+  }), [sorted, colFilters]);
 
   function exportCsv() {
     const header = ['Time', 'User', 'Email', 'Action', 'Entity', 'Entity ID', 'Details'];
@@ -66,6 +81,9 @@ export function AuditClient({ logs, initialQuery, initialFrom = '', initialTo = 
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not restore the record.'); } finally { setBusyId(null); }
   }
 
+  const SortTh = useSortHeader(sortKey, sortDir, toggle);
+  const FilterTh = useFilterHeader(colFilters, setColFilters);
+
   return (
     <div>
       <PageHeader title="Audit Log" description="Who changed what and when. Deleted money records can be restored by an administrator from their saved snapshot." />
@@ -84,16 +102,19 @@ export function AuditClient({ logs, initialQuery, initialFrom = '', initialTo = 
       {logs.length === 0 ? <EmptyState icon={History} title="No audit entries found" description="Try a different search." /> : (
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Entity</th><th>Details</th>{canRestore ? <th className="text-right">Restore</th> : null}</tr></thead>
+            <thead>
+              <tr><SortTh k="createdAt" label="Time" /><SortTh k="user.name" label="User" /><SortTh k="action" label="Action" /><SortTh k="entityType" label="Entity" /><SortTh k="details" label="Details" />{canRestore ? <th className="text-right">Restore</th> : null}</tr>
+              <tr><FilterTh k="time" placeholder="Time" /><FilterTh k="user" placeholder="User" /><FilterTh k="action" placeholder="Action" /><FilterTh k="entity" placeholder="Entity" /><FilterTh k="details" placeholder="Details" />{canRestore ? <th></th> : null}</tr>
+            </thead>
             <tbody>
-              {logs.map((l) => {
+              {filteredLogs.map((l) => {
                 const restorable = canRestore && l.action.endsWith('_DELETED') && RESTORABLE.has(l.entityType) && hasSnapshot(l.details);
                 return (
                   <tr key={l.id}>
                     <td className="whitespace-nowrap text-xs">{formatDate(l.createdAt, true)}</td>
                     <td className="text-sm">{l.user ? <><span className="font-semibold">{l.user.name}</span><br /><span className="text-xs text-neutral-500">{l.user.email}</span></> : <span className="text-neutral-500">System</span>}</td>
                     <td><span className="font-mono text-xs font-semibold">{l.action}</span></td>
-                    <td className="text-xs">{l.entityType}{l.entityId ? <span className="block max-w-[140px] truncate font-mono text-[10px] text-neutral-400">{l.entityId}</span> : null}</td>
+                    <td className="text-xs">{(() => { const href = l.entityType === 'PRODUCT' ? '/products' : l.entityType === 'VARIANT' ? '/variants' : l.entityType === 'INVENTORY' ? '/inventory' : null; return href ? <Link href={href} className="font-semibold hover:underline">{l.entityType}</Link> : <span className="font-semibold">{l.entityType}</span>; })()}{l.entityId ? <span className="block max-w-[140px] truncate font-mono text-[10px] text-neutral-400">{l.entityId}</span> : null}</td>
                     <td className="max-w-[340px] truncate font-mono text-[11px] text-neutral-600" title={JSON.stringify(l.details ?? '')}>{displayDetails(l.details)}</td>
                     {canRestore ? (
                       <td className="text-right">

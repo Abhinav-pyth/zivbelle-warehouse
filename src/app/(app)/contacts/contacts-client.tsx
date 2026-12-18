@@ -12,6 +12,7 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { cn } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
 
 interface ContactRow {
   id: string; name: string; category: string; role: string | null; company: string | null;
@@ -53,7 +54,8 @@ export function ContactsClient({ initial, canWrite }: { initial: { contacts: Con
     return map;
   }, [initial.contacts]);
 
-  const contacts = initial.contacts.filter((c) => {
+  const { sorted: sortedContacts } = useSortable(initial.contacts, 'name', 'asc');
+  const contacts = sortedContacts.filter((c) => {
     if (category !== 'ALL' && c.category !== category) return false;
     if (!term) return true;
     return [c.name, c.role, c.company, c.phone, c.altPhone, c.email].some((v) => (v ?? '').toLowerCase().includes(term));

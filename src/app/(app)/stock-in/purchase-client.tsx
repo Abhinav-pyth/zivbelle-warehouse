@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Trash2, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -169,7 +170,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
                     </div>
                     <p className="mt-1 text-xs text-neutral-500">{formatDate(p.purchaseDate)} · {p.invoiceNumber ? `Invoice ${p.invoiceNumber}` : 'No invoice number'} · by {p.createdBy}</p>
                     <ul className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-xs text-neutral-600">
-                      {p.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="truncate"><span className="font-mono font-semibold text-neutral-800">{i.sku}</span> · {i.productName}</span><span className="shrink-0 font-semibold tabular-nums">{i.quantity} × {formatCurrency(i.unitCost)}</span></li>)}
+                      {p.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="truncate"><Link href={`/inventory?search=${encodeURIComponent(i.sku)}`} className="font-mono font-semibold text-neutral-800 hover:underline">{i.sku}</Link> · <Link href={`/products?search=${encodeURIComponent(i.productName)}`} className="hover:underline">{i.productName}</Link></span><span className="shrink-0 font-semibold tabular-nums">{i.quantity} × {formatCurrency(i.unitCost)}</span></li>)}
                     </ul>
                     {p.notes ? <p className="mt-1.5 text-xs text-neutral-500">{p.notes}</p> : null}
                   </div>

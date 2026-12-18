@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { Barcode as BarcodeIcon, CheckSquare, Download, FileDown, Printer, QrCode, Search, Square, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,8 @@ import { useToast } from '@/components/ui/toast';
 import type { LabelData } from '@/components/barcode/product-label';
 import { apiFetch, downloadFrom } from '@/lib/client';
 import { cn } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
 
 const ProductLabel = dynamic(() => import('@/components/barcode/product-label').then((m) => m.ProductLabel), {
   ssr: false,
@@ -50,6 +53,16 @@ export function BarcodeClient({ initialItems, initialSearch }: { initialItems: V
   const [imgError, setImgError] = React.useState(false);
 
   const focused = items.find((v) => v.id === focusedId) ?? items[0] ?? null;
+  const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
+  const { sortKey, sortDir, toggle, sorted: sortedItems } = useSortable(items, 'sku', 'asc');
+  const displayItems = sortedItems.filter((v) => {
+    const get = (k: string) => (colFilters[k] ?? '').trim().toLowerCase();
+    if (get('sku') && !`${v.sku} ${v.productName}`.toLowerCase().includes(get('sku'))) return false;
+    if (get('colour') && !`${v.colour} ${v.size}`.toLowerCase().includes(get('colour'))) return false;
+    if (get('stock') && !`${v.available} ${v.onHand}`.toLowerCase().includes(get('stock'))) return false;
+    if (get('printed') && !`${v.barcodes.find((b) => b.format === 'CODE128')?.printCount ?? 0}`.toLowerCase().includes(get('printed'))) return false;
+    return true;
+  });
   const selectedList = Object.values(selected);
   const totalLabels = selectedList.reduce((s, i) => s + i.quantity, 0);
 
@@ -179,6 +192,9 @@ export function BarcodeClient({ initialItems, initialSearch }: { initialItems: V
     ? `/api/barcodes/${encodeURIComponent(focused.sku)}?symbology=${format.toLowerCase()}&output=png`
     : null;
 
+  const SortTh = useSortHeader(sortKey, sortDir, toggle);
+  const FilterTh = useFilterHeader(colFilters, setColFilters);
+
   return (
     <div>
       <PageHeader
@@ -203,21 +219,22 @@ export function BarcodeClient({ initialItems, initialSearch }: { initialItems: V
                   <Button size="sm" variant="secondary" onClick={selectAllVisible} disabled={items.length === 0}><CheckSquare /> Select all shown</Button>
                   <Button size="sm" variant="ghost" onClick={() => setSelected({})} disabled={selectedList.length === 0}><Trash2 /> Clear selection</Button>
                 </div>
-                <p className="text-xs text-neutral-500">{items.length} variant{items.length === 1 ? '' : 's'} shown · {selectedList.length} selected · {totalLabels} label{totalLabels === 1 ? '' : 's'}</p>
+                <p className="text-xs text-neutral-500">{displayItems.length} variant{displayItems.length === 1 ? '' : 's'} shown · {selectedList.length} selected · {totalLabels} label{totalLabels === 1 ? '' : 's'}</p>
               </div>
             </CardContent>
           </Card>
 
           <div className="table-wrap">
-            {items.length === 0 ? (
+            {displayItems.length === 0 ? (
               <EmptyState icon={BarcodeIcon} title="No variants found" description="Search by SKU, barcode or product name. Only active variants can be selected for new labels." />
             ) : (
               <table className="data-table">
                 <thead>
-                  <tr><th className="w-10"></th><th>SKU / Product</th><th>Colour / Size</th><th className="text-right">Stock</th><th className="text-right">Printed</th><th className="w-[110px] text-right">Labels</th></tr>
+                  <tr><th className="w-10"></th><SortTh k="sku" label="SKU / Product" /><SortTh k="colour" label="Colour / Size" /><SortTh k="available" label="Stock" className="text-right" /><SortTh k="barcodes" label="Printed" className="text-right" /><th className="w-[110px] text-right">Labels</th></tr>
+                  <tr><th></th><FilterTh k="sku" placeholder="SKU" /><FilterTh k="colour" placeholder="Colour" /><FilterTh k="stock" placeholder="Stock" /><FilterTh k="printed" placeholder="Printed" /><th></th></tr>
                 </thead>
                 <tbody>
-                  {items.map((v) => {
+                  {displayItems.map((v) => {
                     const sel = selected[v.id];
                     const code128 = v.barcodes.find((b) => b.format === 'CODE128');
                     return (
@@ -228,8 +245,8 @@ export function BarcodeClient({ initialItems, initialSearch }: { initialItems: V
                           </button>
                         </td>
                         <td>
-                          <p className="font-mono text-xs font-bold text-ink">{v.sku}</p>
-                          <p className="mt-0.5 text-sm text-neutral-700">{v.productName}</p>
+                          <Link href={`/inventory?search=${encodeURIComponent(v.sku)}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link>
+                          <p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products?search=${encodeURIComponent(v.productName)}`} className="hover:underline">{v.productName}</Link></p>
                         </td>
                         <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                         <td className="text-right tabular-nums"><span className="font-semibold">{v.available}</span><br /><span className="text-xs text-neutral-500">{v.onHand} on hand</span></td>

@@ -10,18 +10,22 @@ import { InventoryClient } from './inventory-client';
 export const metadata: Metadata = { title: 'Inventory' };
 export const dynamic = 'force-dynamic';
 
-export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ search?: string; filter?: string; page?: string }> }) {
+export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ search?: string; filter?: string; page?: string; categoryId?: string; colourId?: string }> }) {
   const user = await requirePageUser('inventory.read');
   const sp = await searchParams;
   const search = (sp.search ?? '').trim();
   const filter = sp.filter ?? '';
+  const categoryId = sp.categoryId ?? '';
+  const colourId = sp.colourId ?? '';
   const page = Math.max(1, Number(sp.page) || 1);
   const pageSize = 50;
 
-  const [variants, counts] = await Promise.all([
+  const [variants, counts, categories, colours] = await Promise.all([
     prisma.productVariant.findMany({
       where: {
         deletedAt: null, product: { deletedAt: null },
+        ...(categoryId ? { product: { categoryId, deletedAt: null } } : {}),
+        ...(colourId ? { colourId } : {}),
         ...(search
           ? {
               OR: [
@@ -41,6 +45,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       orderBy: { createdAt: 'desc' }, take: 25,
       include: { warehouse: { select: { name: true, code: true } }, createdBy: { select: { name: true } }, approvedBy: { select: { name: true } }, _count: { select: { items: true } } },
     }),
+    prisma.category.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+    prisma.colour.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
   ]);
 
   let rows = variants.map(variantPublic).filter((v): v is NonNullable<typeof v> => Boolean(v));
@@ -51,8 +57,9 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
 
   return (
     <InventoryClient
-      initial={serialize({ items, total, page, pageSize, search, filter })}
+      initial={serialize({ items, total, page, pageSize, search, filter, categoryId, colourId })}
       counts={serialize(counts)}
+      meta={serialize({ categories, colours })}
       canStockOut={can(user.role, 'inventory.stockout')}
       canAdjust={user.role === 'ADMIN'}
       canCount={can(user.role, 'inventory.count')}

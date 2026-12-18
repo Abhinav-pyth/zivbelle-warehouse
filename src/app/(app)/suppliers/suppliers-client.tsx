@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Building2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,9 @@ import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
+import { cn } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader } from '@/components/ui/table-sort';
 
 interface SupplierRow { id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; gstin: string | null; address: string | null; isActive: boolean; createdAt: string; _count: { purchases: number } }
 
@@ -32,6 +36,10 @@ export function SuppliersClient({ initial, canWrite }: { initial: { items: Suppl
     catch (e) { toast(e instanceof Error ? e.message : 'Could not archive supplier.', 'error'); } finally { setBusy(false); }
   }
 
+  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'name', 'asc');
+
+  const SortTh = useSortHeader(sortKey, sortDir, toggle);
+
   return (
     <div>
       <PageHeader title="Suppliers" description="Vendors used for purchase receipts and stock-in records." actions={canWrite ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New supplier</Button> : null} />
@@ -48,16 +56,16 @@ export function SuppliersClient({ initial, canWrite }: { initial: { items: Suppl
       <div className="table-wrap">
         {initial.items.length === 0 ? <EmptyState icon={Building2} title="No suppliers found" description={initial.search ? 'Try another search.' : 'Add your footwear suppliers to record purchases and stock-in.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New supplier</Button> : undefined} /> : (
           <table className="data-table">
-            <thead><tr><th>Supplier</th><th>Contact person</th><th>Phone / Email</th><th>GSTIN</th><th>Address</th><th className="text-right">Purchases</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
+            <thead><tr><SortTh k="name" label="Supplier" /><SortTh k="contactPerson" label="Contact person" /><th>Phone / Email</th><th>GSTIN</th><th>Address</th><SortTh k="_count.purchases" label="Purchases" className="text-right" /><SortTh k="isActive" label="Status" /><th className="text-right">Actions</th></tr></thead>
             <tbody>
-              {initial.items.map((s) => (
+              {sorted.map((s) => (
                 <tr key={s.id}>
-                  <td><p className="font-semibold text-ink">{s.name}</p></td>
+                  <td><p className="font-semibold text-ink"><Link href="/stock-in" className="hover:underline">{s.name}</Link></p></td>
                   <td>{s.contactPerson ?? <span className="text-neutral-400">—</span>}</td>
                   <td className="text-xs">{s.phone ?? '—'}<br /><span className="text-neutral-500">{s.email ?? ''}</span></td>
                   <td className="font-mono text-xs">{s.gstin ?? '—'}</td>
                   <td className="max-w-[240px] text-xs text-neutral-600">{s.address ?? '—'}</td>
-                  <td className="text-right tabular-nums">{s._count.purchases}</td>
+                  <td className="text-right tabular-nums"><Link href="/stock-in" className="hover:underline">{s._count.purchases}</Link></td>
                   <td><Badge variant={s.isActive ? 'success' : 'muted'}>{s.isActive ? 'Active' : 'Inactive'}</Badge></td>
                   <td><div className="flex justify-end gap-1">{canWrite ? <Button size="sm" variant="ghost" onClick={() => { setEditing(s); setFormOpen(true); }}><Pencil /> Edit</Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => setArchiving(s)} aria-label={`Archive ${s.name}`}><Trash2 className="text-red-600" /></Button> : null}</div></td>
                 </tr>

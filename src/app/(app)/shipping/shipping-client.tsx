@@ -12,6 +12,9 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, apiUpload } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
+import { cn } from '@/lib/utils';
 
 interface ShipmentRow {
   id: string; orderId: string; courier: string; awbNumber: string; trackingStatus: string; labelFileName: string | null; labelSizeBytes: number | null;
@@ -54,7 +57,19 @@ export function ShippingClient({ initial, providers, canUpload }: { initial: { i
   }
 
   const q = search.trim().toLowerCase();
-  const rows = initial.items.filter((s) => !q || [s.awbNumber, s.courier, s.order.orderNumber, s.order.externalOrderId, s.order.customer.name, s.order.customer.city].some((v) => String(v ?? '').toLowerCase().includes(q)));
+  const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
+  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'order.orderNumber', 'asc');
+  const rows = sorted.filter((s) => !q || [s.awbNumber, s.courier, s.order.orderNumber, s.order.externalOrderId, s.order.customer.name, s.order.customer.city].some((v) => String(v ?? '').toLowerCase().includes(q))).filter((s) => {
+    const get = (k: string) => (colFilters[k] ?? '').trim().toLowerCase();
+    if (get('order') && !`${s.order.orderNumber} ${s.order.externalOrderId ?? ''} ${s.order.customer.name} ${s.order.customer.city}`.toLowerCase().includes(get('order'))) return false;
+    if (get('courier') && !`${s.courier} ${s.awbNumber} ${s.trackingStatus}`.toLowerCase().includes(get('courier'))) return false;
+    if (get('status') && !`${s.order.status} ${s.order.paymentStatus}`.toLowerCase().includes(get('status'))) return false;
+    if (get('label') && !`${s.labelFileName ?? ''}`.toLowerCase().includes(get('label'))) return false;
+    return true;
+  });
+
+  const SortTh = useSortHeader(sortKey, sortDir, toggle);
+  const FilterTh = useFilterHeader(colFilters, setColFilters);
 
   return (
     <div>
@@ -111,7 +126,10 @@ export function ShippingClient({ initial, providers, canUpload }: { initial: { i
               <EmptyState icon={Truck} title="No shipments found" description={initial.items.length === 0 ? 'Save courier and AWB details for an order to create a shipment record. Dispatch on the Orders page also creates one.' : 'Clear the filter to see all shipments.'} />
             ) : (
               <table className="data-table">
-                <thead><tr><th>Order / Customer</th><th>Courier / AWB</th><th>Status</th><th>Courier label PDF</th><th className="text-right">Actions</th></tr></thead>
+                <thead>
+                  <tr><SortTh k="order.orderNumber" label="Order / Customer" /><SortTh k="courier" label="Courier / AWB" /><SortTh k="order.status" label="Status" /><SortTh k="labelFileName" label="Courier label PDF" /><th className="text-right">Actions</th></tr>
+                  <tr><FilterTh k="order" placeholder="Order" /><FilterTh k="courier" placeholder="Courier" /><FilterTh k="status" placeholder="Status" /><FilterTh k="label" placeholder="Label" /><th></th></tr>
+                </thead>
                 <tbody>
                   {rows.map((s) => (
                     <tr key={s.id}>

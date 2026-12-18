@@ -3,44 +3,76 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ClipboardList, PackageMinus, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, ClipboardList, PackageMinus, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
-import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
+import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader } from '@/components/ui/table-sort';
 
 interface InventoryRow {
-  id: string; sku: string; barcodeValue: string; productName: string; designCode: string; colour: string; size: string;
+  id: string; sku: string; barcodeValue: string; productName: string; productId: string; category: string; designCode: string; colour: string; size: string;
   location: string | null; onHand: number; reserved: number; available: number; damaged: number; reorderLevel: number; openingStock: number;
   totalReceived: number; totalSold: number; totalReturned: number; isActive: boolean;
 }
 interface CountRow { id: string; countNumber: string; status: string; notes: string | null; createdAt: string; warehouse: { name: string; code: string }; createdBy: { name: string }; approvedBy: { name: string } | null; _count: { items: number } }
-interface ListData { items: InventoryRow[]; total: number; page: number; pageSize: number; search: string; filter: string }
+interface ListData { items: InventoryRow[]; total: number; page: number; pageSize: number; search: string; filter: string; categoryId: string; colourId: string }
+interface Meta { categories: { id: string; name: string }[]; colours: { id: string; name: string }[] }
 
-export function InventoryClient({ initial, counts, canStockOut, canAdjust, canCount }: { initial: ListData; counts: CountRow[]; canStockOut: boolean; canAdjust: boolean; canCount: boolean }) {
+export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust, canCount }: { initial: ListData; counts: CountRow[]; meta: Meta; canStockOut: boolean; canAdjust: boolean; canCount: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const [search, setSearch] = React.useState(initial.search);
   const [filter, setFilter] = React.useState(initial.filter);
+  const [categoryId, setCategoryId] = React.useState(initial.categoryId);
+  const [colourId, setColourId] = React.useState(initial.colourId);
+  const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set());
+  const [groupByProduct, setGroupByProduct] = React.useState(true);
   const [stockOut, setStockOut] = React.useState<InventoryRow | null>(null);
   const [adjust, setAdjust] = React.useState<InventoryRow | null>(null);
   const [countOpen, setCountOpen] = React.useState(false);
 
-  function navigate(page = 1, next?: { search?: string; filter?: string }) {
+  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'productName', 'asc');
+
+  function navigate(page = 1, next?: { search?: string; filter?: string; categoryId?: string; colourId?: string }) {
     const params = new URLSearchParams();
     const s = next?.search ?? search; const f = next?.filter ?? filter;
+    const c = next?.categoryId ?? categoryId; const col = next?.colourId ?? colourId;
     if (s) params.set('search', s);
     if (f) params.set('filter', f);
+    if (c) params.set('categoryId', c);
+    if (col) params.set('colourId', col);
     if (page > 1) params.set('page', String(page));
     router.push(`/inventory${params.toString() ? `?${params.toString()}` : ''}`);
   }
 
   const pages = Math.max(1, Math.ceil(initial.total / initial.pageSize));
+
+  // group sorted items by product
+  const groups = React.useMemo(() => {
+    const map = new Map<string, InventoryRow[]>();
+    for (const r of sorted) {
+      if (!map.has(r.productId)) map.set(r.productId, []);
+      map.get(r.productId)!.push(r);
+    }
+    return Array.from(map.entries()).map(([pid, rows]) => ({ pid, name: rows[0].productName, category: rows[0].category, rows }));
+  }, [sorted]);
+
+  function toggleGroup(pid: string) {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(pid)) next.delete(pid); else next.add(pid);
+      return next;
+    });
+  }
+
+  const SortTh = useSortHeader(sortKey, sortDir, toggle);
 
   return (
     <div>
@@ -57,30 +89,126 @@ export function InventoryClient({ initial, counts, canStockOut, canAdjust, canCo
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search SKU, barcode, product or location" className="pl-9" aria-label="Search inventory" />
             </div>
+            <Select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); navigate(1, { categoryId: e.target.value }); }} className="w-[150px]" aria-label="Filter by category">
+              <option value="">All categories</option>
+              {meta.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+            <Select value={colourId} onChange={(e) => { setColourId(e.target.value); navigate(1, { colourId: e.target.value }); }} className="w-[150px]" aria-label="Filter by colour">
+              <option value="">All colours</option>
+              {meta.colours.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
             <div className="inline-flex rounded-lg border border-neutral-200 bg-white p-0.5" role="group" aria-label="Stock filter">
               {([['', 'All'], ['low', 'Low stock'], ['out', 'Out of stock']] as const).map(([val, label]) => (
                 <button key={val} type="button" onClick={() => { setFilter(val); navigate(1, { filter: val }); }} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold transition-colors', filter === val ? 'bg-ink text-white' : 'text-neutral-700 hover:bg-neutral-100')} aria-pressed={filter === val}>{label}</button>
               ))}
             </div>
             <Button type="submit" variant="secondary">Search</Button>
-            {search || filter ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setFilter(''); router.push('/inventory'); }}>Clear</Button> : null}
+            {search || filter || categoryId || colourId ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setFilter(''); setCategoryId(''); setColourId(''); router.push('/inventory'); }}>Clear</Button> : null}
           </form>
-          {canCount ? <Button variant="outline" onClick={() => setCountOpen(true)}><ClipboardList /> New stock count</Button> : null}
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setGroupByProduct((g) => !g)}>{groupByProduct ? 'Flat list' : 'Group by product'}</Button>
+            {canCount ? <Button variant="outline" onClick={() => setCountOpen(true)}><ClipboardList /> New stock count</Button> : null}
+          </div>
         </CardContent>
       </Card>
 
       <div className="table-wrap">
         {initial.items.length === 0 ? (
           <EmptyState icon={ClipboardList} title="No stock records found" description="Try another search or filter. New variants appear here as soon as they are created. To add stock, set opening stock when creating a product or receive a purchase." action={<Link href="/stock-in" className="inline-flex h-9 items-center gap-2 rounded-lg bg-ink px-3 text-sm font-semibold text-white hover:bg-neutral-800"><Plus className="h-4 w-4" /> Receive stock</Link>} />
+        ) : groupByProduct ? (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th style={{ width: 32 }}></th>
+                <SortTh k="sku" label="SKU / Product" />
+                <SortTh k="colour" label="Colour / Size" />
+                <th>Location</th>
+                <SortTh k="openingStock" label="Opening" className="text-right" />
+                <SortTh k="totalReceived" label="Received" className="text-right" />
+                <SortTh k="totalSold" label="Sold" className="text-right" />
+                <SortTh k="totalReturned" label="Returned" className="text-right" />
+                <SortTh k="onHand" label="On hand" className="text-right" />
+                <SortTh k="reserved" label="Reserved" className="text-right" />
+                <SortTh k="available" label="Available" className="text-right" />
+                <SortTh k="reorderLevel" label="Reorder" className="text-right" />
+                <th>Status</th>
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g) => {
+                const isOpen = !collapsed.has(g.pid);
+                const totalOnHand = g.rows.reduce((s, r) => s + r.onHand, 0);
+                const totalAvail = g.rows.reduce((s, r) => s + r.available, 0);
+                return (
+                  <React.Fragment key={g.pid}>
+                    <tr className="bg-neutral-50">
+                      <td>
+                        <button type="button" onClick={() => toggleGroup(g.pid)} className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-neutral-200" aria-label={isOpen ? 'Collapse' : 'Expand'}>
+                          {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        </button>
+                      </td>
+                      <td colSpan={1}>
+                        <div className="min-w-[180px]">
+                          <p className="font-semibold text-ink">{g.name}</p>
+                          <p className="text-xs text-neutral-500">{g.category} · {g.rows.length} SKU{g.rows.length === 1 ? '' : 's'} · {totalOnHand} on hand · {totalAvail} available</p>
+                        </div>
+                      </td>
+                      <td colSpan={11}></td>
+                    </tr>
+                    {isOpen && g.rows.map((v) => (
+                      <tr key={v.id}>
+                        <td></td>
+                        <td><div className="min-w-[180px] pl-2"><Link href={`/inventory?search=${encodeURIComponent(v.sku)}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link><p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products?search=${encodeURIComponent(v.productName)}`} className="hover:underline">{v.productName}</Link></p></div></td>
+                        <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
+                        <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
+                        <td className="text-right tabular-nums text-neutral-600">{v.openingStock}</td>
+                        <td className="text-right tabular-nums text-neutral-600">{v.totalReceived}</td>
+                        <td className="text-right tabular-nums text-neutral-600">{v.totalSold}</td>
+                        <td className="text-right tabular-nums text-neutral-600">{v.totalReturned}</td>
+                        <td className="text-right font-semibold tabular-nums">{v.onHand}</td>
+                        <td className="text-right tabular-nums">{v.reserved}</td>
+                        <td className="text-right font-bold tabular-nums">{v.available}</td>
+                        <td className="text-right tabular-nums">{v.reorderLevel}</td>
+                        <td><Badge variant={v.available <= 0 ? 'danger' : v.available <= v.reorderLevel ? 'warning' : 'success'}>{v.available <= 0 ? 'Out of stock' : v.available <= v.reorderLevel ? 'Low stock' : 'In stock'}</Badge></td>
+                        <td>
+                          <div className="flex justify-end gap-1">
+                            {canStockOut ? <Button size="sm" variant="ghost" onClick={() => setStockOut(v)}><PackageMinus /> Stock out</Button> : null}
+                            {canAdjust ? <Button size="sm" variant="ghost" onClick={() => setAdjust(v)}><SlidersHorizontal /> Adjust</Button> : null}
+                            <Link href="/stock-in" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title="Receive stock"><Plus className="h-3.5 w-3.5" /> Receive</Link>
+                            {!canStockOut && !canAdjust ? <span className="text-xs text-neutral-400">View only</span> : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         ) : (
           <table className="data-table">
             <thead>
-              <tr><th>SKU / Product</th><th>Colour / Size</th><th>Location</th><th className="text-right">Opening</th><th className="text-right">Received</th><th className="text-right">Sold</th><th className="text-right">Returned</th><th className="text-right">On hand</th><th className="text-right">Reserved</th><th className="text-right">Available</th><th className="text-right">Reorder</th><th>Status</th><th className="text-right">Actions</th></tr>
+              <tr>
+                <SortTh k="sku" label="SKU / Product" />
+                <SortTh k="colour" label="Colour / Size" />
+                <th>Location</th>
+                <SortTh k="openingStock" label="Opening" className="text-right" />
+                <SortTh k="totalReceived" label="Received" className="text-right" />
+                <SortTh k="totalSold" label="Sold" className="text-right" />
+                <SortTh k="totalReturned" label="Returned" className="text-right" />
+                <SortTh k="onHand" label="On hand" className="text-right" />
+                <SortTh k="reserved" label="Reserved" className="text-right" />
+                <SortTh k="available" label="Available" className="text-right" />
+                <SortTh k="reorderLevel" label="Reorder" className="text-right" />
+                <th>Status</th>
+                <th className="text-right">Actions</th>
+              </tr>
             </thead>
             <tbody>
-              {initial.items.map((v) => (
+              {sorted.map((v) => (
                 <tr key={v.id}>
-                  <td><div className="min-w-[180px]"><p className="font-mono text-xs font-bold text-ink">{v.sku}</p><p className="mt-0.5 text-sm text-neutral-700">{v.productName}</p></div></td>
+                  <td><div className="min-w-[180px]"><Link href={`/inventory?search=${encodeURIComponent(v.sku)}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link><p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products?search=${encodeURIComponent(v.productName)}`} className="hover:underline">{v.productName}</Link></p></div></td>
                   <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                   <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
                   <td className="text-right tabular-nums text-neutral-600">{v.openingStock}</td>
@@ -152,6 +280,8 @@ export function InventoryClient({ initial, counts, canStockOut, canAdjust, canCo
     </div>
   );
 }
+
+// ... keep StockOutDialog, AdjustmentDialog, NewCountDialog unchanged (paste from original)
 
 function StockOutDialog({ variant, onClose, onDone }: { variant: InventoryRow; onClose: () => void; onDone: (message: string) => void }) {
   const [quantity, setQuantity] = React.useState('1');

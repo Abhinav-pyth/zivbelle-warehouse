@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Barcode, Pencil, Plus, Search, Trash2, Wand2 } from 'lucide-react';
+import { Barcode, ChevronDown, ChevronRight, Pencil, Plus, Search, Trash2, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
@@ -12,7 +12,9 @@ import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
-import { formatCurrency } from '@/lib/utils';
+import { cn, formatCurrency } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader } from '@/components/ui/table-sort';
 
 interface VariantRow {
   id: string; sku: string; barcodeValue: string; gtin: string | null; productId: string; productName: string; designCode: string; category: string;
@@ -25,24 +27,32 @@ interface Meta {
   colours: { id: string; name: string; code: string }[];
   sizes: { id: string; label: string; sortOrder: number }[];
   locations: { id: string; code: string; warehouse: { code: string } }[];
+  categories: { id: string; name: string }[];
 }
-interface ListData { items: VariantRow[]; total: number; page: number; pageSize: number; search: string; stock: string }
+interface ListData { items: VariantRow[]; total: number; page: number; pageSize: number; search: string; stock: string; categoryId: string; colourId: string }
 
 export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete }: { initial: ListData; meta: Meta; canWrite: boolean; canEditSku: boolean; canDelete: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const [search, setSearch] = React.useState(initial.search);
   const [stock, setStock] = React.useState(initial.stock);
+  const [categoryId, setCategoryId] = React.useState(initial.categoryId);
+  const [colourId, setColourId] = React.useState(initial.colourId);
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<VariantRow | null>(null);
   const [archiving, setArchiving] = React.useState<VariantRow | null>(null);
   const [busy, setBusy] = React.useState(false);
 
-  function navigate(page = 1, next?: { search?: string; stock?: string }) {
+  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'sku', 'asc');
+
+  function navigate(page = 1, next?: { search?: string; stock?: string; categoryId?: string; colourId?: string }) {
     const params = new URLSearchParams();
     const s = next?.search ?? search; const st = next?.stock ?? stock;
+    const c = next?.categoryId ?? categoryId; const col = next?.colourId ?? colourId;
     if (s) params.set('search', s);
     if (st) params.set('stock', st);
+    if (c) params.set('categoryId', c);
+    if (col) params.set('colourId', col);
     if (page > 1) params.set('page', String(page));
     router.push(`/variants${params.toString() ? `?${params.toString()}` : ''}`);
   }
@@ -57,6 +67,8 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
   }
 
   const pages = Math.max(1, Math.ceil(initial.total / initial.pageSize));
+
+  const SortTh = useSortHeader(sortKey, sortDir, toggle);
 
   return (
     <div>
@@ -73,13 +85,21 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search SKU, barcode, product name or design code" className="pl-9" aria-label="Search variants" />
             </div>
+            <Select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); navigate(1, { categoryId: e.target.value }); }} className="w-[160px]" aria-label="Filter by category">
+              <option value="">All categories</option>
+              {meta.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+            <Select value={colourId} onChange={(e) => { setColourId(e.target.value); navigate(1, { colourId: e.target.value }); }} className="w-[150px]" aria-label="Filter by colour">
+              <option value="">All colours</option>
+              {meta.colours.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
             <Select value={stock} onChange={(e) => { setStock(e.target.value); navigate(1, { stock: e.target.value }); }} className="w-[190px]" aria-label="Stock filter">
               <option value="">All stock levels</option>
               <option value="low">Low stock only</option>
               <option value="out">Out of stock only</option>
             </Select>
             <Button type="submit" variant="secondary">Search</Button>
-            {search || stock ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setStock(''); router.push('/variants'); }}>Clear</Button> : null}
+            {search || stock || categoryId || colourId ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setStock(''); setCategoryId(''); setColourId(''); router.push('/variants'); }}>Clear</Button> : null}
           </form>
         </CardContent>
       </Card>
@@ -90,16 +110,28 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
         ) : (
           <table className="data-table">
             <thead>
-              <tr><th>SKU / Barcode</th><th>Product</th><th>Colour</th><th>Size</th><th>Location</th><th className="text-right">On hand</th><th className="text-right">Reserved</th><th className="text-right">Available</th><th className="text-right">Reorder</th><th>Status</th><th className="text-right">Actions</th></tr>
+              <tr>
+                <SortTh k="sku" label="SKU / Barcode" />
+                <SortTh k="productName" label="Product" />
+                <SortTh k="colour" label="Colour" />
+                <SortTh k="size" label="Size" />
+                <th>Location</th>
+                <SortTh k="onHand" label="On hand" className="text-right" />
+                <SortTh k="reserved" label="Reserved" className="text-right" />
+                <SortTh k="available" label="Available" className="text-right" />
+                <SortTh k="reorderLevel" label="Reorder" className="text-right" />
+                <th>Status</th>
+                <th className="text-right">Actions</th>
+              </tr>
             </thead>
             <tbody>
-              {initial.items.map((v) => (
+              {sorted.map((v) => (
                 <tr key={v.id}>
                   <td>
-                    <p className="font-mono text-xs font-bold text-ink">{v.sku}</p>
+                    <Link href={`/variants?search=${encodeURIComponent(v.sku)}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link>
                     <p className="mt-0.5 text-[11px] text-neutral-500">Barcode: {v.barcodeValue}{v.gtin ? ` · GTIN ${v.gtin}` : ''}</p>
                   </td>
-                  <td><div className="min-w-[160px]"><p className="font-semibold">{v.productName}</p><p className="text-xs text-neutral-500">{v.category} · Design {v.designCode}</p></div></td>
+                  <td><div className="min-w-[160px]"><Link href={`/products?search=${encodeURIComponent(v.productName)}`} className="font-semibold hover:underline">{v.productName}</Link><p className="text-xs text-neutral-500">{v.category} · Design {v.designCode}</p></div></td>
                   <td>{v.colour}</td>
                   <td className="whitespace-nowrap">{v.size}</td>
                   <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
@@ -138,7 +170,7 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
       {formOpen ? <VariantFormDialog key={editing?.id ?? 'new'} open={formOpen} variant={editing} meta={meta} canEditSku={canEditSku} onClose={() => setFormOpen(false)} onSaved={(msg) => { toast(msg, 'success'); setFormOpen(false); router.refresh(); }} /> : null}
 
       <Dialog open={Boolean(archiving)} onClose={() => setArchiving(null)} title="Archive SKU?" description="The SKU is hidden from lists and new orders. Stock and ledger history are kept." size="sm"
-        footer={<><Button variant="secondary" onClick={() => setArchiving(null)}>Cancel</Button><Button variant="destructive" loading={busy} onClick={archive}><Trash2 /> Archive SKU</Button></>}>
+        footer={<><Button variant="secondary" onClick={() => setArchiving(null)}>Cancel</Button><Button variant="destructive" loading={busy} onClick={archive}><Trash2 className="text-red-600" /> Archive SKU</Button></>}>
         <p className="text-sm text-neutral-700"><span className="font-mono font-semibold">{archiving?.sku}</span> has {archiving?.onHand ?? 0} units on hand and {archiving?.reserved ?? 0} reserved. Archiving is allowed only at zero stock with no open orders.</p>
       </Dialog>
     </div>

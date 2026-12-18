@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Banknote, Factory, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,9 @@ import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
+import { cn } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader } from '@/components/ui/table-sort';
 
 interface ManufacturerRow { id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; address: string | null; notes: string | null; bankAccountHolder: string | null; bankName: string | null; bankAccountNumber: string | null; bankIfsc: string | null; bankBranch: string | null; upiId: string | null; isActive: boolean; createdAt: string; totalPaid?: number; _count: { products: number } }
 
@@ -33,6 +37,10 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
     catch (e) { toast(e instanceof Error ? e.message : 'Could not archive manufacturer.', 'error'); } finally { setBusy(false); }
   }
 
+  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'name', 'asc');
+
+  const SortTh = useSortHeader(sortKey, sortDir, toggle);
+
   return (
     <div>
       <PageHeader title="Manufacturers" description="Makers of the footwear designs, with their contact information. Products link to one manufacturer." actions={canWrite ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New manufacturer</Button> : null} />
@@ -49,17 +57,17 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
       <div className="table-wrap">
         {initial.items.length === 0 ? <EmptyState icon={Factory} title="No manufacturers found" description={initial.search ? 'Try another search.' : 'Add the manufacturers who make your footwear.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New manufacturer</Button> : undefined} /> : (
           <table className="data-table">
-            <thead><tr><th>Manufacturer</th><th>Contact person</th><th>Phone / Email</th><th>Address</th><th>Bank account</th><th>Notes</th><th className="text-right">Products</th><th className="text-right">Total paid</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
+            <thead><tr><SortTh k="name" label="Manufacturer" /><SortTh k="contactPerson" label="Contact person" /><th>Phone / Email</th><th>Address</th><th>Bank account</th><th>Notes</th><SortTh k="_count.products" label="Products" className="text-right" /><SortTh k="totalPaid" label="Total paid" className="text-right" /><SortTh k="isActive" label="Status" /><th className="text-right">Actions</th></tr></thead>
             <tbody>
-              {initial.items.map((m) => (
+              {sorted.map((m) => (
                 <tr key={m.id}>
-                  <td><p className="font-semibold text-ink">{m.name}</p></td>
+                  <td><p className="font-semibold text-ink"><Link href={`/products?manufacturerId=${encodeURIComponent(m.id)}`} className="hover:underline">{m.name}</Link></p></td>
                   <td>{m.contactPerson ?? <span className="text-neutral-400">—</span>}</td>
                   <td className="text-xs">{m.phone ?? '—'}<br /><span className="text-neutral-500">{m.email ?? ''}</span></td>
                   <td className="max-w-[240px] text-xs text-neutral-600">{m.address ?? '—'}</td>
                   <td className="text-xs">{m.bankAccountNumber ? <>{m.bankName ?? 'Bank'}<br /><span className="text-neutral-500">{m.bankAccountNumber}{m.bankIfsc ? ` · ${m.bankIfsc}` : ''}{m.upiId ? ` · UPI: ${m.upiId}` : ''}</span></> : <span className="text-neutral-400">—</span>}</td>
                   <td className="max-w-[200px] text-xs text-neutral-600">{m.notes ?? '—'}</td>
-                  <td className="text-right tabular-nums">{m._count.products}</td>
+                  <td className="text-right tabular-nums"><Link href={`/products?manufacturerId=${encodeURIComponent(m.id)}`} className="hover:underline">{m._count.products}</Link></td>
                   <td className="text-right tabular-nums">{money(m.totalPaid ?? 0)}</td>
                   <td><Badge variant={m.isActive ? 'success' : 'muted'}>{m.isActive ? 'Active' : 'Inactive'}</Badge></td>
                   <td><div className="flex justify-end gap-1">{canWrite ? <Button size="sm" variant="ghost" onClick={() => setPaying(m)}><Banknote /> Payments</Button> : null}{canWrite ? <Button size="sm" variant="ghost" onClick={() => { setEditing(m); setFormOpen(true); }}><Pencil /> Edit</Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => setArchiving(m)} aria-label={`Archive ${m.name}`}><Trash2 className="text-red-600" /></Button> : null}</div></td>

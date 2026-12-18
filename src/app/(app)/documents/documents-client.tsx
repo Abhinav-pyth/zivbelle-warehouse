@@ -12,6 +12,8 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
 
 const DOCUMENT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.csv,.txt';
 
@@ -58,16 +60,25 @@ export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items
   const [busy, setBusy] = React.useState(false);
 
   const term = search.trim().toLowerCase();
+  const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
+  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'title', 'asc');
   const counts = React.useMemo(() => {
     const map: Record<string, number> = {};
     for (const d of initial.items) map[d.category] = (map[d.category] ?? 0) + 1;
     return map;
   }, [initial.items]);
   const totalBytes = initial.items.reduce((s, d) => s + d.sizeBytes, 0);
-  const docs = initial.items.filter((d) => {
+  const docs = sorted.filter((d) => {
     if (category !== 'ALL' && d.category !== category) return false;
     if (!term) return true;
     return [d.title, d.description, d.fileName, d.category, d.uploadedBy?.name].some((v) => (v ?? '').toLowerCase().includes(term));
+  }).filter((d) => {
+    const get = (k: string) => (colFilters[k] ?? '').trim().toLowerCase();
+    if (get('doc') && !`${d.title} ${d.description ?? ''}`.toLowerCase().includes(get('doc'))) return false;
+    if (get('cat') && !d.category.toLowerCase().includes(get('cat'))) return false;
+    if (get('file') && !`${d.fileName}`.toLowerCase().includes(get('file'))) return false;
+    if (get('up') && !`${formatDate(d.createdAt, true)} ${d.uploadedBy?.name ?? ''}`.toLowerCase().includes(get('up'))) return false;
+    return true;
   });
 
   async function remove() {
@@ -82,6 +93,9 @@ export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items
       toast(err instanceof Error ? err.message : 'Could not delete document.', 'error');
     } finally { setBusy(false); }
   }
+
+  const SortTh = useSortHeader(sortKey, sortDir, toggle);
+  const FilterTh = useFilterHeader(colFilters, setColFilters);
 
   return (
     <div>
@@ -130,7 +144,10 @@ export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items
           ) : (
             <div className="overflow-x-auto rounded-xl border border-neutral-200">
               <table className="data-table">
-                <thead><tr><th>Document</th><th>Category</th><th>File</th><th>Uploaded</th><th className="text-right">Actions</th></tr></thead>
+                <thead>
+                  <tr><SortTh k="title" label="Document" /><SortTh k="category" label="Category" /><SortTh k="fileName" label="File" /><SortTh k="createdAt" label="Uploaded" /><th className="text-right">Actions</th></tr>
+                  <tr><FilterTh k="doc" placeholder="Document" /><FilterTh k="cat" placeholder="Category" /><FilterTh k="file" placeholder="File" /><FilterTh k="up" placeholder="Uploaded" /><th></th></tr>
+                </thead>
                 <tbody>
                   {docs.map((d) => {
                     const Icon = fileIcon(d.mimeType);

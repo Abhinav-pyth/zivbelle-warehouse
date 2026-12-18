@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, Eye, Plus, RotateCcw, Search, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,8 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
 
 interface ReturnItemRow { id: string; orderItemId: string; variantId: string; quantity: number; receivedQty: number; inspectedQty: number; restockedQty: number; condition: string | null; variant: { sku: string; product: { id: string; name: string }; colour: { name: string }; size: { label: string } }; orderItem: { skuSnapshot: string; variantLabelSnapshot: string; productNameSnapshot: string } }
 interface ReturnRow {
@@ -30,6 +33,18 @@ export function ReturnsClient({ initial, perms }: { initial: { items: ReturnRow[
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<ReturnRow | null>(null);
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
+  const { sortKey: retSortKey, sortDir: retSortDir, toggle: retToggle, sorted: sortedReturns } = useSortable(initial.items, 'returnNumber', 'desc');
+  const displayReturns = sortedReturns.filter((r) => {
+    const get = (k: string) => (colFilters[k] ?? '').trim().toLowerCase();
+    if (get('ret') && !`${r.returnNumber} ${r.order.orderNumber}`.toLowerCase().includes(get('ret'))) return false;
+    if (get('customer') && !`${r.order.customer.name} ${r.order.customer.phone} ${r.order.customer.city}`.toLowerCase().includes(get('customer'))) return false;
+    if (get('items') && !r.items.map((i) => `${i.variant.sku} ${i.orderItem.skuSnapshot}`).join(' ').toLowerCase().includes(get('items'))) return false;
+    if (get('reason') && !r.reason.toLowerCase().includes(get('reason'))) return false;
+    if (get('status') && !r.status.toLowerCase().includes(get('status'))) return false;
+    if (get('created') && !`${formatDate(r.createdAt, true)} ${r.createdBy.name}`.toLowerCase().includes(get('created'))) return false;
+    return true;
+  });
 
   function navigate(f: Filters = filters) {
     const params = new URLSearchParams();
@@ -39,6 +54,9 @@ export function ReturnsClient({ initial, perms }: { initial: { items: ReturnRow[
   }
 
   function openReturn(ret: ReturnRow) { setDetailId(ret.id); setDetail(ret); }
+
+  const SortTh = useSortHeader(retSortKey, retSortDir, retToggle);
+  const FilterTh = useFilterHeader(colFilters, setColFilters);
 
   return (
     <div>
@@ -66,13 +84,16 @@ export function ReturnsClient({ initial, perms }: { initial: { items: ReturnRow[
           <EmptyState icon={RotateCcw} title="No returns found" description={filters.search || filters.status ? 'Change the filters or clear the search.' : 'Create a return request against a shipped or delivered order.'} action={perms.create ? <Button onClick={() => setCreateOpen(true)}><Plus /> New return request</Button> : undefined} />
         ) : (
           <table className="data-table">
-            <thead><tr><th>Return / Order</th><th>Customer</th><th>Returned items</th><th>Reason</th><th>Status</th><th>Created</th><th className="text-right">Action</th></tr></thead>
+            <thead>
+              <tr><SortTh k="returnNumber" label="Return / Order" /><SortTh k="order.customer.name" label="Customer" /><th>Returned items</th><SortTh k="reason" label="Reason" /><SortTh k="status" label="Status" /><SortTh k="createdAt" label="Created" /><th className="text-right">Action</th></tr>
+              <tr><FilterTh k="ret" placeholder="Return" /><FilterTh k="customer" placeholder="Customer" /><FilterTh k="items" placeholder="Items" /><FilterTh k="reason" placeholder="Reason" /><FilterTh k="status" placeholder="Status" /><FilterTh k="created" placeholder="Created" /><th></th></tr>
+            </thead>
             <tbody>
-              {initial.items.map((r) => (
+              {displayReturns.map((r) => (
                 <tr key={r.id}>
                   <td><p className="font-mono text-xs font-bold text-ink">{r.returnNumber}</p><p className="mt-0.5 text-xs text-neutral-500">Order {r.order.orderNumber} · {r.order.channel.name}</p>{r.order.externalOrderId ? <p className="text-[11px] text-neutral-400">{r.order.externalOrderId}</p> : null}</td>
                   <td><p className="font-semibold">{r.order.customer.name}</p><p className="text-xs text-neutral-500">{r.order.customer.phone} · {r.order.customer.city}</p></td>
-                  <td className="max-w-[240px]"><p className="text-xs font-semibold">{r.items.reduce((s, i) => s + i.quantity, 0)} unit(s) · {r.items.length} line(s)</p><p className="truncate text-xs text-neutral-500">{r.items.map((i) => `${i.variant.sku} × ${i.quantity}`).join(', ')}</p></td>
+                  <td className="max-w-[240px]"><p className="text-xs font-semibold">{r.items.reduce((s, i) => s + i.quantity, 0)} unit(s) · {r.items.length} line(s)</p><p className="truncate text-xs text-neutral-500">{r.items.map((i, idx) => (<React.Fragment key={i.id}>{idx > 0 ? ', ' : null}<Link href={`/inventory?search=${encodeURIComponent(i.variant.sku)}`} className="hover:underline">{i.variant.sku}</Link> × {i.quantity}</React.Fragment>))}</p></td>
                   <td className="max-w-[180px] truncate text-sm">{r.reason}</td>
                   <td><Badge variant={statusVariant(r.status)}>{r.status}</Badge></td>
                   <td className="whitespace-nowrap text-xs">{formatDate(r.createdAt, true)}<br /><span className="text-neutral-500">by {r.createdBy.name}</span></td>
@@ -360,7 +381,7 @@ function CreateReturnDialog({ onClose, onCreated }: { onClose: () => void; onCre
               <div className="space-y-2">
                 {selected.items.map((i) => (
                   <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 p-3">
-                    <div><p className="font-mono text-xs font-bold">{i.skuSnapshot}</p><p className="text-sm">{i.productNameSnapshot} · {i.variantLabelSnapshot}</p><p className="text-xs text-neutral-500">Ordered quantity: {i.quantity}</p></div>
+                    <div><Link href={`/inventory?search=${encodeURIComponent(i.skuSnapshot)}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products?search=${encodeURIComponent(i.productNameSnapshot)}`} className="hover:underline">{i.productNameSnapshot}</Link> · {i.variantLabelSnapshot}</p><p className="text-xs text-neutral-500">Ordered quantity: {i.quantity}</p></div>
                     <div className="w-[120px]"><label htmlFor={`ret-qty-${i.id}`} className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-neutral-500">Return qty</label><Input id={`ret-qty-${i.id}`} type="number" min={0} max={i.quantity} step={1} value={qty[i.id] ?? '0'} onChange={(e) => setQty((q) => ({ ...q, [i.id]: e.target.value }))} className="text-right" /></div>
                   </div>
                 ))}

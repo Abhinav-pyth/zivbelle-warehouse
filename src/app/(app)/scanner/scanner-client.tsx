@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import {
   AlertTriangle, Boxes, Camera, CheckCircle2, ClipboardCheck, ListChecks, MapPin, Package, PackageCheck,
   PackageMinus, PackagePlus, ScanLine, Search, Undo2,
@@ -300,7 +301,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                           return (
                             <li key={item.id} className={cn('rounded-lg border px-3 py-2 text-sm', complete ? 'border-emerald-200 bg-emerald-50' : 'border-neutral-200 bg-white')}>
                               <div className="flex items-center justify-between gap-3">
-                                <div className="min-w-0"><p className="truncate font-semibold">{item.productNameSnapshot}</p><p className="font-mono text-[11px] text-neutral-500">{item.skuSnapshot} · {item.variantLabelSnapshot}</p></div>
+                                <div className="min-w-0"><p className="truncate font-semibold"><Link href={`/products?search=${encodeURIComponent(item.productNameSnapshot)}`} className="hover:underline">{item.productNameSnapshot}</Link></p><p className="font-mono text-[11px] text-neutral-500"><Link href={`/inventory?search=${encodeURIComponent(item.skuSnapshot)}`} className="hover:underline">{item.skuSnapshot}</Link> · {item.variantLabelSnapshot}</p></div>
                                 <span className={cn('shrink-0 text-sm font-bold tabular-nums', complete ? 'text-emerald-700' : 'text-ink')}>{done}/{item.quantity} {complete ? '✓' : ''}</span>
                               </div>
                             </li>
@@ -338,7 +339,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                       <ul className="space-y-2">
                         {activeReturn.items.map((item) => (
                           <li key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm">
-                            <div className="min-w-0"><p className="truncate font-semibold">{item.variant.product.name}</p><p className="font-mono text-[11px] text-neutral-500">{item.variant.sku} · {item.variant.colour.name} / {item.variant.size.label}</p></div>
+                            <div className="min-w-0"><p className="truncate font-semibold"><Link href={`/products?search=${encodeURIComponent(item.variant.product.name)}`} className="hover:underline">{item.variant.product.name}</Link></p><p className="font-mono text-[11px] text-neutral-500"><Link href={`/inventory?search=${encodeURIComponent(item.variant.sku)}`} className="hover:underline">{item.variant.sku}</Link> · {item.variant.colour.name} / {item.variant.size.label}</p></div>
                             <span className="shrink-0 text-sm font-bold tabular-nums">{item.receivedQty}/{item.quantity}</span>
                           </li>
                         ))}
@@ -416,8 +417,8 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                       ) : <Package className="h-9 w-9 text-neutral-300" />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-base font-bold leading-tight text-ink">{variant.productName}</p>
-                      <p className="mt-1 font-mono text-xs font-semibold text-neutral-700">{variant.sku}</p>
+                      <p className="text-base font-bold leading-tight text-ink"><Link href={`/products?search=${encodeURIComponent(variant.productName)}`} className="hover:underline">{variant.productName}</Link></p>
+                      <p className="mt-1 font-mono text-xs font-semibold text-neutral-700"><Link href={`/inventory?search=${encodeURIComponent(variant.sku)}`} className="hover:underline">{variant.sku}</Link></p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         <Badge variant="neutral">{variant.category}</Badge>
                         <Badge variant={variant.available <= 0 ? 'danger' : variant.available <= variant.reorderLevel ? 'warning' : 'success'}>{variant.available <= 0 ? 'Out of stock' : variant.available <= variant.reorderLevel ? 'Low stock' : 'In stock'}</Badge>

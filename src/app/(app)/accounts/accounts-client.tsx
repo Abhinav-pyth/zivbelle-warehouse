@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeftRight, Building2, Download, ExternalLink, FileText, HandCoins, Landmark, Pencil, Plus, Search, Trash2, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,9 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, apiUpload } from '@/lib/client';
 import { toCsv } from '@/lib/tabular';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
+import { cn } from '@/lib/utils';
 import { LEDGER_KINDS, LEDGER_KIND_LABEL, EXPENSE_CATEGORIES, SALES_MONEY_LABEL, bankAccountBalance, partnerLedger, salesMoneySummary } from '@/lib/account-math';
 import type { ExtraCod, ExtraPurchase, ExtraRecurring } from './accounts-extras';
 import type { InvestmentRow, ExpenseRow, PartnerRow, BankAccountRow, BankTransferRow, PurchaseOption, SalesMoneyRow } from './accounts-dialogs';
@@ -51,6 +55,7 @@ export function AccountsClient({ initial, canWrite }: {
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
+  const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
   const urlFilter = (key: string) => searchParams.get(key) ?? '';
 
   const investments = initial.investments;
@@ -119,6 +124,55 @@ export function AccountsClient({ initial, canWrite }: {
     return true;
   }), [expenses, expCategory, expPaidBy, expBank, expFrom, expTo, expQ]);
 
+  const { sortKey: expSortKey, sortDir: expSortDir, toggle: expToggle, sorted: sortedExp } = useSortable(filteredExp, 'spentOn', 'desc');
+  const { sortKey: invSortKey, sortDir: invSortDir, toggle: invToggle, sorted: sortedInv } = useSortable(filteredInv, 'investedOn', 'desc');
+  const { sortKey: trSortKey, sortDir: trSortDir, toggle: trToggle, sorted: sortedTransfers } = useSortable(transfers, 'transferredOn', 'desc');
+  const { sortKey: salSortKey, sortDir: salSortDir, toggle: salToggle, sorted: sortedSales } = useSortable(sales, 'occurredOn', 'desc');
+  const { sortKey: parSortKey, sortDir: parSortDir, toggle: parToggle, sorted: sortedPartners } = useSortable(partners, 'name', 'asc');
+  const gf = (k: string) => (colFilters[k] ?? '').trim().toLowerCase();
+  const displayExp = sortedExp.filter((e) => {
+    if (gf('expDate') && !new Date(e.spentOn).toLocaleDateString('en-IN').toLowerCase().includes(gf('expDate'))) return false;
+    if (gf('expCat') && !String(e.category).toLowerCase().includes(gf('expCat'))) return false;
+    if (gf('expDesc') && !`${e.description} ${e.notes ?? ''}`.toLowerCase().includes(gf('expDesc'))) return false;
+    if (gf('expTxn') && !String(e.transactionId ?? '').toLowerCase().includes(gf('expTxn'))) return false;
+    if (gf('expPaid') && !String(e.paidBy ?? '').toLowerCase().includes(gf('expPaid'))) return false;
+    if (gf('expBank') && !String(e.bankAccountName ?? '').toLowerCase().includes(gf('expBank'))) return false;
+    if (gf('expAmt') && !String(e.amount).includes(gf('expAmt'))) return false;
+    return true;
+  });
+  const displayInv = sortedInv.filter((i) => {
+    if (gf('invDate') && !new Date(i.investedOn).toLocaleDateString('en-IN').toLowerCase().includes(gf('invDate'))) return false;
+    if (gf('invPartner') && !i.partnerName.toLowerCase().includes(gf('invPartner'))) return false;
+    if (gf('invType') && !i.kind.toLowerCase().includes(gf('invType'))) return false;
+    if (gf('invTxn') && !String(i.transactionId ?? '').toLowerCase().includes(gf('invTxn'))) return false;
+    if (gf('invBank') && !String(i.bankAccountName ?? '').toLowerCase().includes(gf('invBank'))) return false;
+    if (gf('invAmt') && !String(i.amount).includes(gf('invAmt'))) return false;
+    return true;
+  });
+  const displayTransfers = sortedTransfers.filter((t) => {
+    if (gf('trDate') && !new Date(t.transferredOn).toLocaleDateString('en-IN').toLowerCase().includes(gf('trDate'))) return false;
+    if (gf('trFrom') && !t.fromBankAccountName.toLowerCase().includes(gf('trFrom'))) return false;
+    if (gf('trTo') && !t.toBankAccountName.toLowerCase().includes(gf('trTo'))) return false;
+    if (gf('trTxn') && !String(t.transactionId ?? '').toLowerCase().includes(gf('trTxn'))) return false;
+    if (gf('trNotes') && !String(t.notes ?? '').toLowerCase().includes(gf('trNotes'))) return false;
+    if (gf('trAmt') && !String(t.amount).includes(gf('trAmt'))) return false;
+    return true;
+  });
+  const displaySales = sortedSales.filter((s) => {
+    if (gf('salDate') && !new Date(s.occurredOn).toLocaleDateString('en-IN').toLowerCase().includes(gf('salDate'))) return false;
+    if (gf('salOrder') && !`${s.orderNumber} ${s.customerName}`.toLowerCase().includes(gf('salOrder'))) return false;
+    if (gf('salType') && !s.kind.toLowerCase().includes(gf('salType'))) return false;
+    if (gf('salTxn') && !String(s.transactionId ?? '').toLowerCase().includes(gf('salTxn'))) return false;
+    if (gf('salBank') && !String(s.bankAccountName ?? '').toLowerCase().includes(gf('salBank'))) return false;
+    if (gf('salAmt') && !String(s.amount).includes(gf('salAmt'))) return false;
+    return true;
+  });
+  const displayPartners = sortedPartners.filter((p) => {
+    if (gf('parName') && !p.name.toLowerCase().includes(gf('parName'))) return false;
+    if (gf('parPhone') && !String(p.phone ?? '').toLowerCase().includes(gf('parPhone'))) return false;
+    if (gf('parEmail') && !String(p.email ?? '').toLowerCase().includes(gf('parEmail'))) return false;
+    return true;
+  });
   const totalInvested = investments.filter((i) => i.kind === 'INVESTMENT').reduce((s, i) => s + i.amount, 0);
   const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
   const balance = totalInvested - totalExpenses;
@@ -126,6 +180,11 @@ export function AccountsClient({ initial, canWrite }: {
   const netProfit = salesTotals.net - totalExpenses;
 
   const ledger = React.useMemo(() => partnerLedger(investments), [investments]);
+  const { sortKey: ledSortKey, sortDir: ledSortDir, toggle: ledToggle, sorted: sortedLedger } = useSortable(ledger, 'partnerName', 'asc');
+  const displayLedger = sortedLedger.filter((r) => {
+    if (gf('ledPartner') && !r.partnerName.toLowerCase().includes(gf('ledPartner'))) return false;
+    return true;
+  });
   const ledgerByName = React.useMemo(() => new Map(ledger.map((r) => [r.partnerName, r])), [ledger]);
 
   const bankSummaries = bankAccounts.map((b) => ({
@@ -162,6 +221,15 @@ export function AccountsClient({ initial, canWrite }: {
     URL.revokeObjectURL(url);
   }
 
+  const SortThExp = useSortHeader(expSortKey, expSortDir, expToggle);
+  const SortThInv = useSortHeader(invSortKey, invSortDir, invToggle);
+  const SortThTr = useSortHeader(trSortKey, trSortDir, trToggle);
+  const SortThSal = useSortHeader(salSortKey, salSortDir, salToggle);
+  const SortThPar = useSortHeader(parSortKey, parSortDir, parToggle);
+  const SortThLed = useSortHeader(ledSortKey, ledSortDir, ledToggle);
+
+  const FilterTh = useFilterHeader(colFilters, setColFilters);
+
   async function remove(url: string, message: string) {
     setBusy(true);
     try { await apiFetch(url, { method: 'DELETE' }); toast(message, 'success'); router.refresh(); }
@@ -195,9 +263,12 @@ export function AccountsClient({ initial, canWrite }: {
             <h2 className="mb-3 text-sm font-semibold text-ink">Partner ledger</h2>
             <div className="table-wrap">
               <table className="data-table">
-                <thead><tr><th>Partner</th><th className="text-right">Invested</th><th className="text-right">Capital returned</th><th className="text-right">Profit share paid</th><th className="text-right">Net capital held</th></tr></thead>
+                <thead>
+                  <tr><SortThLed k="partnerName" label="Partner" /><SortThLed k="invested" label="Invested" className="text-right" /><SortThLed k="returned" label="Capital returned" className="text-right" /><SortThLed k="profitShare" label="Profit share paid" className="text-right" /><SortThLed k="netCapital" label="Net capital held" className="text-right" /></tr>
+                  <tr><FilterTh k="ledPartner" placeholder="Partner" /><th></th><th></th><th></th><th></th></tr>
+                </thead>
                 <tbody>
-                  {ledger.map((r) => (
+                  {displayLedger.map((r) => (
                     <tr key={r.partnerName}>
                       <td className="font-semibold">{r.partnerName}</td>
                       <td className="text-right tabular-nums">{money(r.invested)}</td>
@@ -259,9 +330,12 @@ export function AccountsClient({ initial, canWrite }: {
               <h3 className="mb-2 text-sm font-semibold text-ink">Transfers between accounts</h3>
               <div className="table-wrap">
                 <table className="data-table">
-                  <thead><tr><th>Date</th><th>From</th><th>To</th><th>Txn ID</th><th>Notes</th><th className="text-right">Amount</th>{canWrite ? <th className="text-right">Actions</th> : null}</tr></thead>
+                  <thead>
+                    <tr><SortThTr k="transferredOn" label="Date" /><SortThTr k="fromBankAccountName" label="From" /><SortThTr k="toBankAccountName" label="To" /><SortThTr k="transactionId" label="Txn ID" /><th>Notes</th><SortThTr k="amount" label="Amount" className="text-right" />{canWrite ? <th className="text-right">Actions</th> : null}</tr>
+                    <tr><FilterTh k="trDate" placeholder="Date" /><FilterTh k="trFrom" placeholder="From" /><FilterTh k="trTo" placeholder="To" /><FilterTh k="trTxn" placeholder="Txn" /><FilterTh k="trNotes" placeholder="Notes" /><FilterTh k="trAmt" placeholder="Amount" />{canWrite ? <th></th> : null}</tr>
+                  </thead>
                   <tbody>
-                    {transfers.map((t) => (
+                    {displayTransfers.map((t) => (
                       <tr key={t.id}>
                         <td className="text-xs">{new Date(t.transferredOn).toLocaleDateString('en-IN')}</td>
                         <td>{t.fromBankAccountName}</td>
@@ -303,9 +377,12 @@ export function AccountsClient({ initial, canWrite }: {
           {sales.length === 0 ? <EmptyState icon={Wallet} title="No sales money recorded" description="Open an order and record its income, courier fee or refund." /> : (
             <div className="table-wrap">
               <table className="data-table">
-                <thead><tr><th>Date</th><th>Order</th><th>Type</th><th>Txn ID</th><th>Bank</th><th>Notes</th><th className="text-right">Amount</th>{canWrite ? <th className="text-right">Actions</th> : null}</tr></thead>
+                <thead>
+                <tr><SortThSal k="occurredOn" label="Date" /><SortThSal k="orderNumber" label="Order" /><SortThSal k="kind" label="Type" /><SortThSal k="transactionId" label="Txn ID" /><SortThSal k="bankAccountName" label="Bank" /><th>Notes</th><SortThSal k="amount" label="Amount" className="text-right" />{canWrite ? <th className="text-right">Actions</th> : null}</tr>
+                <tr><FilterTh k="salDate" placeholder="Date" /><FilterTh k="salOrder" placeholder="Order" /><FilterTh k="salType" placeholder="Type" /><FilterTh k="salTxn" placeholder="Txn" /><FilterTh k="salBank" placeholder="Bank" /><th></th><FilterTh k="salAmt" placeholder="Amount" />{canWrite ? <th></th> : null}</tr>
+              </thead>
                 <tbody>
-                  {sales.map((s) => {
+                  {displaySales.map((s) => {
                     const isIncome = s.kind === 'INCOME';
                     return (
                       <tr key={s.id}>
@@ -334,9 +411,12 @@ export function AccountsClient({ initial, canWrite }: {
           {partners.length === 0 ? <EmptyState icon={Building2} title="No partners" description="Add the friends who invest in the business." /> : (
             <div className="table-wrap">
               <table className="data-table">
-                <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th className="text-right">Net capital</th><th>Notes</th>{canWrite ? <th className="text-right">Actions</th> : null}</tr></thead>
+                <thead>
+                <tr><SortThPar k="name" label="Name" /><th>Phone</th><th>Email</th><SortThPar k="name" label="Net capital" className="text-right" /><th>Notes</th>{canWrite ? <th className="text-right">Actions</th> : null}</tr>
+                <tr><FilterTh k="parName" placeholder="Name" /><FilterTh k="parPhone" placeholder="Phone" /><FilterTh k="parEmail" placeholder="Email" /><th></th><th></th>{canWrite ? <th></th> : null}</tr>
+              </thead>
                 <tbody>
-                  {partners.map((p) => (
+                  {displayPartners.map((p) => (
                     <tr key={p.id}>
                       <td className="font-semibold">{p.name}{!p.isActive ? <Badge variant="muted" className="ml-2">Inactive</Badge> : null}</td>
                       <td>{p.phone ?? '—'}</td>
@@ -371,17 +451,20 @@ export function AccountsClient({ initial, canWrite }: {
       <div className="table-wrap mb-3">
         {filteredExp.length === 0 ? <EmptyState icon={Wallet} title="No expenses recorded" description="Record stock, furniture and office purchases." /> : (
           <table className="data-table">
-            <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Txn ID</th><th>Paid by</th><th>Bank</th><th className="text-right">Amount</th>{canWrite ? <th className="text-right">Actions</th> : null}</tr></thead>
+            <thead>
+              <tr><SortThExp k="spentOn" label="Date" /><SortThExp k="category" label="Category" /><SortThExp k="description" label="Description" /><SortThExp k="transactionId" label="Txn ID" /><SortThExp k="paidBy" label="Paid by" /><SortThExp k="bankAccountName" label="Bank" /><SortThExp k="amount" label="Amount" className="text-right" />{canWrite ? <th className="text-right">Actions</th> : null}</tr>
+              <tr><FilterTh k="expDate" placeholder="Date" /><FilterTh k="expCat" placeholder="Category" /><FilterTh k="expDesc" placeholder="Description" /><FilterTh k="expTxn" placeholder="Txn" /><FilterTh k="expPaid" placeholder="Paid by" /><FilterTh k="expBank" placeholder="Bank" /><FilterTh k="expAmt" placeholder="Amount" />{canWrite ? <th></th> : null}</tr>
+            </thead>
             <tbody>
-              {filteredExp.map((e) => (
+              {displayExp.map((e) => (
                 <tr key={e.id}>
                   <td className="text-xs">{new Date(e.spentOn).toLocaleDateString('en-IN')}</td>
                   <td><Badge variant="muted">{CATEGORY_LABEL[e.category] ?? e.category}</Badge></td>
                   <td>
                     {e.description}
                     {e.notes ? <span className="block text-xs text-neutral-500">{e.notes}</span> : null}
-                    {e.purchaseNumber ? <span className="mt-0.5 block text-xs text-neutral-600">Linked purchase <span className="font-mono font-semibold">{e.purchaseNumber}</span>{e.purchaseSupplier ? ` · ${e.purchaseSupplier}` : ''}</span> : null}
-                    {e.manufacturerName ? <span className="mt-0.5 block text-xs text-neutral-600">Manufacturer <span className="font-semibold">{e.manufacturerName}</span></span> : null}
+                    {e.purchaseNumber ? <span className="mt-0.5 block text-xs text-neutral-600">Linked purchase <Link href="/stock-in" className="font-mono font-semibold hover:underline">{e.purchaseNumber}</Link>{e.purchaseSupplier ? ` · ${e.purchaseSupplier}` : ''}</span> : null}
+                    {e.manufacturerName ? <span className="mt-0.5 block text-xs text-neutral-600">Manufacturer <Link href={`/manufacturers?search=${encodeURIComponent(e.manufacturerName)}`} className="font-semibold hover:underline">{e.manufacturerName}</Link></span> : null}
                     {e.receiptUrl ? <a href={e.receiptUrl} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-ink underline underline-offset-2"><FileText className="h-3.5 w-3.5" />View bill{e.receiptName ? ` (${e.receiptName})` : ''}<ExternalLink className="h-3 w-3" /></a> : null}
                   </td>
                   <td className="text-xs font-mono">{e.transactionId ?? '—'}</td>
@@ -413,9 +496,12 @@ export function AccountsClient({ initial, canWrite }: {
       <div className="table-wrap">
         {filteredInv.length === 0 ? <EmptyState icon={HandCoins} title="No ledger entries recorded" description="Record money put in by partners, capital returned, or profit share paid." /> : (
           <table className="data-table">
-            <thead><tr><th>Date</th><th>Partner</th><th>Type</th><th>Txn ID</th><th>Bank</th><th>Notes</th><th className="text-right">Amount</th>{canWrite ? <th className="text-right">Actions</th> : null}</tr></thead>
+            <thead>
+              <tr><SortThInv k="investedOn" label="Date" /><SortThInv k="partnerName" label="Partner" /><SortThInv k="kind" label="Type" /><SortThInv k="transactionId" label="Txn ID" /><SortThInv k="bankAccountName" label="Bank" /><th>Notes</th><SortThInv k="amount" label="Amount" className="text-right" />{canWrite ? <th className="text-right">Actions</th> : null}</tr>
+              <tr><FilterTh k="invDate" placeholder="Date" /><FilterTh k="invPartner" placeholder="Partner" /><FilterTh k="invType" placeholder="Type" /><FilterTh k="invTxn" placeholder="Txn" /><FilterTh k="invBank" placeholder="Bank" /><th></th><FilterTh k="invAmt" placeholder="Amount" />{canWrite ? <th></th> : null}</tr>
+            </thead>
             <tbody>
-              {filteredInv.map((i) => {
+              {displayInv.map((i) => {
                 const outflow = i.kind !== 'INVESTMENT';
                 return (
                   <tr key={i.id}>

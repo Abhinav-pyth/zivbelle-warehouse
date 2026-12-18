@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/form';
 import { EmptyState, PageHeader, Spinner } from '@/components/ui/feedback';
 import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
 
 interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; variant: { sku: string; barcodeValue: string } }
 interface QueueOrder { id: string; orderNumber: string; externalOrderId: string | null; status: string; orderDate: string; channel: { name: string }; customer: { name: string; city: string; state: string }; notes: string | null; items: OrderItemRow[] }
@@ -44,6 +45,14 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
   const queue = tab === 'picking' ? pickQueue : packQueue;
   const selectedId = tab === 'picking' ? pickId : packId;
   const order = queue.find((o) => o.id === selectedId) ?? null;
+  const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
+  const { sortKey: pickSortKey, sortDir: pickSortDir, toggle: pickToggle, sorted: sortedItemsBase } = useSortable(order?.items ?? [], 'skuSnapshot', 'asc');
+  const sortedItems = sortedItemsBase.filter((i) => {
+    const get = (k: string) => (colFilters[k] ?? '').trim().toLowerCase();
+    if (get('sku') && !`${i.skuSnapshot} ${i.productNameSnapshot}`.toLowerCase().includes(get('sku'))) return false;
+    if (get('variant') && !`${i.variantLabelSnapshot}`.toLowerCase().includes(get('variant'))) return false;
+    return true;
+  });
   const canScan = tab === 'picking' ? permissions.pick : permissions.pack;
 
   const refocus = React.useCallback(() => {
@@ -166,14 +175,17 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
                 <CardContent>
                   <div className="overflow-x-auto rounded-xl border border-neutral-200">
                     <table className="data-table">
-                      <thead><tr><th>SKU / Product</th><th>Variant</th><th className="text-right">Ordered</th><th className="text-right">{tab === 'picking' ? 'Picked' : 'Packed'}</th><th>Progress</th></tr></thead>
+                      <thead>
+                        <tr><th className="cursor-pointer select-none hover:bg-neutral-50" onClick={() => pickToggle('skuSnapshot')}>SKU / Product{pickSortKey === 'skuSnapshot' ? (pickSortDir === 'asc' ? ' ▲' : ' ▼') : ''}</th><th className="cursor-pointer select-none hover:bg-neutral-50" onClick={() => pickToggle('variantLabelSnapshot')}>Variant{pickSortKey === 'variantLabelSnapshot' ? (pickSortDir === 'asc' ? ' ▲' : ' ▼') : ''}</th><th className="text-right">Ordered</th><th className="text-right">{tab === 'picking' ? 'Picked' : 'Packed'}</th><th>Progress</th></tr>
+                        <tr><th className="p-1"><input className="w-full rounded border border-neutral-200 px-1.5 py-1 text-xs" value={colFilters['sku'] ?? ''} onChange={(e) => setColFilters((f) => ({ ...f, sku: e.target.value }))} placeholder="Filter" /></th><th className="p-1"><input className="w-full rounded border border-neutral-200 px-1.5 py-1 text-xs" value={colFilters['variant'] ?? ''} onChange={(e) => setColFilters((f) => ({ ...f, variant: e.target.value }))} placeholder="Filter" /></th><th></th><th></th><th></th></tr>
+                      </thead>
                       <tbody>
-                        {order.items.map((i) => {
+                        {sortedItems.map((i) => {
                           const done = tab === 'picking' ? i.pickedQty : i.packedQty;
                           const complete = done >= i.quantity;
                           return (
                             <tr key={i.id} className={complete ? 'bg-emerald-50/50' : undefined}>
-                              <td><p className="font-mono text-xs font-bold">{i.skuSnapshot}</p><p className="text-sm">{i.productNameSnapshot}</p></td>
+                              <td><Link href={`/inventory?search=${encodeURIComponent(i.skuSnapshot)}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products?search=${encodeURIComponent(i.productNameSnapshot)}`} className="hover:underline">{i.productNameSnapshot}</Link></p></td>
                               <td className="whitespace-nowrap text-sm">{i.variantLabelSnapshot}</td>
                               <td className="text-right font-semibold tabular-nums">{i.quantity}</td>
                               <td className={cn('text-right font-bold tabular-nums', complete ? 'text-emerald-700' : 'text-ink')}>{done}/{i.quantity}</td>

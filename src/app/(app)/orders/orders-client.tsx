@@ -14,6 +14,9 @@ import { Alert, EmptyState, PageHeader, Spinner } from '@/components/ui/feedback
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, apiUpload } from '@/lib/client';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
+import { cn } from '@/lib/utils';
 import { SALES_MONEY_KINDS, SALES_MONEY_LABEL, salesMoneySummary } from '@/lib/account-math';
 
 interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; unitPrice: number; lineTotal: number; variant: { sku: string; product: { id: string; name: string; designCode: string }; colour: { name: string }; size: { label: string } } }
@@ -64,6 +67,22 @@ export function OrdersClient({ initial, channels, variants, bankAccounts, perms 
   }
 
   const pages = Math.max(1, Math.ceil(initial.total / initial.pageSize));
+  const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
+  const { sortKey: ordSortKey, sortDir: ordSortDir, toggle: ordToggle, sorted: sortedOrders } = useSortable(initial.items, 'orderNumber', 'desc');
+  const displayOrders = sortedOrders.filter((o) => {
+    const get = (k: string) => (colFilters[k] ?? '').trim().toLowerCase();
+    if (get('order') && !`${o.orderNumber} ${o.externalOrderId ?? ''} ${o.channel.name}`.toLowerCase().includes(get('order'))) return false;
+    if (get('customer') && !`${o.customer.name} ${o.customer.phone} ${o.customer.city}`.toLowerCase().includes(get('customer'))) return false;
+    if (get('items') && !o.items.map((i) => `${i.skuSnapshot} ${i.productNameSnapshot}`).join(' ').toLowerCase().includes(get('items'))) return false;
+    if (get('total') && !String(o.totalAmount).includes(get('total'))) return false;
+    if (get('payment') && !o.paymentStatus.toLowerCase().includes(get('payment'))) return false;
+    if (get('status') && !o.status.toLowerCase().includes(get('status'))) return false;
+    if (get('courier') && !`${o.courier ?? ''} ${o.awbNumber ?? ''}`.toLowerCase().includes(get('courier'))) return false;
+    return true;
+  });
+
+  const SortTh = useSortHeader(ordSortKey, ordSortDir, ordToggle);
+  const FilterTh = useFilterHeader(colFilters, setColFilters);
 
   return (
     <div>
@@ -104,9 +123,12 @@ export function OrdersClient({ initial, channels, variants, bankAccounts, perms 
           <EmptyState icon={PackageCheck} title="No orders found" description={Object.values(filters).some(Boolean) ? 'Try different filters or clear the search.' : 'Create a manual order, import a marketplace CSV, or connect the website webhook.'} action={perms.write ? <Button onClick={() => setNewOpen(true)}><Plus /> New order</Button> : undefined} />
         ) : (
           <table className="data-table">
-            <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th className="text-right">Total</th><th>Payment</th><th>Status</th><th>Courier / AWB</th><th className="text-right">Action</th></tr></thead>
+            <thead>
+              <tr><SortTh k="orderNumber" label="Order" /><SortTh k="customer.name" label="Customer" /><th>Items</th><SortTh k="totalAmount" label="Total" className="text-right" /><SortTh k="paymentStatus" label="Payment" /><SortTh k="status" label="Status" /><SortTh k="awbNumber" label="Courier / AWB" /><th className="text-right">Action</th></tr>
+              <tr><FilterTh k="order" placeholder="Order" /><FilterTh k="customer" placeholder="Customer" /><FilterTh k="items" placeholder="Items" /><FilterTh k="total" placeholder="Total" /><FilterTh k="payment" placeholder="Payment" /><FilterTh k="status" placeholder="Status" /><FilterTh k="courier" placeholder="Courier" /><th></th></tr>
+            </thead>
             <tbody>
-              {initial.items.map((o) => (
+              {displayOrders.map((o) => (
                 <tr key={o.id}>
                   <td><p className="font-mono text-xs font-bold text-ink">{o.orderNumber}</p><p className="mt-0.5 text-xs text-neutral-500">{o.channel.name}{o.externalOrderId ? ` · ${o.externalOrderId}` : ''}</p><p className="text-[11px] text-neutral-400">{formatDate(o.orderDate, true)}</p></td>
                   <td><p className="font-semibold">{o.customer.name}</p><p className="text-xs text-neutral-500">{o.customer.phone} · {o.customer.city}</p></td>
@@ -292,7 +314,7 @@ function OrderDetailDialog({ order, loading, perms, bankAccounts, onClose, onUpd
             <tbody>
               {order.items.map((i) => (
                 <tr key={i.id}>
-                  <td><p className="font-mono text-xs font-bold">{i.skuSnapshot}</p><p className="text-sm">{i.productNameSnapshot}</p></td>
+                  <td><Link href={`/inventory?search=${encodeURIComponent(i.skuSnapshot)}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products?search=${encodeURIComponent(i.productNameSnapshot)}`} className="hover:underline">{i.productNameSnapshot}</Link></p></td>
                   <td className="whitespace-nowrap text-sm">{i.variantLabelSnapshot}</td>
                   <td className="text-right font-semibold tabular-nums">{i.quantity}</td>
                   <td className={`text-right tabular-nums ${i.pickedQty >= i.quantity ? 'font-semibold text-emerald-700' : 'text-neutral-600'}`}>{i.pickedQty}/{i.quantity}</td>

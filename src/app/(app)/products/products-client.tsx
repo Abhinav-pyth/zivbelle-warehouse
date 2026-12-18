@@ -12,6 +12,8 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, apiUpload } from '@/lib/client';
 import { cn, formatCurrency } from '@/lib/utils';
+import { useSortable } from '@/lib/use-sortable';
+import { useSortHeader } from '@/components/ui/table-sort';
 
 interface ProductRow {
   id: string; productCode: string; name: string; designCode: string; brand: string; description: string | null; imageUrl: string | null;
@@ -69,6 +71,10 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
     }
   }
 
+  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'name', 'asc');
+
+  const SortTh = useSortHeader(sortKey, sortDir, toggle);
+
   const pages = Math.max(1, Math.ceil(initial.total / initial.pageSize));
 
   return (
@@ -118,11 +124,22 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
           <table className="data-table">
             <thead>
               <tr>
-                <th>Image</th><th>Product</th><th>Design</th><th>Category</th><th>Manufacturer</th><th className="text-right">Selling / MRP</th><th className="text-right">Cost</th><th>HSN / GST</th><th className="text-right">Variants</th><th className="text-right">Stock</th><th>Status</th><th className="text-right">Actions</th>
+                <th>Image</th>
+                <SortTh k="name" label="Product" />
+                <SortTh k="designCode" label="Design" />
+                <SortTh k="categoryName" label="Category" />
+                <SortTh k="manufacturerName" label="Manufacturer" />
+                <SortTh k="sellingPrice" label="Selling / MRP" className="text-right" />
+                <SortTh k="costPrice" label="Cost" className="text-right" />
+                <th>HSN / GST</th>
+                <SortTh k="variantCount" label="Variants" className="text-right" />
+                <SortTh k="totalStock" label="Stock" className="text-right" />
+                <SortTh k="isActive" label="Status" />
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {initial.items.map((p) => (
+              {sorted.map((p) => (
                 <tr key={p.id}>
                   <td>
                     {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="h-10 w-10 rounded-lg object-cover" /> : <div className="h-10 w-10 rounded-lg bg-neutral-100" />}
