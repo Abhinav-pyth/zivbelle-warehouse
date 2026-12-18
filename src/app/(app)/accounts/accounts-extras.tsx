@@ -32,7 +32,7 @@ export function AccountsExtras({ bankAccounts, purchases, cod, recurring, canWri
   const [codOpen, setCodOpen] = React.useState(false);
   const [settleRow, setSettleRow] = React.useState<ExtraCod | null>(null);
   const [recOpen, setRecOpen] = React.useState(false);
-  const [bankId, setBankId] = React.useState(bankAccounts[0]?.id ?? '');
+  const [bankId, setBankId] = React.useState((bankAccounts.find((b) => /hdfc/i.test(b.bankName)) ?? bankAccounts[0])?.id ?? '');
   const [csv, setCsv] = React.useState('');
   const [fileName, setFileName] = React.useState('');
   const [checkBusy, setCheckBusy] = React.useState(false);
@@ -251,7 +251,7 @@ function PaymentDialog({ purchase, bankAccounts, onClose, onSaved }: { purchase:
   const { toast } = useToast();
   const due = Math.max(0, Math.round((purchase.totalAmount - purchase.paidAmount) * 100) / 100);
   const [amount, setAmount] = React.useState(String(due));
-  const [bankAccountId, setBankAccountId] = React.useState('');
+  const [bankAccountId, setBankAccountId] = React.useState((bankAccounts.find((b) => /hdfc/i.test(b.bankName)) ?? bankAccounts[0])?.id ?? '');
   const [transactionId, setTransactionId] = React.useState('');
   const [paidOn, setPaidOn] = React.useState(new Date().toISOString().slice(0, 10));
   const [paidBy, setPaidBy] = React.useState('');
@@ -289,7 +289,7 @@ function CodDialog({ bankAccounts, onClose, onSaved }: { bankAccounts: ExtraBank
   const [collectedAmount, setCollectedAmount] = React.useState('');
   const [settledAmount, setSettledAmount] = React.useState('0');
   const [collectedOn, setCollectedOn] = React.useState(new Date().toISOString().slice(0, 10));
-  const [bankAccountId, setBankAccountId] = React.useState('');
+  const [bankAccountId, setBankAccountId] = React.useState((bankAccounts.find((b) => /hdfc/i.test(b.bankName)) ?? bankAccounts[0])?.id ?? '');
   const [transactionId, setTransactionId] = React.useState('');
   const [notes, setNotes] = React.useState('');
   const [error, setError] = React.useState('');
@@ -325,7 +325,7 @@ function CodDialog({ bankAccounts, onClose, onSaved }: { bankAccounts: ExtraBank
 function SettleDialog({ row, bankAccounts, pending, onClose, onSaved }: { row: ExtraCod; bankAccounts: ExtraBank[]; pending: number; onClose: () => void; onSaved: () => void }) {
   const { toast } = useToast();
   const [amount, setAmount] = React.useState(String(Math.round(pending * 100) / 100));
-  const [bankAccountId, setBankAccountId] = React.useState(row.bankAccountId ?? '');
+  const [bankAccountId, setBankAccountId] = React.useState(row.bankAccountId ?? (bankAccounts.find((b) => /hdfc/i.test(b.bankName)) ?? bankAccounts[0])?.id ?? '');
   const [transactionId, setTransactionId] = React.useState('');
   const [settledOn, setSettledOn] = React.useState(new Date().toISOString().slice(0, 10));
   const [error, setError] = React.useState('');
@@ -357,7 +357,7 @@ function RecurringDialog({ bankAccounts, onClose, onSaved }: { bankAccounts: Ext
   const [description, setDescription] = React.useState('');
   const [amount, setAmount] = React.useState('');
   const [dayOfMonth, setDayOfMonth] = React.useState('1');
-  const [bankAccountId, setBankAccountId] = React.useState('');
+  const [bankAccountId, setBankAccountId] = React.useState((bankAccounts.find((b) => /hdfc/i.test(b.bankName)) ?? bankAccounts[0])?.id ?? '');
   const [paidBy, setPaidBy] = React.useState('');
   const [notes, setNotes] = React.useState('');
   const [error, setError] = React.useState('');

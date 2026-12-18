@@ -22,5 +22,14 @@ export default async function ManufacturersPage({ searchParams }: { searchParams
     orderBy: { name: 'asc' },
     include: { _count: { select: { products: { where: { deletedAt: null } } } } },
   });
-  return <ManufacturersClient initial={serialize({ items: manufacturers, search })} canWrite={can(user.role, 'products.write')} />;
+  const totals = manufacturers.length
+    ? await prisma.expense.groupBy({
+        by: ['manufacturerId'],
+        where: { manufacturerId: { in: manufacturers.map((m) => m.id) } },
+        _sum: { amount: true },
+      })
+    : [];
+  const totalMap = new Map(totals.map((t) => [t.manufacturerId, Number(t._sum.amount ?? 0)]));
+  const items = manufacturers.map((m) => ({ ...m, totalPaid: totalMap.get(m.id) ?? 0 }));
+  return <ManufacturersClient initial={serialize({ items, search })} canWrite={can(user.role, 'products.write')} />;
 }

@@ -147,7 +147,10 @@ function ManufacturerPaymentsDialog({ manufacturer, onClose }: { manufacturer: M
       ]);
       setPayments(p.items);
       setBankAccounts(b.items);
-      if (b.items.length && !bankAccountId) setBankAccountId(b.items[0].id);
+      if (b.items.length && !bankAccountId) {
+        const hdfc = b.items.find((x: any) => /hdfc/i.test(x.bankName ?? ''));
+        setBankAccountId((hdfc ?? b.items[0]).id);
+      }
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load payments.'); }
   }
   React.useEffect(() => { void load(); }, [manufacturer.id]);

@@ -112,7 +112,7 @@ export function InvestmentDialog({ partners, bankAccounts, initial, onClose, onS
   const [kind, setKind] = React.useState(initial?.kind ?? 'INVESTMENT');
   const [amount, setAmount] = React.useState(initial ? String(initial.amount) : '');
   const [transactionId, setTransactionId] = React.useState(initial?.transactionId ?? '');
-  const [bankAccountId, setBankAccountId] = React.useState(initial?.bankAccountId ?? '');
+  const [bankAccountId, setBankAccountId] = React.useState(initial?.bankAccountId ?? ((bankAccounts as any[]).find((b) => /hdfc/i.test(b.bankName ?? '')) ?? (bankAccounts as any[])[0])?.id ?? '');
   const [investedOn, setInvestedOn] = React.useState(initial ? initial.investedOn.slice(0, 10) : new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = React.useState(initial?.notes ?? '');
   const [error, setError] = React.useState('');
@@ -174,7 +174,7 @@ export function ExpenseDialog({ bankAccounts, purchases, initial, onClose, onSav
   const [description, setDescription] = React.useState(initial?.description ?? '');
   const [amount, setAmount] = React.useState(initial ? String(initial.amount) : '');
   const [transactionId, setTransactionId] = React.useState(initial?.transactionId ?? '');
-  const [bankAccountId, setBankAccountId] = React.useState(initial?.bankAccountId ?? '');
+  const [bankAccountId, setBankAccountId] = React.useState(initial?.bankAccountId ?? ((bankAccounts as any[]).find((b) => /hdfc/i.test(b.bankName ?? '')) ?? (bankAccounts as any[])[0])?.id ?? '');
   const [purchaseId, setPurchaseId] = React.useState(initial?.purchaseId ?? '');
   const [receiptUrl, setReceiptUrl] = React.useState<string | null>(initial?.receiptUrl ?? null);
   const [receiptName, setReceiptName] = React.useState<string | null>(initial?.receiptName ?? null);

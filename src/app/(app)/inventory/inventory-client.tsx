@@ -8,11 +8,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
-import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
+import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
-import { formatDate } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 
 interface InventoryRow {
   id: string; sku: string; barcodeValue: string; productName: string; designCode: string; colour: string; size: string;
@@ -57,11 +57,11 @@ export function InventoryClient({ initial, counts, canStockOut, canAdjust, canCo
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search SKU, barcode, product or location" className="pl-9" aria-label="Search inventory" />
             </div>
-            <Select value={filter} onChange={(e) => { setFilter(e.target.value); navigate(1, { filter: e.target.value }); }} className="w-[190px]" aria-label="Stock filter">
-              <option value="">All stock levels</option>
-              <option value="low">Low stock only</option>
-              <option value="out">Out of stock only</option>
-            </Select>
+            <div className="inline-flex rounded-lg border border-neutral-200 bg-white p-0.5" role="group" aria-label="Stock filter">
+              {([['', 'All'], ['low', 'Low stock'], ['out', 'Out of stock']] as const).map(([val, label]) => (
+                <button key={val} type="button" onClick={() => { setFilter(val); navigate(1, { filter: val }); }} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold transition-colors', filter === val ? 'bg-ink text-white' : 'text-neutral-700 hover:bg-neutral-100')} aria-pressed={filter === val}>{label}</button>
+              ))}
+            </div>
             <Button type="submit" variant="secondary">Search</Button>
             {search || filter ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setFilter(''); router.push('/inventory'); }}>Clear</Button> : null}
           </form>
@@ -71,7 +71,7 @@ export function InventoryClient({ initial, counts, canStockOut, canAdjust, canCo
 
       <div className="table-wrap">
         {initial.items.length === 0 ? (
-          <EmptyState icon={ClipboardList} title="No stock records found" description="Try another search or filter. New variants appear here as soon as they are created." />
+          <EmptyState icon={ClipboardList} title="No stock records found" description="Try another search or filter. New variants appear here as soon as they are created. To add stock, set opening stock when creating a product or receive a purchase." action={<Link href="/stock-in" className="inline-flex h-9 items-center gap-2 rounded-lg bg-ink px-3 text-sm font-semibold text-white hover:bg-neutral-800"><Plus className="h-4 w-4" /> Receive stock</Link>} />
         ) : (
           <table className="data-table">
             <thead>
@@ -96,6 +96,7 @@ export function InventoryClient({ initial, counts, canStockOut, canAdjust, canCo
                     <div className="flex justify-end gap-1">
                       {canStockOut ? <Button size="sm" variant="ghost" onClick={() => setStockOut(v)}><PackageMinus /> Stock out</Button> : null}
                       {canAdjust ? <Button size="sm" variant="ghost" onClick={() => setAdjust(v)}><SlidersHorizontal /> Adjust</Button> : null}
+                      <Link href="/stock-in" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title="Receive stock"><Plus className="h-3.5 w-3.5" /> Receive</Link>
                       {!canStockOut && !canAdjust ? <span className="text-xs text-neutral-400">View only</span> : null}
                     </div>
                   </td>

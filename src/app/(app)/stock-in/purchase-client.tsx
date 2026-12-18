@@ -32,7 +32,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
   const [lastResult, setLastResult] = React.useState<{ purchaseNumber: string; units: number; total: number; expenseRecorded: boolean } | null>(null);
   const [recordExpense, setRecordExpense] = React.useState(false);
   const [paidBy, setPaidBy] = React.useState('');
-  const [bankAccountId, setBankAccountId] = React.useState('');
+  const [bankAccountId, setBankAccountId] = React.useState((bankAccounts.find((b) => /hdfc/i.test(b.label)) ?? bankAccounts[0])?.id ?? '');
   const [expenseTxnId, setExpenseTxnId] = React.useState('');
 
   const variantBySku = React.useMemo(() => new Map(variants.map((v) => [v.sku, v])), [variants]);
@@ -77,7 +77,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
       });
       setLastResult({ purchaseNumber: res.purchase.purchaseNumber, units: res.purchase.items.reduce((s, i) => s + i.quantity, 0), total: totalValue, expenseRecorded: linkExpense });
       toast(res.message, 'success');
-      setInvoiceNumber(''); setNotes(''); setLines([newLine()]); setRecordExpense(false); setPaidBy(''); setBankAccountId(''); setExpenseTxnId('');
+      setInvoiceNumber(''); setNotes(''); setLines([newLine()]); setRecordExpense(false); setPaidBy(''); setBankAccountId((bankAccounts.find((b) => /hdfc/i.test(b.label)) ?? bankAccounts[0])?.id ?? ''); setExpenseTxnId('');
       router.refresh();
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not receive purchase.'); } finally { setBusy(false); }
   }

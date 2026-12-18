@@ -320,7 +320,7 @@ function ProductFormDialog({ open, product, meta, onClose, onSaved }: { open: bo
               </div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Field label="Opening stock / SKU" htmlFor="p-open"><Input id="p-open" type="number" min="0" step="1" value={openingStock} onChange={(e) => setOpeningStock(e.target.value)} /></Field>
+              <Field label="Opening stock per SKU" htmlFor="p-open" hint="Starting units for every variant created. Record as an OPENING movement."><Input id="p-open" type="number" min="0" step="1" value={openingStock} onChange={(e) => setOpeningStock(e.target.value)} /></Field>
               <Field label="Reorder level" htmlFor="p-reorder"><Input id="p-reorder" type="number" min="0" step="1" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} /></Field>
               <Field label="Warehouse location" htmlFor="p-loc"><Select id="p-loc" value={locationId} onChange={(e) => setLocationId(e.target.value)}><option value="">Not assigned</option>{meta.locations.map((l) => <option key={l.id} value={l.id}>{l.warehouse.code} / {l.code}</option>)}</Select></Field>
             </div>
