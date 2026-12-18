@@ -17,8 +17,8 @@ export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
     const body = schema.parse(await readJson(request));
-    rateLimit(`login-ip:${ip}`, 30, 5 * 60 * 1000);
-    rateLimit(`login:${ip}:${body.email.toLowerCase()}`, 10, 5 * 60 * 1000);
+    await rateLimit(`login-ip:${ip}`, 30, 5 * 60 * 1000);
+    await rateLimit(`login:${ip}:${body.email.toLowerCase()}`, 10, 5 * 60 * 1000);
     const user = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() }, include: { role: true } });
     if (user && isLocked(user.lockedUntil)) {
       await auditSafe({ action: 'LOGIN_LOCKED', entityType: 'AUTH', details: { email: body.email.toLowerCase() }, ipAddress: ip });

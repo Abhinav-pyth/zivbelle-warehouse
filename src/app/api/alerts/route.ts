@@ -10,9 +10,13 @@ export async function GET(request: Request) {
     await requireApiUser(request);
     const data = await getDashboardData(parseDateRange(null, null, 30));
     return NextResponse.json({
-      lowStock: Array.isArray(data.lowStockItems) ? data.lowStockItems.length : 0,
-      stuckOrders: Array.isArray(data.stuckOrders) ? data.stuckOrders.length : 0,
-      total: (Array.isArray(data.lowStockItems) ? data.lowStockItems.length : 0) + (Array.isArray(data.stuckOrders) ? data.stuckOrders.length : 0),
+      outOfStock: data.metrics.outOfStockSkus,
+      lowStock: data.metrics.lowStockSkus,
+      healthyStock: data.metrics.healthyStockSkus,
+      reorderRequired: data.metrics.reorderRequiredSkus,
+      stuckOrders: data.metrics.stuckOrdersTotal,
+      pendingInspection: data.metrics.pendingInspection,
+      total: data.metrics.outOfStockSkus + data.metrics.lowStockSkus + data.metrics.stuckOrdersTotal + data.metrics.pendingInspection,
     });
   } catch (error) {
     return jsonError(error);

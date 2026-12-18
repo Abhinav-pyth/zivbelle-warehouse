@@ -47,7 +47,7 @@ function secretMatches(provided: string, expected: string) {
 export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
-    rateLimit(`webhook:orders:${ip}`, 120, 60_000);
+    await rateLimit(`webhook:orders:${ip}`, 120, 60_000);
     const expected = process.env.WEBSITE_WEBHOOK_SECRET;
     const config = await prisma.integrationConfig.findUnique({ where: { key: 'website' } });
     if (!expected || !config?.isEnabled) {

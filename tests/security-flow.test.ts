@@ -17,7 +17,7 @@ function loginRequest(email: string, password: string) {
 
 beforeEach(async () => {
   await resetDatabase();
-  resetRateLimits();
+  await     await resetRateLimits();
   const role = await prisma.role.create({ data: { code: 'ADMIN', name: 'Administrator' } });
   await prisma.user.create({
     data: { name: 'Test Admin', email: 'lock@test.local', passwordHash: bcrypt.hashSync('Correct@12345', 4), roleId: role.id },
@@ -35,7 +35,7 @@ describe('login protection', () => {
     expect(await locked.json()).toMatchObject({ code: 'ACCOUNT_LOCKED' });
 
     await prisma.user.update({ where: { email: 'lock@test.local' }, data: { lockedUntil: new Date(Date.now() - 1000) } });
-    resetRateLimits();
+    await     await resetRateLimits();
     const ok = await login(loginRequest('lock@test.local', 'Correct@12345'));
     expect(ok.status).toBe(200);
     const user = await prisma.user.findUniqueOrThrow({ where: { email: 'lock@test.local' } });

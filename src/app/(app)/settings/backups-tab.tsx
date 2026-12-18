@@ -86,6 +86,7 @@ export function BackupsTab({ backups, onedrive, notice, lastUpload: initialLastU
       <Alert variant="info" title="Keep a copy outside this computer">A backup is one JSON file with all database rows and bill files. Download it, or connect OneDrive above to copy new backups to the cloud automatically. Restore replaces all current data, so create a fresh backup first.</Alert>
       {notice ? <Alert variant={notice.kind === 'success' ? 'success' : 'error'}>{notice.text}</Alert> : null}
       {error ? <Alert variant="error">{error}</Alert> : null}
+      {!onedrive.connected ? <Alert variant="warning" title="Durable backup storage is not configured">Backups saved on this server can be lost. Connect OneDrive or another durable store before relying on backups.</Alert> : null}
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-3">
           <div className="flex items-start gap-3">

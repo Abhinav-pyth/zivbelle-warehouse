@@ -35,13 +35,12 @@ export function barcodeValueFor(variant: BarcodeVariant, format: BarcodeFormat) 
   return validateBarcodeValue(variant.barcodeValue);
 }
 
-/** Register (or fetch) a barcode row for a variant and optionally count printed copies. */
+/** Register (or fetch) a barcode row for a variant. Printing is tracked separately. */
 export async function registerBarcode(
   db: Tx | typeof prisma,
   variant: BarcodeVariant,
   format: BarcodeFormat,
   userId: string | null,
-  copies = 0,
 ) {
   const value = barcodeValueFor(variant, format);
   const existing = await db.barcode.findUnique({ where: { variantId_format: { variantId: variant.id, format } } });
@@ -51,13 +50,7 @@ export async function registerBarcode(
       if (clash) throw new ApiError(409, `Barcode value ${value} is already assigned to another variant.`, 'DUPLICATE_BARCODE');
       return db.barcode.update({
         where: { id: existing.id },
-        data: { value, ...(copies > 0 ? { printCount: { increment: copies }, lastPrintedAt: new Date() } : {}) },
-      });
-    }
-    if (copies > 0) {
-      return db.barcode.update({
-        where: { id: existing.id },
-        data: { printCount: { increment: copies }, lastPrintedAt: new Date() },
+        data: { value },
       });
     }
     return existing;
@@ -70,8 +63,21 @@ export async function registerBarcode(
       format,
       value,
       generatedById: userId,
-      printCount: copies > 0 ? copies : 0,
-      lastPrintedAt: copies > 0 ? new Date() : null,
+      printCount: 0,
+      lastPrintedAt: null,
     },
+  });
+}
+
+/** Track a print job separately from barcode registration. */
+export async function recordBarcodePrint(
+  db: Tx | typeof prisma,
+  barcodeId: string,
+  copies: number,
+) {
+  if (copies <= 0) return null;
+  return db.barcode.update({
+    where: { id: barcodeId },
+    data: { printCount: { increment: copies }, lastPrintedAt: new Date() },
   });
 }

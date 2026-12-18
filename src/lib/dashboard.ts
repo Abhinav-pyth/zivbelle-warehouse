@@ -63,6 +63,8 @@ export async function getDashboardData(range: DateRange) {
   const availableStock = physicalStock - reservedStock;
   const lowStockSkus = balances.filter((b) => b.onHand - b.reserved > 0 && b.onHand - b.reserved <= b.variant.reorderLevel).length;
   const outOfStockSkus = balances.filter((b) => b.onHand - b.reserved <= 0).length;
+  const healthyStockSkus = balances.filter((b) => b.onHand - b.reserved > b.variant.reorderLevel).length;
+  const reorderRequiredSkus = lowStockSkus + outOfStockSkus;
 
   // Orders and value by day
   const dayMap = new Map<string, { date: string; orders: number; value: number }>();
@@ -187,7 +189,7 @@ export async function getDashboardData(range: DateRange) {
     orderBy: { orderDate: 'asc' },
     take: 50,
   });
-  const stuckOrders = candidateStuckOrders
+  const filteredStuckOrders = candidateStuckOrders
     .map((order) => {
       const ageDays = Math.floor((Date.now() - new Date(order.orderDate).getTime()) / (24 * 60 * 60 * 1000));
       return { ...order, ageDays };
@@ -196,7 +198,9 @@ export async function getDashboardData(range: DateRange) {
       if (order.status === 'SHIPPED') return order.ageDays >= 7;
       if (order.status === 'PACKED') return order.ageDays >= 2;
       return order.ageDays >= 1;
-    })
+    });
+  const stuckOrdersTotal = filteredStuckOrders.length;
+  const stuckOrders = filteredStuckOrders
     .slice(0, 20)
     .map((order) => ({
       id: order.id,
@@ -223,6 +227,9 @@ export async function getDashboardData(range: DateRange) {
       shippedInRange,
       lowStockSkus,
       outOfStockSkus,
+      healthyStockSkus,
+      reorderRequiredSkus,
+      stuckOrdersTotal,
       pendingInspection,
       openReturns,
     },

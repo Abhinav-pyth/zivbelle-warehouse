@@ -81,6 +81,13 @@ enum ReturnCondition {
   REJECTED
 }
 
+model RateLimitBucket {
+  key       String   @id
+  count     Int      @default(0)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+}
+
 model User {
   id           String    @id @default(cuid())
   name         String

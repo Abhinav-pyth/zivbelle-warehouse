@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       : await findVariantByCode(body.sku ?? '');
     if (!resolved) throw new ApiError(404, 'Variant not found.', 'VARIANT_NOT_FOUND');
     const copies = body.quantity ?? 0;
-    const barcode = await registerBarcode(prisma, resolved, format, user.id, copies);
+    const barcode = await registerBarcode(prisma, resolved, format, user.id);
     await auditSafe({
       userId: user.id, action: 'BARCODE_GENERATED', entityType: 'BARCODE', entityId: barcode.id,
       details: { sku: resolved.sku, format, value: barcode.value, copies },

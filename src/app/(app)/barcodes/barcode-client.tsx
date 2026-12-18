@@ -2,13 +2,14 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Barcode as BarcodeIcon, CheckSquare, Download, FileDown, Printer, QrCode, Search, Square, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/form';
+import { Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import type { LabelData } from '@/components/barcode/product-label';
@@ -39,12 +40,22 @@ const FORMATS: { value: Format; label: string; hint: string }[] = [
 
 const MAX_LABELS = 2000;
 
-export function BarcodeClient({ initialItems, initialSearch }: { initialItems: Variant[]; initialSearch: string }) {
+export function BarcodeClient({ initialItems, initialSearch, initialPage, initialPageSize, total }: { initialItems: Variant[]; initialSearch: string; initialPage: number; initialPageSize: number; total: number }) {
+  const router = useRouter();
   const { toast } = useToast();
   const [items, setItems] = React.useState<Variant[]>(initialItems);
   const [search, setSearch] = React.useState(initialSearch);
+  const [page, setPage] = React.useState(initialPage);
+  const [pageSize, setPageSize] = React.useState(initialPageSize);
+  const [totalCount, setTotalCount] = React.useState(total);
+  const [selected, setSelected] = React.useState<Record<string, SelectedItem>>(() => {
+    if (typeof window === 'undefined') return {};
+    try { return JSON.parse(window.sessionStorage.getItem('ziv-barcode-selection') || '{}'); } catch { return {}; }
+  });
+  React.useEffect(() => {
+    try { window.sessionStorage.setItem('ziv-barcode-selection', JSON.stringify(selected)); } catch {}
+  }, [selected]);
   const [searching, setSearching] = React.useState(false);
-  const [selected, setSelected] = React.useState<Record<string, SelectedItem>>({});
   const [focusedId, setFocusedId] = React.useState<string>(initialItems[0]?.id ?? '');
   const [format, setFormat] = React.useState<Format>('CODE128');
   const [previewLabels, setPreviewLabels] = React.useState<LabelData[]>([]);
@@ -84,9 +95,17 @@ export function BarcodeClient({ initialItems, initialSearch }: { initialItems: V
     }
   }
 
+  function navigate(nextPage: number, nextSearch = search, nextPageSize = pageSize) {
+    const params = new URLSearchParams();
+    if (nextSearch.trim()) params.set('search', nextSearch.trim());
+    if (nextPage > 1) params.set('page', String(nextPage));
+    if (nextPageSize !== 25) params.set('pageSize', String(nextPageSize));
+    router.push(`/barcodes${params.toString() ? `?${params.toString()}` : ''}`);
+  }
+
   async function runSearch(e?: React.FormEvent) {
     e?.preventDefault();
-    await loadVariants(search);
+    navigate(1, search, pageSize);
   }
 
   function toggleSelected(v: Variant) {
@@ -212,7 +231,7 @@ export function BarcodeClient({ initialItems, initialSearch }: { initialItems: V
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by SKU, barcode or product name" className="pl-9" aria-label="Search variants for barcodes" />
                 </div>
                 <Button type="submit" loading={searching} variant="secondary">Search</Button>
-                {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); void loadVariants(''); }}>Clear</Button> : null}
+                {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); navigate(1, '', pageSize); }}>Clear</Button> : null}
               </form>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-2">
@@ -260,6 +279,20 @@ export function BarcodeClient({ initialItems, initialSearch }: { initialItems: V
                 </tbody>
               </table>
             )}
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-neutral-500">
+            <span>Showing {totalCount === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalCount)} of {totalCount} variants</span>
+            <div className="flex items-center gap-2">
+              <Select value={pageSize} onChange={(e) => { const size = Number(e.target.value); setPageSize(size); navigate(1, search, size); }} className="w-[90px]" aria-label="Page size">
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </Select>
+              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => navigate(page - 1, search, pageSize)}>Previous</Button>
+              <span className="text-xs">Page {page} of {Math.max(1, Math.ceil(totalCount / pageSize))}</span>
+              <Button size="sm" variant="secondary" disabled={page >= Math.max(1, Math.ceil(totalCount / pageSize))} onClick={() => navigate(page + 1, search, pageSize)}>Next</Button>
+            </div>
           </div>
 
           <Card className="mt-4">

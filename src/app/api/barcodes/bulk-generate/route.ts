@@ -9,6 +9,8 @@ import { serialize } from '@/lib/utils';
 import { TX_OPTIONS } from '@/lib/inventory';
 import { auditSafe } from '@/lib/audit';
 
+const BATCH_SIZE = 25;
+
 const schema = z.object({
   format: z.string().optional(),
   items: z.array(z.object({
@@ -18,46 +20,84 @@ const schema = z.object({
   })).min(1).max(500),
 });
 
-/** Registers barcodes for selected variants and counts the requested label copies as printed. */
 export async function POST(request: Request) {
+  const requestId = crypto.randomUUID();
   try {
     const user = await requireApiUser(request, { permission: 'barcodes.generate' });
     const body = schema.parse(await readJson(request));
     const format = parseBarcodeFormat(body.format);
     const totalCopies = body.items.reduce((s, i) => s + (i.quantity ?? 1), 0);
     if (totalCopies > 5000) throw new ApiError(422, 'A single job is limited to 5000 labels.', 'TOO_MANY_LABELS');
+
     const ids = body.items.map((i) => i.variantId).filter((x): x is string => Boolean(x));
     const skus = body.items.map((i) => i.sku?.toUpperCase()).filter((x): x is string => Boolean(x));
     const variants = await prisma.productVariant.findMany({
-      where: { OR: [{ id: { in: ids } }, { sku: { in: skus } }, { barcodeValue: { in: body.items.map((i) => i.sku ?? '').filter(Boolean) } }], deletedAt: null },
+      where: {
+        OR: [{ id: { in: ids } }, { sku: { in: skus } }, { barcodeValue: { in: body.items.map((i) => i.sku ?? '').filter(Boolean) } }],
+        deletedAt: null,
+        isActive: true,
+        product: { deletedAt: null, isActive: true },
+      },
       include: { product: { include: { category: true } }, colour: true, size: true, location: { include: { warehouse: true } }, balance: true, barcodes: true },
     });
     const byId = new Map(variants.map((v) => [v.id, v]));
     const bySku = new Map(variants.flatMap((v) => [[v.sku, v], [v.barcodeValue, v]]));
-    const result = await prisma.$transaction(async (tx) => {
-      const out: Record<string, unknown>[] = [];
-      for (const item of body.items) {
-        const v = item.variantId ? byId.get(item.variantId) : bySku.get(item.sku ?? '');
-        if (!v) throw new ApiError(404, `Variant not found for ${item.sku ?? item.variantId}.`, 'VARIANT_NOT_FOUND');
+
+    const results: Array<Record<string, unknown>> = [];
+    let successful = 0;
+    let failed = 0;
+
+    // Process in fixed-size batches; each variant is registered in its own transaction.
+    for (let offset = 0; offset < body.items.length; offset += BATCH_SIZE) {
+      const batch = body.items.slice(offset, offset + BATCH_SIZE);
+      for (const item of batch) {
+        const variant = item.variantId ? byId.get(item.variantId) : bySku.get(item.sku ?? '');
         const copies = item.quantity ?? 1;
-        const barcode = await registerBarcode(tx, v, format, user.id, copies);
-        const pub = variantPublic(v)!;
-        out.push({
-          ...pub,
-          quantity: copies,
-          barcode: { id: barcode.id, format: barcode.format, value: barcode.value, printCount: barcode.printCount, lastPrintedAt: barcode.lastPrintedAt },
-        });
+        if (!variant) {
+          failed += 1;
+          results.push({ variantId: item.variantId ?? item.sku, sku: item.sku, quantity: copies, success: false, error: 'Variant not found.' });
+          continue;
+        }
+        try {
+          const barcode = await prisma.$transaction(async (tx) => {
+            return registerBarcode(tx, variant, format, user.id);
+          }, TX_OPTIONS);
+          successful += 1;
+          const pub = variantPublic(variant)!;
+          results.push({
+            ...pub,
+            quantity: copies,
+            success: true,
+            barcode: { id: barcode.id, format: barcode.format, value: barcode.value, printCount: barcode.printCount, lastPrintedAt: barcode.lastPrintedAt },
+          });
+          await auditSafe({
+            userId: user.id, action: 'BARCODE_BULK_GENERATED', entityType: 'BARCODE', entityId: barcode.id,
+            details: { requestId, sku: variant.sku, format, copies },
+          });
+        } catch (error) {
+          failed += 1;
+          console.error('barcode bulk registration failed', { requestId, variantId: variant.id, sku: variant.sku, error: error instanceof Error ? error.message : String(error) });
+          results.push({
+            variantId: variant.id,
+            sku: variant.sku,
+            quantity: copies,
+            success: false,
+            error: error instanceof Error ? error.message : 'Registration failed.',
+          });
+        }
       }
-      return out;
-    }, TX_OPTIONS);
-    for (const item of result) {
-      await auditSafe({
-        userId: user.id, action: 'BARCODE_BULK_GENERATED', entityType: 'BARCODE', entityId: String((item.barcode as { id: string }).id),
-        details: { sku: item.sku, format, copies: item.quantity },
-      });
     }
-    return NextResponse.json(serialize({ format, totalLabels: totalCopies, items: result }));
+
+    return NextResponse.json(serialize({
+      requestId,
+      format,
+      totalLabels: totalCopies,
+      successful,
+      failed,
+      items: results,
+    }));
   } catch (error) {
+    console.error('barcode bulk request failed', { requestId, error: error instanceof Error ? error.message : String(error) });
     return jsonError(error);
   }
 }
