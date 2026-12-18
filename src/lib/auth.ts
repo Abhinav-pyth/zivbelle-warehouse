@@ -9,7 +9,7 @@ import { ApiError, assertSameOrigin } from './http';
 import { can, type PermissionCode } from './permissions';
 
 export const SESSION_COOKIE = 'ziv_session';
-const SESSION_TTL_DAYS = Math.max(1, Number(process.env.SESSION_TTL_DAYS ?? 7) || 7);
+const SESSION_TTL_DAYS = Math.min(30, Math.max(1, Number(process.env.SESSION_TTL_DAYS ?? 7) || 7));
 
 export interface SessionUser {
   id: string;

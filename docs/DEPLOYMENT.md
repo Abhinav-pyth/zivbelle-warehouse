@@ -78,6 +78,8 @@ WEBSITE_INTEGRATION_ENABLED="false"
 SESSION_TTL_DAYS="7"
 ```
 
+`npm run db:deploy` uses `scripts/safe-migrate.ts`. When migrations are pending, it checks `backups/` and `storage/backups/` for a backup newer than 24 hours. Take a backup first. Set `ALLOW_MIGRATION_WITHOUT_BACKUP=1` only when you are sure.
+
 Apply schema, seed the first administrator and build:
 
 ```bash
@@ -267,5 +269,6 @@ Vercel is suitable if you want zero server administration. Managed PostgreSQL op
 - Keep `.env` out of version control (`.gitignore` already excludes it); file mode `600`, owner = service user.
 - Database: listen on localhost or private network only; use TLS for remote connections; restrict the `zivbelle` user to the app database.
 - Rotate `WEBSITE_WEBHOOK_SECRET` and the database password if they are ever exposed; update the website configuration when rotating the webhook secret.
-- Sessions expire after `SESSION_TTL_DAYS`; deactivating a user or changing their password revokes their sessions. Session tokens are stored hashed.
+- Sessions expire after `SESSION_TTL_DAYS` (max 30); deactivating a user or changing their password revokes their sessions. Session tokens are stored hashed.
+- Login has per-IP and per-email rate limits. After 5 failed attempts, the account locks for 15 minutes. A good sign-in clears the failure count.
 - Application audit logs are available in Users & Settings → Recent activity and Reports → User activity (administrators / permitted users).

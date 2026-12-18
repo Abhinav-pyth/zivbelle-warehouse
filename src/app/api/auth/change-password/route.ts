@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     }
     const passwordHash = await hashPassword(body.newPassword);
     await prisma.$transaction([
-      prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
+      prisma.user.update({ where: { id: user.id }, data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null } }),
       prisma.session.deleteMany({ where: { userId: user.id } }),
     ]);
     const session = await createSession(user.id);

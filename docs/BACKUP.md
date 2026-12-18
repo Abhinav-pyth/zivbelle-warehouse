@@ -1,6 +1,8 @@
 # Backup and Restore Guide
 
-All application data lives in PostgreSQL: products, variants, balances, the inventory movement ledger, orders, returns, stock counts, uploaded courier label PDFs (stored as `bytea` in `Shipment.labelPdf`), users, settings and audit logs. Backing up the database therefore backs up everything. There are no local upload folders to copy.
+All application data lives in PostgreSQL: products, variants, balances, the inventory movement ledger, orders, returns, stock counts, uploaded courier label PDFs (stored as `bytea` in `Shipment.labelPdf`), product images and expense bills (stored compressed with gzip in `FileAsset`), users, settings and audit logs. Backing up the database therefore backs up everything. There are no local upload folders to copy.
+
+Old `FileAsset` rows may use `encoding = "raw"`. New rows use `encoding = "gzip"`. Run `npm run files:check` to see the counts and find corrupt rows.
 
 Scripts in `scripts/`:
 
@@ -148,23 +150,29 @@ After restoring, check:
 
 ## 4. Restore drill (do this regularly)
 
-At least quarterly, or before any major update:
+At least quarterly, or before any major update. Use this checklist:
 
-1. Restore the latest backup into a scratch database (`zivbelle_inventory_restore_test`) using `pg_restore` or `scripts/restore-db.sh` with `DATABASE_URL` pointing to the scratch DB.
-2. Start a temporary copy of the app on another port against the scratch DB (`PORT=3001 DATABASE_URL=… npm run start` after building) or inspect with `psql`.
-3. Confirm products, balances, orders, returns, users and shipment PDFs are present.
-4. Drop the scratch database.
+- [ ] Choose the newest off-site backup and note its file name and date.
+- [ ] Create a scratch database named `zivbelle_inventory_restore_test` (never use the live database).
+- [ ] Restore the backup into the scratch database (`scripts/restore-db.sh` with `DATABASE_URL` pointing to the scratch DB, or the JSON restore screen on a copy of the app).
+- [ ] Start a temporary app copy against the scratch DB (`PORT=3001 DATABASE_URL=… npm run start` after building).
+- [ ] Sign in, then check products, stock balances, one recent order, returns, users and a courier label PDF.
+- [ ] Check one product image and one expense bill still open (`npm run files:check` should report 0 corrupt).
+- [ ] Drop the scratch database.
+- [ ] Record the date, backup file, result and problems in `docs/RESTORE-DRILL-LOG.md`.
 
-A backup that has never been restored is only a hope. Record the date and result of each drill.
+A backup that has never been restored is only a hope. Keep the log up to date.
 
 ## 5. Migration and pre-upgrade backups
 
-- Always run `scripts/backup-db.sh` before `npm run db:deploy`, before seeding a changed seed file, and before restoring anything.
+- Always run `scripts/backup-db.sh` (or `npm run db:backup`) before `npm run db:deploy`, before seeding a changed seed file, and before restoring anything.
+- `npm run db:deploy` stops when migrations are pending and no backup newer than 24 hours is found in `backups/` or `storage/backups/`. Set `MIGRATION_BACKUP_MAX_AGE_HOURS` to change the age limit. Set `ALLOW_MIGRATION_WITHOUT_BACKUP=1` only when you are sure the database can be changed without a backup.
+- The JSON restore screen checks the backup layout, required tables, user rows and file-asset bytes before it deletes any data. A bad file fails with a clear error.
 - Prisma migrations are forward-only. If a deployment fails, restore the pre-upgrade dump and redeploy the previous code version.
 - Keep at least one backup from before the upgrade until the new version has run correctly for a week.
 
 ## 6. What backups do and do not cover
 
-Covered: every database table, including uploaded courier PDFs stored in the database, sessions, audit logs and settings.
+Covered: every database table, including uploaded courier PDFs and the compressed product images and expense bills in `FileAsset`, sessions, audit logs and settings. JSON backups keep the `FileAsset` rows with their `encoding` field, so old raw rows and new gzip rows both restore.
 
 Not covered: `.env` secrets and configuration, the codebase (keep these in a password manager and git), TLS certificates (Certbot can reissue; keep a backup of `/etc/letsencrypt` and Nginx config if desired), and printer driver settings on warehouse PCs. Store a copy of `.env` in a secure password manager.

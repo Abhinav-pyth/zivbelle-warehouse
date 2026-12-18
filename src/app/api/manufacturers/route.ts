@@ -37,7 +37,16 @@ export async function GET(request: Request) {
     const manufacturers = await prisma.manufacturer.findMany({
       where, orderBy: { name: 'asc' }, include: { _count: { select: { products: { where: { deletedAt: null } } } } },
     });
-    return NextResponse.json(serialize({ items: manufacturers }));
+    const totals = manufacturers.length
+      ? await prisma.expense.groupBy({
+          by: ['manufacturerId'],
+          where: { manufacturerId: { in: manufacturers.map((m) => m.id) } },
+          _sum: { amount: true },
+        })
+      : [];
+    const totalMap = new Map(totals.map((t) => [t.manufacturerId, Number(t._sum.amount ?? 0)]));
+    const items = manufacturers.map((m) => ({ ...m, totalPaid: totalMap.get(m.id) ?? 0 }));
+    return NextResponse.json(serialize({ items }));
   } catch (error) {
     return jsonError(error);
   }

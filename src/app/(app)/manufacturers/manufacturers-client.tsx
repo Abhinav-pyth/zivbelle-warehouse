@@ -12,7 +12,7 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 
-interface ManufacturerRow { id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; address: string | null; notes: string | null; bankAccountHolder: string | null; bankName: string | null; bankAccountNumber: string | null; bankIfsc: string | null; bankBranch: string | null; upiId: string | null; isActive: boolean; createdAt: string; _count: { products: number } }
+interface ManufacturerRow { id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; address: string | null; notes: string | null; bankAccountHolder: string | null; bankName: string | null; bankAccountNumber: string | null; bankIfsc: string | null; bankBranch: string | null; upiId: string | null; isActive: boolean; createdAt: string; totalPaid?: number; _count: { products: number } }
 
 export function ManufacturersClient({ initial, canWrite }: { initial: { items: ManufacturerRow[]; search: string }; canWrite: boolean }) {
   const router = useRouter();
@@ -49,7 +49,7 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
       <div className="table-wrap">
         {initial.items.length === 0 ? <EmptyState icon={Factory} title="No manufacturers found" description={initial.search ? 'Try another search.' : 'Add the manufacturers who make your footwear.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New manufacturer</Button> : undefined} /> : (
           <table className="data-table">
-            <thead><tr><th>Manufacturer</th><th>Contact person</th><th>Phone / Email</th><th>Address</th><th>Bank account</th><th>Notes</th><th className="text-right">Products</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
+            <thead><tr><th>Manufacturer</th><th>Contact person</th><th>Phone / Email</th><th>Address</th><th>Bank account</th><th>Notes</th><th className="text-right">Products</th><th className="text-right">Total paid</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
             <tbody>
               {initial.items.map((m) => (
                 <tr key={m.id}>
@@ -60,6 +60,7 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
                   <td className="text-xs">{m.bankAccountNumber ? <>{m.bankName ?? 'Bank'}<br /><span className="text-neutral-500">{m.bankAccountNumber}{m.bankIfsc ? ` · ${m.bankIfsc}` : ''}{m.upiId ? ` · UPI: ${m.upiId}` : ''}</span></> : <span className="text-neutral-400">—</span>}</td>
                   <td className="max-w-[200px] text-xs text-neutral-600">{m.notes ?? '—'}</td>
                   <td className="text-right tabular-nums">{m._count.products}</td>
+                  <td className="text-right tabular-nums">{money(m.totalPaid ?? 0)}</td>
                   <td><Badge variant={m.isActive ? 'success' : 'muted'}>{m.isActive ? 'Active' : 'Inactive'}</Badge></td>
                   <td><div className="flex justify-end gap-1">{canWrite ? <Button size="sm" variant="ghost" onClick={() => setPaying(m)}><Banknote /> Payments</Button> : null}{canWrite ? <Button size="sm" variant="ghost" onClick={() => { setEditing(m); setFormOpen(true); }}><Pencil /> Edit</Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => setArchiving(m)} aria-label={`Archive ${m.name}`}><Trash2 className="text-red-600" /></Button> : null}</div></td>
                 </tr>

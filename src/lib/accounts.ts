@@ -5,6 +5,7 @@ import { ApiError } from './http';
 import type { SessionUser } from './auth';
 import { SALES_MONEY_KINDS, type SalesMoneyKind } from './account-math';
 import { assertUniqueTxn } from './accounts-extra';
+import { deleteFileAsset } from './file-assets';
 
 export interface BankTransferInput {
   fromBankAccountId: string;
@@ -116,9 +117,16 @@ export function receiptDir() {
 
 export const RECEIPT_NAME = /^[a-zA-Z0-9-]+\.(webp|pdf)$/;
 
-/** Remove an uploaded receipt file. Ignores missing files and paths outside the receipts folder. */
+/** Remove an uploaded receipt (database asset or legacy file). Ignores missing files. */
 export async function deleteReceiptFile(url: string | null | undefined) {
-  if (!url || !url.startsWith('/api/expenses/receipt/')) return;
+  if (!url) return;
+  if (url.startsWith('/api/files/')) {
+    const id = url.split('/').pop();
+    if (!id) return;
+    await deleteFileAsset(id);
+    return;
+  }
+  if (!url.startsWith('/api/expenses/receipt/')) return;
   const name = path.basename(url);
   if (!RECEIPT_NAME.test(name)) return;
   try {

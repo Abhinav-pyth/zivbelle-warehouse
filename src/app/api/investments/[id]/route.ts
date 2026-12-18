@@ -20,7 +20,7 @@ const updateSchema = z.object({
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireApiUser(request, { permission: 'reports.financial' });
+    const user = await requireApiUser(request, { permission: 'reports.financial' });
     const { id } = await params;
     const body = updateSchema.parse(await readJson(request));
     await assertUniqueTxn(body.transactionId, { investmentId: id });
@@ -51,6 +51,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     if (body.notes !== undefined) data.notes = body.notes;
     const item = await prisma.investment.update({ where: { id }, data });
+    await auditSafe({ userId: user.id, action: 'INVESTMENT_UPDATED', entityType: 'INVESTMENT', entityId: id, details: { changes: Object.keys(data) } });
     return NextResponse.json({ id: item.id });
   } catch (error) {
     return jsonError(error);

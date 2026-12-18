@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import { gunzipSync } from 'zlib';
 import { prisma } from './db';
 import { ApiError } from './http';
 import { RECEIPT_NAME, receiptDir } from './accounts';
@@ -48,7 +49,7 @@ const BACKUP_MODELS = [
   'manufacturer', 'supplier', 'customer', 'salesChannel', 'product', 'productVariant', 'inventoryBalance', 'barcode',
   'integrationConfig', 'setting', 'partner', 'bankAccount', 'order', 'orderItem', 'purchase', 'purchaseItem',
   'shipment', 'return', 'returnItem', 'inventoryMovement', 'stockCount', 'stockCountItem', 'auditLog', 'investment',
-  'expense', 'bankTransfer', 'orderMoney', 'codSettlement', 'recurringExpense', 'importantContact', 'companyDocument',
+  'expense', 'bankTransfer', 'orderMoney', 'codSettlement', 'recurringExpense', 'importantContact', 'companyDocument', 'fileAsset',
 ];
 
 const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;
@@ -73,6 +74,80 @@ export interface BackupFile {
   receipts: Record<string, string>;
 }
 
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Uint8Array);
+}
+
+function decodeBytesStrict(value: unknown): Buffer | null {
+  if (value instanceof Uint8Array) return Buffer.from(value);
+  if (typeof value === 'string') return BASE64.test(value) ? Buffer.from(value, 'base64') : null;
+  if (Array.isArray(value) && value.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) return Buffer.from(value as number[]);
+  if (isPlainObject(value)) {
+    if (typeof value.__bytes === 'string') return BASE64.test(value.__bytes) ? Buffer.from(value.__bytes, 'base64') : null;
+    if (value.type === 'Buffer' && Array.isArray(value.data)) return decodeBytesStrict(value.data);
+  }
+  return null;
+}
+
+function invalidBackup(message: string): never {
+  throw new ApiError(422, `The backup file is not valid: ${message}`, 'INVALID_BACKUP');
+}
+
+/** Check the backup shape, rows and bytes before restore replaces any data. */
+export function validateBackupPayload(payload: unknown): asserts payload is BackupFile {
+  if (!isPlainObject(payload)) invalidBackup('missing version or tables.');
+  if (payload.version !== 1 || !isPlainObject(payload.tables)) invalidBackup('missing version or tables.');
+  if (typeof payload.createdAt !== 'string' || Number.isNaN(Date.parse(payload.createdAt))) {
+    invalidBackup('missing or bad createdAt date.');
+  }
+  if (payload.receipts !== undefined && !isPlainObject(payload.receipts)) invalidBackup('receipts must be an object.');
+  const receipts = (payload.receipts ?? {}) as Record<string, unknown>;
+  for (const [name, value] of Object.entries(receipts)) {
+    if (!RECEIPT_NAME.test(name)) invalidBackup(`bad receipt name "${name}".`);
+    if (typeof value !== 'string' || !BASE64.test(value)) invalidBackup(`bad receipt data for "${name}".`);
+  }
+  const tables = payload.tables as Record<string, unknown[]>;
+  const known = new Set(BACKUP_MODELS);
+  for (const [table, rows] of Object.entries(tables)) {
+    if (!known.has(table)) invalidBackup(`unknown table "${table}".`);
+    if (!Array.isArray(rows)) invalidBackup(`table "${table}" must be a list of rows.`);
+    rows.forEach((row, index) => {
+      if (!isPlainObject(row)) invalidBackup(`row ${index + 1} of "${table}" is not an object.`);
+    });
+  }
+  for (const table of ['role', 'user', 'warehouse', 'category']) {
+    if (!Array.isArray(tables[table])) invalidBackup(`required table "${table}" is missing.`);
+  }
+  const rowsOf = (table: string) => (tables[table] ?? []) as Record<string, unknown>[];
+  if (rowsOf('role').length === 0) invalidBackup('no roles found.');
+  if (rowsOf('user').length === 0) invalidBackup('no users found.');
+  for (const row of rowsOf('role')) {
+    if (typeof row.code !== 'string' || !row.code) invalidBackup('role row has no code.');
+  }
+  for (const row of rowsOf('user')) {
+    if (typeof row.email !== 'string' || !row.email) invalidBackup('user row has no email.');
+    if (typeof row.passwordHash !== 'string' || !row.passwordHash) invalidBackup('user row has no password hash.');
+    if (typeof row.roleId !== 'string' || !row.roleId) invalidBackup('user row has no role.');
+  }
+  for (const row of rowsOf('fileAsset')) {
+    if (typeof row.fileName !== 'string' || !row.fileName) invalidBackup('file asset row has no file name.');
+    if (typeof row.mimeType !== 'string' || !row.mimeType) invalidBackup('file asset row has no MIME type.');
+    if (!Number.isInteger(row.sizeBytes) || (row.sizeBytes as number) < 0) invalidBackup('file asset row has a bad size.');
+    const encoding = row.encoding === undefined ? 'raw' : row.encoding;
+    if (encoding !== 'raw' && encoding !== 'gzip') invalidBackup(`file asset "${row.fileName}" has an unknown encoding.`);
+    const bytes = decodeBytesStrict(row.data);
+    if (!bytes) invalidBackup(`file asset "${row.fileName}" has bad data.`);
+    try {
+      const decoded = encoding === 'gzip' ? gunzipSync(bytes) : bytes;
+      if (decoded.byteLength !== row.sizeBytes) invalidBackup(`file asset "${row.fileName}" size does not match its data.`);
+    } catch {
+      invalidBackup(`file asset "${row.fileName}" data is corrupt.`);
+    }
+  }
+}
+
 /** Write a full backup of the database and bill files to storage/backups. */
 export async function createBackup() {
   const dir = backupDir();
@@ -94,11 +169,12 @@ export async function createBackup() {
   const createdAt = new Date().toISOString();
   const payload: BackupFile = { version: 1, createdAt, tables, receipts };
   const fileName = `backup-${createdAt.replace(/[:.]/g, '-')}.json`;
-  await writeFile(path.join(dir, fileName), JSON.stringify(payload), 'utf8');
+  const json = JSON.stringify(payload);
+  await writeFile(path.join(dir, fileName), json, 'utf8');
   return {
     fileName,
     createdAt,
-    sizeBytes: Buffer.byteLength(JSON.stringify(payload)),
+    sizeBytes: Buffer.byteLength(json),
     rows: Object.values(tables).reduce((s, rows) => s + rows.length, 0),
     receiptFiles: Object.keys(receipts).length,
   };
@@ -120,15 +196,13 @@ export function readBackupFile(fileName: string) {
 
 /** Replace all data with the contents of a backup. Bill files are restored too. */
 export async function restoreBackup(raw: string) {
-  let payload: BackupFile;
+  let payload: unknown;
   try {
-    payload = JSON.parse(raw) as BackupFile;
+    payload = JSON.parse(raw);
   } catch {
     throw new ApiError(422, 'The backup file is not valid JSON.', 'INVALID_BACKUP');
   }
-  if (!payload || payload.version !== 1 || !payload.tables || typeof payload.tables !== 'object') {
-    throw new ApiError(422, 'The backup file is not a Zivbelle backup.', 'INVALID_BACKUP');
-  }
+  validateBackupPayload(payload);
   const tables = await prisma.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   const list = tables.map((t) => `"${t.tablename.replace(/"/g, '""')}"`).join(', ');

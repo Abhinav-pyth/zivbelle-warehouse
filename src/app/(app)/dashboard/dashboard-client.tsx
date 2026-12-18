@@ -1,13 +1,11 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts';
-import {
-  AlertTriangle, Boxes, CalendarDays, ClipboardCheck, IndianRupee, Layers, Package, PackageCheck, PackageX,
+  AlertTriangle, Boxes, CalendarDays, ClipboardCheck, Layers, Package, PackageCheck, PackageX,
   RotateCcw, ShoppingCart, Truck, Warehouse,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,7 +15,10 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import type { DashboardData } from '@/lib/dashboard';
 import { formatCurrency } from '@/lib/utils';
 
-const CHART_COLORS = ['#0a0a0a', '#525252', '#8a8a8a', '#b8b8b8', '#3f3f46', '#a1a1aa', '#d4d4d8'];
+const DashboardCharts = dynamic(() => import('./dashboard-charts').then((m) => m.DashboardCharts), {
+  ssr: false,
+  loading: () => <div className="h-64 animate-pulse rounded-2xl border border-neutral-200 bg-white" />,
+});
 
 function StatCard({ label, value, hint, icon: Icon, href, tone = 'default' }: { label: string; value: string | number; hint?: string; icon: React.ComponentType<{ className?: string }>; href?: string; tone?: 'default' | 'warning' | 'danger' | 'success' }) {
   const toneClass = tone === 'warning' ? 'text-amber-600' : tone === 'danger' ? 'text-red-600' : tone === 'success' ? 'text-emerald-600' : 'text-neutral-500';
@@ -36,11 +37,6 @@ function StatCard({ label, value, hint, icon: Icon, href, tone = 'default' }: { 
   ) : (
     <div className="rounded-2xl border border-neutral-200/90 bg-white p-4 shadow-card">{inner}</div>
   );
-}
-
-function shortDate(value: string) {
-  const d = new Date(`${value}T00:00:00.000Z`);
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 }
 
 export function DashboardClient({ user, data, denied, announcement }: { user: { name: string; roleName: string }; data: DashboardData; denied?: boolean; announcement?: string }) {
@@ -74,6 +70,15 @@ export function DashboardClient({ user, data, denied, announcement }: { user: { 
       </div>
       {denied ? <Alert variant="warning" className="mb-5" title="Access denied">Your role does not allow that page. You were returned to the dashboard.</Alert> : null}
       {announcement ? <Alert variant="info" className="mb-5" title="Notice">{announcement}</Alert> : null}
+      {data.lowStockItems.length + data.stuckOrders.length > 0 ? (
+        <Alert variant="warning" className="mb-5" title="Needs attention">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {data.lowStockItems.length > 0 ? <span><strong>{data.lowStockItems.length}</strong> low-stock SKU(s) need a reorder.</span> : null}
+            {data.stuckOrders.length > 0 ? <span><strong>{data.stuckOrders.length}</strong> order(s) are stuck and need action.</span> : null}
+            <a href="#alerts" className="font-semibold underline underline-offset-2">Open alerts</a>
+          </div>
+        </Alert>
+      ) : null}
 
       <Card className="mb-5">
         <CardContent className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-end sm:justify-between">
@@ -121,6 +126,7 @@ export function DashboardClient({ user, data, denied, announcement }: { user: { 
         </div>
       </section>
 
+      <div id="alerts" className="scroll-mt-24">
       <Card className="mb-5">
         <CardHeader>
           <CardTitle>Low stock and reorder suggestions</CardTitle>
@@ -178,122 +184,9 @@ export function DashboardClient({ user, data, denied, announcement }: { user: { 
         </CardContent>
       </Card>
 
-      <div className="grid gap-5 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <CardHeader>
-            <CardTitle>Orders by day</CardTitle>
-            <CardDescription>Order count and order value for {shortDate(data.range.from)} – {shortDate(data.range.to)} (cancelled orders excluded).</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {data.charts.ordersByDay.length === 0 ? <EmptyState title="No days in range" /> : (
-              <div className="h-[280px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={data.charts.ordersByDay} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="ordersFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#0a0a0a" stopOpacity={0.22} />
-                        <stop offset="100%" stopColor="#0a0a0a" stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" vertical={false} />
-                    <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} minTickGap={24} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} />
-                    <Tooltip formatter={(value: unknown, name: unknown) => [name === 'value' ? formatCurrency(Number(value ?? 0)) : Number(value ?? 0), name === 'value' ? 'Order value' : 'Orders']} labelFormatter={(l) => shortDate(String(l))} contentStyle={{ borderRadius: 10, borderColor: '#e5e5e5', fontSize: 12 }} />
-                    <Area type="monotone" dataKey="orders" name="orders" stroke="#0a0a0a" strokeWidth={2} fill="url(#ordersFill)" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Sales by category</CardTitle>
-            <CardDescription>Revenue from non-cancelled orders in range.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {data.charts.salesByCategory.length === 0 ? <EmptyState icon={IndianRupee} title="No sales in this range" description="Orders created in the selected dates will appear here." /> : (
-              <>
-                <div className="h-[230px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={data.charts.salesByCategory} dataKey="revenue" nameKey="category" innerRadius={56} outerRadius={86} paddingAngle={2} stroke="#fff" strokeWidth={1}>
-                        {data.charts.salesByCategory.map((entry, i) => <Cell key={entry.category} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
-                      </Pie>
-                      <Tooltip formatter={(value: unknown, name: unknown) => [formatCurrency(Number(value ?? 0)), String(name)]} contentStyle={{ borderRadius: 10, borderColor: '#e5e5e5', fontSize: 12 }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <ul className="mt-2 space-y-1.5">
-                  {data.charts.salesByCategory.map((c, i) => (
-                    <li key={c.category} className="flex items-center justify-between gap-2 text-sm">
-                      <span className="flex items-center gap-2 text-neutral-600"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />{c.category} <span className="text-xs text-neutral-400">({c.units} units)</span></span>
-                      <span className="font-semibold text-ink">{formatCurrency(c.revenue)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="xl:col-span-2">
-          <CardHeader>
-            <CardTitle>Inventory by category</CardTitle>
-            <CardDescription>On-hand and available units for each footwear category.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {data.charts.inventoryByCategory.length === 0 ? <EmptyState title="No inventory yet" /> : (
-              <div className="h-[260px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.charts.inventoryByCategory} margin={{ top: 8, right: 8, left: -18, bottom: 0 }} barGap={4}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" vertical={false} />
-                    <XAxis dataKey="category" tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 10, borderColor: '#e5e5e5', fontSize: 12 }} />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="onHand" name="On hand" fill="#0a0a0a" radius={[4, 4, 0, 0]} maxBarSize={38} />
-                    <Bar dataKey="available" name="Available" fill="#a3a3a3" radius={[4, 4, 0, 0]} maxBarSize={38} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="grid gap-5">
-          <MovingList title="Fast-moving products" description="Highest units sold in range." items={data.charts.fastMoving} empty="No sales in this range." />
-          <MovingList title="Slow-moving products" description="Lowest units sold in range." items={data.charts.slowMoving} empty="No products yet." />
-        </div>
       </div>
-    </div>
-  );
-}
 
-function MovingList({ title, description, items, empty }: { title: string; description: string; items: { productId: string; name: string; unitsSold: number }[]; empty: string }) {
-  const max = Math.max(1, ...items.map((i) => i.unitsSold));
-  return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm">{title}</CardTitle>
-        <CardDescription className="text-xs">{description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {items.length === 0 ? <p className="py-3 text-sm text-neutral-500">{empty}</p> : (
-          <ul className="space-y-3">
-            {items.map((p, i) => (
-              <li key={p.productId}>
-                <div className="mb-1 flex items-center justify-between gap-3 text-sm">
-                  <span className="truncate"><span className="mr-1.5 text-xs font-semibold text-neutral-400">{i + 1}.</span>{p.name}</span>
-                  <span className="shrink-0 font-semibold tabular-nums">{p.unitsSold} <span className="text-xs font-normal text-neutral-500">units</span></span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-100"><div className="h-full rounded-full bg-ink" style={{ width: `${Math.max(2, (p.unitsSold / max) * 100)}%` }} /></div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+      <DashboardCharts charts={data.charts} range={data.range} />
+    </div>
   );
 }

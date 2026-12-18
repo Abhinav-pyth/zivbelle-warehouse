@@ -79,6 +79,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
         actions={
           <>
             <Button variant="secondary" onClick={() => setImportOpen(true)} disabled={!canWrite}><Upload /> Import CSV / Excel</Button>
+            <a href="/api/products/export" className="inline-flex"><Button variant="secondary"><Download /> Export CSV</Button></a>
             {canWrite ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New product</Button> : null}
           </>
         }

@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  BarChart3, Barcode, Building2, CalendarDays, ClipboardCheck, Factory, FolderOpen, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu, Package,
+  BarChart3, Barcode, Bell, Building2, CalendarDays, ClipboardCheck, Factory, FolderOpen, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu, Package,
   PackagePlus, PhoneCall, Printer, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Warehouse, X, History,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
@@ -64,6 +64,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const [searchLoading, setSearchLoading] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [today, setToday] = React.useState('');
+  const [alertCount, setAlertCount] = React.useState(0);
   const [navigating, setNavigating] = React.useState(false);
   const navTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const tour = useTour(TOUR_STEPS.length);
@@ -89,6 +90,16 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   }, []);
   React.useEffect(() => {
     setToday(new Date().toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }));
+  }, []);
+  React.useEffect(() => {
+    let active = true;
+    const loadAlerts = () => {
+      apiFetch<{ total: number }>('/api/alerts').then((r) => { if (active) setAlertCount(r.total ?? 0); }).catch(() => {});
+    };
+    loadAlerts();
+    const timer = window.setInterval(loadAlerts, 5 * 60 * 1000);
+    window.addEventListener('focus', loadAlerts);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', loadAlerts); };
   }, []);
   React.useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -211,6 +222,13 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2">
+            {alertCount > 0 ? (
+              <button type="button" onClick={() => router.push('/dashboard#alerts')} className="relative inline-flex h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100" title="Needs attention">
+                <Bell className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Alerts</span>
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">{alertCount}</span>
+              </button>
+            ) : null}
             <button type="button" onClick={() => setSearchOpen(true)} className="hidden h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 sm:inline-flex" title="Search (Ctrl+K)"><Search className="h-3.5 w-3.5" /> Search</button>
             <button type="button" onClick={tour.start} className="hidden h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 sm:inline-flex" title="Take a tour"><span className="text-sm font-bold">?</span> Tour</button>
             {today ? <span className="hidden h-9 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 xl:inline-flex"><CalendarDays className="h-3.5 w-3.5 text-neutral-400" />{today}</span> : null}

@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import { mkdir, writeFile } from 'fs/promises';
-import path from 'path';
 import sharp from 'sharp';
 import { requireApiUser } from '@/lib/auth';
+import { createFileAsset } from '@/lib/file-assets';
+import { auditSafe } from '@/lib/audit';
 import { jsonError } from '@/lib/http';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -12,7 +12,7 @@ const MAX_DIMENSION = 1600;
 
 export async function POST(request: Request) {
   try {
-    await requireApiUser(request, { permission: 'products.write' });
+    const user = await requireApiUser(request, { permission: 'products.write' });
     const form = await request.formData();
     const file = form.get('file');
     if (!(file instanceof File)) throw new Error('Choose an image file.');
@@ -26,11 +26,13 @@ export async function POST(request: Request) {
       .webp({ quality: 82 })
       .toBuffer();
 
-    const name = `${randomUUID()}.webp`;
-    const dir = path.join(process.cwd(), 'public', 'uploads', 'products');
-    await mkdir(dir, { recursive: true });
-    await writeFile(path.join(dir, name), optimised);
-    return NextResponse.json({ url: `/uploads/products/${name}` });
+    const asset = await createFileAsset({
+      fileName: `${randomUUID()}.webp`,
+      mimeType: 'image/webp',
+      data: Uint8Array.from(optimised),
+    });
+    await auditSafe({ userId: user.id, action: 'PRODUCT_IMAGE_UPLOADED', entityType: 'FILE_ASSET', entityId: asset.id, details: { fileName: asset.fileName } });
+    return NextResponse.json({ url: `/api/files/${asset.id}` });
   } catch (error) {
     return jsonError(error);
   }

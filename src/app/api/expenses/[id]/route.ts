@@ -8,7 +8,7 @@ import { deleteReceiptFile } from '@/lib/accounts';
 import { assertUniqueTxn } from '@/lib/accounts-extra';
 import { auditSafe } from '@/lib/audit';
 
-const RECEIPT_URL = /^\/api\/expenses\/receipt\/[a-zA-Z0-9-]+\.(webp|pdf)$/;
+const RECEIPT_URL = /^\/api\/(expenses\/receipt\/[a-zA-Z0-9-]+\.(webp|pdf)|files\/[a-zA-Z0-9]+)$/;
 
 const updateSchema = z.object({
   category: z.enum(EXPENSE_CATEGORIES).optional(),
@@ -27,7 +27,7 @@ const updateSchema = z.object({
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireApiUser(request, { permission: 'reports.financial' });
+    const user = await requireApiUser(request, { permission: 'reports.financial' });
     const { id } = await params;
     const body = updateSchema.parse(await readJson(request));
     await assertUniqueTxn(body.transactionId, { expenseId: id });
@@ -70,6 +70,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (body.paidBy !== undefined) data.paidBy = body.paidBy;
     if (body.notes !== undefined) data.notes = body.notes;
     const item = await prisma.expense.update({ where: { id }, data });
+    await auditSafe({ userId: user.id, action: 'EXPENSE_UPDATED', entityType: 'EXPENSE', entityId: id, details: { changes: Object.keys(data) } });
     return NextResponse.json({ id: item.id });
   } catch (error) {
     return jsonError(error);

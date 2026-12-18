@@ -6,6 +6,7 @@ import { ApiError, clientIp, jsonError, readJson } from '@/lib/http';
 import { rateLimit } from '@/lib/rate-limit';
 import { auditSafe } from '@/lib/audit';
 import { logger } from '@/lib/logger';
+import { isLocked, lockMessage, nextLockState } from '@/lib/login-guard';
 
 const schema = z.object({
   email: z.string().trim().email().max(200),
@@ -16,16 +17,29 @@ export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
     const body = schema.parse(await readJson(request));
+    rateLimit(`login-ip:${ip}`, 30, 5 * 60 * 1000);
     rateLimit(`login:${ip}:${body.email.toLowerCase()}`, 10, 5 * 60 * 1000);
     const user = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() }, include: { role: true } });
+    if (user && isLocked(user.lockedUntil)) {
+      await auditSafe({ action: 'LOGIN_LOCKED', entityType: 'AUTH', details: { email: body.email.toLowerCase() }, ipAddress: ip });
+      throw new ApiError(429, lockMessage(user.lockedUntil!), 'ACCOUNT_LOCKED');
+    }
     const valid = user ? await verifyPassword(body.password, user.passwordHash) : false;
     if (!user || !valid) {
+      if (user) {
+        const next = nextLockState(user.failedLoginAttempts);
+        await prisma.user.update({ where: { id: user.id }, data: next });
+        if (next.lockedUntil) {
+          await auditSafe({ userId: user.id, action: 'ACCOUNT_LOCKED', entityType: 'USER', entityId: user.id, details: { minutes: 15 }, ipAddress: ip });
+        }
+      }
       await auditSafe({ action: 'LOGIN_FAILED', entityType: 'AUTH', details: { email: body.email.toLowerCase() }, ipAddress: ip });
       throw new ApiError(401, 'Email or password is incorrect.', 'INVALID_CREDENTIALS');
     }
     if (!user.isActive || user.deletedAt) throw new ApiError(403, 'This account is inactive. Contact an administrator.', 'ACCOUNT_INACTIVE');
+    await prisma.session.deleteMany({ where: { userId: user.id, expiresAt: { lte: new Date() } } });
     const session = await createSession(user.id, { ip, userAgent: request.headers.get('user-agent') ?? undefined });
-    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), failedLoginAttempts: 0, lockedUntil: null } });
     await auditSafe({ userId: user.id, action: 'LOGIN', entityType: 'USER', entityId: user.id, ipAddress: ip });
     logger.info('user signed in', { userId: user.id });
     const response = NextResponse.json({

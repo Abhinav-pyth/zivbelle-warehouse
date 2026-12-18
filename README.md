@@ -62,7 +62,8 @@ Demo seed data (`SEED_DEMO_DATA=true`, the default in `.env.example`) adds 4 dem
 | `SEED_DEMO_DATA` | No | `false` in production to skip demo products, orders, returns and demo users. |
 | `WEBSITE_WEBHOOK_SECRET` | Webhook only | Shared secret checked against the `x-webhook-secret` header. Use a long random value. |
 | `WEBSITE_INTEGRATION_ENABLED` | No | `true` enables the website integration row during seeding (the admin can also toggle it in Settings). |
-| `SESSION_TTL_DAYS` | No | Session lifetime in days (default 7). |
+| `SESSION_TTL_DAYS` | No | Session lifetime in days (default 7, max 30). |
+| `MIGRATION_BACKUP_MAX_AGE_HOURS` | No | `db:deploy` stops when migrations are pending and no backup is newer than this many hours (default 24). |
 | `TEST_DATABASE_URL` | Tests only | Database used by `npm test`. Its name **must** end with `_test`. Defaults to `DATABASE_URL` with `_test` appended. |
 
 See `.env.example` for a complete template. Never commit `.env`.
@@ -76,7 +77,8 @@ See `.env.example` for a complete template. Never commit `.env`.
 | `npm run start` | Start the production server on `127.0.0.1:3000` |
 | `npm run typecheck` | TypeScript check without emitting files |
 | `npm test` | Runs the Vitest suite against the separate test database (migrates it first) |
-| `npm run db:deploy` | Apply committed Prisma migrations (use in production) |
+| `npm run db:deploy` | Apply committed Prisma migrations. Stops if migrations are pending and no recent backup is found. |
+| `npm run files:check` | Report file-asset row counts, encodings and corrupt data |
 | `npm run db:migrate` | Create/apply a migration in development |
 | `npm run db:seed` | Seed roles, master data, initial admin and optional demo data |
 | `npm run db:studio` | Prisma Studio (local inspection) |
@@ -85,7 +87,7 @@ See `.env.example` for a complete template. Never commit `.env`.
 
 `npm test` uses a **separate database** whose name must end with `_test`. The test config reads `.env`, resolves `TEST_DATABASE_URL` (or appends `_test` to the database name in `DATABASE_URL`), refuses any database without the `_test` suffix, applies migrations with `prisma migrate deploy`, then truncates application tables between tests. It never touches the development database.
 
-The suite (28 tests) covers the requested scenarios:
+The suite (78 tests) covers the requested scenarios:
 
 - **TEST 1** product creation: generated unique SKUs, Code 128 barcode rows, balances and opening ledger rows; duplicate design/variant/SKU rejection; failed creation leaves no partial product.
 - **TEST 2** duplicate orders: marketplace order ID duplication, idempotency keys, missing external IDs, same external ID on another channel.
@@ -96,6 +98,8 @@ The suite (28 tests) covers the requested scenarios:
 - **TEST 7** permissions/negative stock: negative stock only for an administrator with `allowNegative` and a reason; stock-count approval only by an administrator; role permission matrix.
 - **TEST 8** rollback/atomicity: multi-item reserve rollback, failed product creation rollback, failed movement leaves balance unchanged.
 - **Unit tests** also check SKU rules, barcode rendering, label PDF page dimensions (50 × 25 mm and 100 × 150 mm) and permission rules.
+- **File and backup tests** check upload, compression, file serving, cleanup, file-asset checks, backup restore and backup validation.
+- **Security tests** check login lockout after failed attempts and failure-count reset after a good sign-in.
 
 ## Labels and printing
 
@@ -133,4 +137,7 @@ Key invariants live in code: `src/lib/inventory.ts` is the only place that chang
 - No fake integrations: Shiprocket is listed as not configured and cannot be enabled until a real adapter is implemented in `src/lib/shipping-adapter.ts` and its credentials work. Marketplace orders without API access use Orders → Import CSV/Excel.
 - The website webhook returns `503` until both `WEBSITE_WEBHOOK_SECRET` is set and the integration switch is enabled in Settings, and rejects missing/bad secrets with `401`.
 - Uploaded courier label PDFs are stored in PostgreSQL (`Shipment.labelPdf`), so backups include them. Maximum upload size is 5 MB.
+- Uploaded product images and expense bills are stored in `FileAsset` in PostgreSQL. New rows are gzip-compressed. Old raw rows still open. JSON backups validate rows and file bytes before restore. Run `npm run files:check` to check the stored rows.
+- Login has per-IP and per-email rate limits, and an account locks for 15 minutes after 5 failed attempts. The rate limit is kept in memory per server process.
+- Before a run of restore drills, read `docs/BACKUP.md` and record each drill in `docs/RESTORE-DRILL-LOG.md`.
 - All monetary values are stored as `Decimal(12,2)` and serialized as numbers for client components. PDFs use built-in Helvetica fonts; non-ASCII characters are replaced with `?` to avoid PDF encoding errors.

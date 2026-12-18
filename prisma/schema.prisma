@@ -89,6 +89,8 @@ model User {
   roleId       String
   role         Role      @relation(fields: [roleId], references: [id])
   isActive     Boolean   @default(true)
+  failedLoginAttempts Int  @default(0)
+  lockedUntil  DateTime?
   lastLoginAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -672,6 +674,20 @@ model CompanyDocument {
   updatedAt    DateTime @updatedAt
 
   @@index([category])
+  @@index([createdAt])
+}
+
+// Uploaded product images and expense bills. Bytes are gzip-compressed in the database.
+// encoding is "gzip" for new rows and "raw" for older uncompressed rows.
+model FileAsset {
+  id        String   @id @default(cuid())
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  data      Bytes
+  encoding  String   @default("raw")
+  createdAt DateTime @default(now())
+
   @@index([createdAt])
 }
 

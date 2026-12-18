@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { ApiError, jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { requireApiUser } from '@/lib/auth';
+import { auditSafe } from '@/lib/audit';
 import { LEDGER_KINDS } from '@/lib/account-math';
 import { assertUniqueTxn } from '@/lib/accounts-extra';
 
@@ -115,6 +116,7 @@ export async function POST(request: Request) {
         createdById: user.id,
       },
     });
+    await auditSafe({ userId: user.id, action: 'INVESTMENT_CREATED', entityType: 'INVESTMENT', entityId: item.id, details: { partnerName, kind: body.kind, amount: body.amount } });
     return NextResponse.json({ id: item.id }, { status: 201 });
   } catch (error) {
     return jsonError(error);

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { requireApiUser } from '@/lib/auth';
+import { auditSafe } from '@/lib/audit';
 
 const createSchema = z.object({
   accountHolder: z.string().trim().min(2).max(200),
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireApiUser(request, { permission: 'reports.financial' });
+    const user = await requireApiUser(request, { permission: 'reports.financial' });
     const body = createSchema.parse(await readJson(request));
     const item = await prisma.bankAccount.create({
       data: {
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
         isPrimary: body.isPrimary ?? false,
       },
     });
+    await auditSafe({ userId: user.id, action: 'BANK_ACCOUNT_CREATED', entityType: 'BANK_ACCOUNT', entityId: item.id, details: { bankName: item.bankName } });
     return NextResponse.json({ id: item.id }, { status: 201 });
   } catch (error) {
     return jsonError(error);

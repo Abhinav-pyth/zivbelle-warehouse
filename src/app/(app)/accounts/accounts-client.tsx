@@ -1,8 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeftRight, Building2, ExternalLink, FileText, HandCoins, Landmark, Pencil, Plus, Search, Trash2, Wallet, X } from 'lucide-react';
+import { ArrowLeftRight, Building2, Download, ExternalLink, FileText, HandCoins, Landmark, Pencil, Plus, Search, Trash2, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -11,8 +12,13 @@ import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, apiUpload } from '@/lib/client';
+import { toCsv } from '@/lib/tabular';
 import { LEDGER_KINDS, LEDGER_KIND_LABEL, EXPENSE_CATEGORIES, SALES_MONEY_LABEL, bankAccountBalance, partnerLedger, salesMoneySummary } from '@/lib/account-math';
-import { AccountsExtras, type ExtraCod, type ExtraPurchase, type ExtraRecurring } from './accounts-extras';
+import type { ExtraCod, ExtraPurchase, ExtraRecurring } from './accounts-extras';
+
+const AccountsExtras = dynamic(() => import('./accounts-extras').then((m) => m.AccountsExtras), {
+  loading: () => <div className="h-48 animate-pulse rounded-2xl border border-neutral-200 bg-white" />,
+});
 
 interface InvestmentRow {
   id: string;
@@ -213,6 +219,31 @@ export function AccountsClient({ initial, canWrite }: {
 
   const expByCategory = React.useMemo(() => CATEGORIES.map((c) => ({ c, total: expenses.filter((e) => e.category === c).reduce((s, e) => s + e.amount, 0) })), [expenses]);
   const paidByOptions = React.useMemo(() => Array.from(new Set(expenses.map((e) => e.paidBy).filter(Boolean) as string[])).sort(), [expenses]);
+
+  function exportExpenses() {
+    const cols = [
+      { key: 'date', label: 'Date' }, { key: 'category', label: 'Category' }, { key: 'description', label: 'Description' },
+      { key: 'manufacturer', label: 'Manufacturer' }, { key: 'txn', label: 'Txn ID' }, { key: 'paidBy', label: 'Paid by' },
+      { key: 'bank', label: 'Bank' }, { key: 'amount', label: 'Amount' }, { key: 'notes', label: 'Notes' },
+    ];
+    const rows = filteredExp.map((e) => ({
+      date: new Date(e.spentOn).toLocaleDateString('en-IN'),
+      category: CATEGORY_LABEL[e.category] ?? e.category,
+      description: e.description,
+      manufacturer: e.manufacturerName ?? '',
+      txn: e.transactionId ?? '',
+      paidBy: e.paidBy ?? '',
+      bank: e.bankAccountName ?? '',
+      amount: e.amount,
+      notes: e.notes ?? '',
+    }));
+    const csv = toCsv(cols, rows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'expenses.csv'; a.click();
+    URL.revokeObjectURL(url);
+  }
 
   async function remove(url: string, message: string) {
     setBusy(true);
@@ -418,6 +449,7 @@ export function AccountsClient({ initial, canWrite }: {
         <div className="w-full sm:w-36"><label className="text-xs text-neutral-500">To</label><Input type="date" value={expTo} onChange={(e) => setExpTo(e.target.value)} /></div>
         <div className="col-span-2 min-w-0 sm:min-w-[200px] sm:flex-1"><label className="text-xs text-neutral-500">Search</label><div className="relative"><Search className="absolute left-2 top-2.5 h-4 w-4 text-neutral-400" /><Input className="pl-8" value={expQ} onChange={(e) => setExpQ(e.target.value)} placeholder="description, notes, txn id, purchase" /></div></div>
         {(expCategory || expPaidBy || expBank || expFrom || expTo || expQ) ? <Button variant="ghost" size="sm" onClick={() => { setExpCategory(''); setExpPaidBy(''); setExpBank(''); setExpFrom(''); setExpTo(''); setExpQ(''); }}><X className="h-4 w-4" /> Clear</Button> : null}
+        <Button variant="secondary" size="sm" onClick={exportExpenses}><Download className="h-4 w-4" /> Export CSV</Button>
       </div>
       <div className="table-wrap mb-3">
         {filteredExp.length === 0 ? <EmptyState icon={Wallet} title="No expenses recorded" description="Record stock, furniture and office purchases." /> : (

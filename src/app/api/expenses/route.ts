@@ -5,8 +5,9 @@ import { ApiError, jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { requireApiUser } from '@/lib/auth';
 import { EXPENSE_CATEGORIES } from '@/lib/account-math';
 import { assertUniqueTxn } from '@/lib/accounts-extra';
+import { auditSafe } from '@/lib/audit';
 
-const RECEIPT_URL = /^\/api\/expenses\/receipt\/[a-zA-Z0-9-]+\.(webp|pdf)$/;
+const RECEIPT_URL = /^\/api\/(expenses\/receipt\/[a-zA-Z0-9-]+\.(webp|pdf)|files\/[a-zA-Z0-9]+)$/;
 
 const createSchema = z.object({
   category: z.enum(EXPENSE_CATEGORIES),
@@ -136,6 +137,7 @@ export async function POST(request: Request) {
         createdById: user.id,
       },
     });
+    await auditSafe({ userId: user.id, action: 'EXPENSE_CREATED', entityType: 'EXPENSE', entityId: item.id, details: { category: item.category, amount: Number(item.amount), manufacturerId: item.manufacturerId } });
     return NextResponse.json({ id: item.id }, { status: 201 });
   } catch (error) {
     return jsonError(error);
