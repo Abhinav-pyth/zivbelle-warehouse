@@ -37,6 +37,7 @@ enum MovementType {
   RETURN
   DAMAGE
   STOCK_COUNT_ADJUSTMENT
+  TRANSFER
 }
 
 enum OrderStatus {
@@ -347,6 +348,8 @@ model WarehouseLocation {
   createdAt   DateTime  @default(now())
   variants    ProductVariant[]
   balances    InventoryBalance[]
+  outgoingMovements InventoryMovement[] @relation("InventoryMovementFromLocation")
+  incomingMovements InventoryMovement[] @relation("InventoryMovementToLocation")
 
   @@unique([warehouseId, code])
 }
@@ -394,6 +397,10 @@ model InventoryMovement {
   createdById    String?
   createdBy      User?          @relation(fields: [createdById], references: [id])
   idempotencyKey String?        @unique
+  fromLocationId String?
+  fromLocation   WarehouseLocation? @relation("InventoryMovementFromLocation", fields: [fromLocationId], references: [id])
+  toLocationId   String?
+  toLocation     WarehouseLocation? @relation("InventoryMovementToLocation", fields: [toLocationId], references: [id])
   createdAt      DateTime       @default(now())
 
   @@index([variantId, createdAt])

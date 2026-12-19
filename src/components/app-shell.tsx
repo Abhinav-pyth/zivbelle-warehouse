@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  BarChart3, Barcode, Bell, Building2, CalendarDays, ClipboardCheck, Factory, FolderOpen, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu, Package,
+  BarChart3, Barcode, Bell, Building2, CalendarDays, ClipboardCheck, Factory, FolderOpen, Gauge, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu, Package,
   PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Warehouse, X, History,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
@@ -27,6 +27,7 @@ const ProductTour = dynamic(() => import('@/components/product-tour').then((m) =
 
 const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
+  overview: Gauge,
   contacts: PhoneCall,
   documents: FolderOpen,
   products: Package,

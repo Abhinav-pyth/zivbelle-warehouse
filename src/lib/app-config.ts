@@ -10,7 +10,7 @@ export const MENU_GROUPS = [
 export type GroupKey = (typeof MENU_GROUPS)[number]['key'];
 
 export const MENU_KEYS = [
-  'dashboard', 'contacts', 'documents',
+  'dashboard', 'overview', 'contacts', 'documents',
   'products', 'manufacturers', 'variants', 'barcodes', 'scanner', 'inventory', 'stock-in',
   'orders', 'picking', 'returns', 'shipping',
   'suppliers', 'accounts', 'reports',
@@ -29,6 +29,7 @@ export interface MenuItemDef {
 
 export const MENU_ITEMS: MenuItemDef[] = [
   { key: 'dashboard', group: 'overview', label: 'Dashboard', href: '/dashboard' },
+  { key: 'overview', group: 'overview', label: 'Overview', href: '/overview' },
   { key: 'contacts', group: 'overview', label: 'Important Contacts', href: '/contacts' },
   { key: 'documents', group: 'overview', label: 'Company Documents', href: '/documents' },
   { key: 'products', group: 'inventory', label: 'Products', href: '/products', permission: 'products.read' },

@@ -1,4 +1,4 @@
-import { Prisma, MovementType, type InventoryBalance, type InventoryMovement, type RoleCode } from '@prisma/client';
+import { Prisma, MovementType, type InventoryBalance, type InventoryMovement, type RoleCode, type WarehouseLocation } from '@prisma/client';
 import { ApiError } from './http';
 
 type Tx = Prisma.TransactionClient;
@@ -153,4 +153,87 @@ export const TX_OPTIONS = {
 
 export function availableOf(balance: { onHand: number; reserved: number }) {
   return balance.onHand - balance.reserved;
+}
+
+export interface LocationTransferInput {
+  variantId: string;
+  toLocationId: string | null;
+  quantity?: number;
+  reason?: string | null;
+  notes?: string | null;
+  createdById?: string | null;
+  idempotencyKey?: string | null;
+}
+
+/** Moves a variant's stock to another location in the same warehouse and writes one immutable TRANSFER movement. */
+export async function transferLocation(tx: Tx, input: LocationTransferInput) {
+  if (input.idempotencyKey) {
+    const existing = await tx.inventoryMovement.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+    if (existing) {
+      const balance = await tx.inventoryBalance.findUniqueOrThrow({ where: { variantId: input.variantId } });
+      return { movement: existing, balance, duplicate: true };
+    }
+  }
+
+  const { balance, warehouseId } = await lockBalance(tx, input.variantId);
+  const variant = await tx.productVariant.findUnique({
+    where: { id: input.variantId },
+    select: { id: true, isActive: true, deletedAt: true, product: { select: { isActive: true, deletedAt: true } } },
+  });
+  if (!variant) throw new ApiError(404, 'Product variant not found.', 'VARIANT_NOT_FOUND');
+  if (!variant.isActive || variant.deletedAt || !variant.product.isActive || variant.product.deletedAt) {
+    throw new ApiError(422, 'Inactive variants cannot be transferred.', 'VARIANT_INACTIVE');
+  }
+
+  const toLocationId = input.toLocationId;
+  if (toLocationId !== null) {
+    const toLocation = await tx.warehouseLocation.findUnique({ where: { id: toLocationId } });
+    if (!toLocation || !toLocation.isActive) {
+      throw new ApiError(422, 'Select a valid warehouse location.', 'INVALID_LOCATION');
+    }
+    if (toLocation.warehouseId !== warehouseId) {
+      throw new ApiError(422, 'Destination location must be in the same warehouse.', 'INVALID_LOCATION');
+    }
+  }
+
+  if (balance.locationId === toLocationId) {
+    throw new ApiError(409, 'Stock is already at the selected location.', 'SAME_LOCATION');
+  }
+
+  const quantity = input.quantity === undefined ? balance.onHand : input.quantity;
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > balance.onHand) {
+    throw new ApiError(422, 'Transfer quantity must be between 0 and the on-hand quantity.', 'INVALID_QUANTITY');
+  }
+
+  await tx.productVariant.update({
+    where: { id: input.variantId },
+    data: toLocationId ? { location: { connect: { id: toLocationId } } } : { location: { disconnect: true } },
+  });
+  const updatedBalance = await tx.inventoryBalance.update({
+    where: { id: balance.id },
+    data: { locationId: toLocationId },
+  });
+
+  const movement = await tx.inventoryMovement.create({
+    data: {
+      variantId: balance.variantId,
+      warehouseId,
+      type: MovementType.TRANSFER,
+      quantity,
+      onHandDelta: 0,
+      reservedDelta: 0,
+      balanceOnHand: balance.onHand,
+      balanceReserved: balance.reserved,
+      reason: input.reason?.trim() || null,
+      referenceType: 'LOCATION_TRANSFER',
+      referenceId: toLocationId,
+      notes: input.notes?.trim() || null,
+      createdById: input.createdById ?? null,
+      idempotencyKey: input.idempotencyKey ?? null,
+      fromLocationId: balance.locationId,
+      toLocationId,
+    },
+  });
+
+  return { movement, balance: updatedBalance, duplicate: false };
 }

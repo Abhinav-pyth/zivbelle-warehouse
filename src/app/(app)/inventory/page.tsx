@@ -20,7 +20,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const page = Math.max(1, Number(sp.page) || 1);
   const pageSize = 50;
 
-  const [variants, counts, categories, colours] = await Promise.all([
+  const [variants, counts, categories, colours, locations] = await Promise.all([
     prisma.productVariant.findMany({
       where: {
         deletedAt: null, product: { deletedAt: null },
@@ -47,6 +47,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     }),
     prisma.category.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
     prisma.colour.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+    prisma.warehouseLocation.findMany({ where: { isActive: true }, include: { warehouse: { select: { code: true, name: true } } }, orderBy: { code: 'asc' } }),
   ]);
 
   let rows = variants.map(variantPublic).filter((v): v is NonNullable<typeof v> => Boolean(v));
@@ -59,10 +60,11 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     <InventoryClient
       initial={serialize({ items, total, page, pageSize, search, filter, categoryId, colourId })}
       counts={serialize(counts)}
-      meta={serialize({ categories, colours })}
+      meta={serialize({ categories, colours, locations })}
       canStockOut={can(user.role, 'inventory.stockout')}
       canAdjust={user.role === 'ADMIN'}
       canCount={can(user.role, 'inventory.count')}
+      canTransfer={can(user.role, 'inventory.adjust')}
     />
   );
 }

@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, ChevronRight, ClipboardList, PackageMinus, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowRightLeft, ChevronDown, ChevronRight, ClipboardList, PackageMinus, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
@@ -18,14 +18,14 @@ import { useSortHeader } from '@/components/ui/table-sort';
 
 interface InventoryRow {
   id: string; sku: string; barcodeValue: string; productName: string; productId: string; category: string; designCode: string; colour: string; size: string;
-  location: string | null; onHand: number; reserved: number; available: number; damaged: number; reorderLevel: number; openingStock: number;
+  location: string | null; locationId: string | null; onHand: number; reserved: number; available: number; damaged: number; reorderLevel: number; openingStock: number;
   totalReceived: number; totalSold: number; totalReturned: number; isActive: boolean;
 }
 interface CountRow { id: string; countNumber: string; status: string; notes: string | null; createdAt: string; warehouse: { name: string; code: string }; createdBy: { name: string }; approvedBy: { name: string } | null; _count: { items: number } }
 interface ListData { items: InventoryRow[]; total: number; page: number; pageSize: number; search: string; filter: string; categoryId: string; colourId: string }
-interface Meta { categories: { id: string; name: string }[]; colours: { id: string; name: string }[] }
+interface Meta { categories: { id: string; name: string }[]; colours: { id: string; name: string }[]; locations: { id: string; code: string; description: string | null; warehouse: { code: string; name: string } }[] }
 
-export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust, canCount }: { initial: ListData; counts: CountRow[]; meta: Meta; canStockOut: boolean; canAdjust: boolean; canCount: boolean }) {
+export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust, canCount, canTransfer }: { initial: ListData; counts: CountRow[]; meta: Meta; canStockOut: boolean; canAdjust: boolean; canCount: boolean; canTransfer: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const [search, setSearch] = React.useState(initial.search);
@@ -36,6 +36,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
   const [groupByProduct, setGroupByProduct] = React.useState(true);
   const [stockOut, setStockOut] = React.useState<InventoryRow | null>(null);
   const [adjust, setAdjust] = React.useState<InventoryRow | null>(null);
+  const [transfer, setTransfer] = React.useState<InventoryRow | null>(null);
   const [countOpen, setCountOpen] = React.useState(false);
 
   const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'productName', 'asc');
@@ -175,6 +176,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                           <div className="flex justify-end gap-1">
                             {canStockOut ? <Button size="sm" variant="ghost" onClick={() => setStockOut(v)}><PackageMinus /> Stock out</Button> : null}
                             {canAdjust ? <Button size="sm" variant="ghost" onClick={() => setAdjust(v)}><SlidersHorizontal /> Adjust</Button> : null}
+                            {canTransfer ? <Button size="sm" variant="ghost" onClick={() => setTransfer(v)}><ArrowRightLeft /> Transfer</Button> : null}
                             <Link href="/stock-in" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title="Receive stock"><Plus className="h-3.5 w-3.5" /> Receive</Link>
                             {!canStockOut && !canAdjust ? <span className="text-xs text-neutral-400">View only</span> : null}
                           </div>
@@ -224,6 +226,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                     <div className="flex justify-end gap-1">
                       {canStockOut ? <Button size="sm" variant="ghost" onClick={() => setStockOut(v)}><PackageMinus /> Stock out</Button> : null}
                       {canAdjust ? <Button size="sm" variant="ghost" onClick={() => setAdjust(v)}><SlidersHorizontal /> Adjust</Button> : null}
+                      {canTransfer ? <Button size="sm" variant="ghost" onClick={() => setTransfer(v)}><ArrowRightLeft /> Transfer</Button> : null}
                       <Link href="/stock-in" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title="Receive stock"><Plus className="h-3.5 w-3.5" /> Receive</Link>
                       {!canStockOut && !canAdjust ? <span className="text-xs text-neutral-400">View only</span> : null}
                     </div>
@@ -276,6 +279,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
 
       {stockOut ? <StockOutDialog key={stockOut.id} variant={stockOut} onClose={() => setStockOut(null)} onDone={(msg) => { toast(msg, 'success'); setStockOut(null); router.refresh(); }} /> : null}
       {adjust ? <AdjustmentDialog key={adjust.id} variant={adjust} onClose={() => setAdjust(null)} onDone={(msg) => { toast(msg, 'success'); setAdjust(null); router.refresh(); }} /> : null}
+      {transfer ? <LocationTransferDialog key={transfer.id} variant={transfer} locations={meta.locations} onClose={() => setTransfer(null)} onDone={(msg) => { toast(msg, 'success'); setTransfer(null); router.refresh(); }} /> : null}
       <NewCountDialog open={countOpen} onClose={() => setCountOpen(false)} />
     </div>
   );
@@ -346,6 +350,88 @@ function AdjustmentDialog({ variant, onClose, onDone }: { variant: InventoryRow;
         <Field label="Reason" htmlFor="adj-reason"><Input id="adj-reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Physical count correction, damaged unit…" /></Field>
         <Field label="Notes (optional)" htmlFor="adj-notes"><Textarea id="adj-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={allowNegative} onChange={(e) => setAllowNegative(e.target.checked)} /><span>Allow this adjustment to go below zero / reserved stock (controlled administrator exception). A reason is mandatory.</span></label>
+      </form>
+    </Dialog>
+  );
+}
+
+interface LocationTransferMovement {
+  id: string; type: string; fromLocationId: string | null; toLocationId: string | null; quantity: number; onHandDelta: number; balanceOnHand: number; balanceReserved: number; reason: string | null; notes: string | null; createdAt: string;
+}
+
+function locationLabel(locations: Meta['locations'], id: string | null) {
+  if (!id) return 'Not assigned';
+  const loc = locations.find((l) => l.id === id);
+  if (!loc) return id;
+  return `${loc.warehouse.code} / ${loc.code}${loc.description ? ` (${loc.description})` : ''}`;
+}
+
+function LocationTransferDialog({ variant, locations, onClose, onDone }: { variant: InventoryRow; locations: Meta['locations']; onClose: () => void; onDone: (message: string) => void }) {
+  const defaultDestination = locations.find((l) => l.id !== variant.locationId)?.id ?? '';
+  const [toLocationId, setToLocationId] = React.useState(defaultDestination);
+  const [quantity, setQuantity] = React.useState('');
+  const [reason, setReason] = React.useState('');
+  const [notes, setNotes] = React.useState('');
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [result, setResult] = React.useState<{ message: string; movement: LocationTransferMovement } | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setError('');
+    if (reason.trim().length < 3) { setError('Enter a reason of at least 3 characters.'); return; }
+    const qty = quantity.trim() === '' ? undefined : Number(quantity);
+    if (qty !== undefined && (!Number.isInteger(qty) || qty < 0)) { setError('Quantity must be a whole number of 0 or more.'); return; }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ message: string; movement: LocationTransferMovement }>('/api/inventory/location-transfer', {
+        method: 'POST',
+        json: { variantId: variant.id, toLocationId: toLocationId || null, quantity: qty, reason: reason.trim(), notes: notes.trim() || null },
+      });
+      setResult(res);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Location transfer failed.'); } finally { setBusy(false); }
+  }
+
+  if (result) {
+    const m = result.movement;
+    return (
+      <Dialog open onClose={onClose} title="Location transfer recorded" description={`${variant.productName} · ${variant.sku}`} size="md"
+        footer={<Button onClick={() => { onDone(result.message); }}>Done</Button>}>
+        <div className="space-y-4">
+          <Alert variant="success">{result.message}</Alert>
+          <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm">
+            <p className="font-semibold text-ink">Movement {m.id}</p>
+            <dl className="mt-2 grid grid-cols-1 gap-1 text-neutral-700 sm:grid-cols-2">
+              <div><dt className="text-xs uppercase tracking-wide text-neutral-500">Quantity</dt><dd>{m.quantity}</dd></div>
+              <div><dt className="text-xs uppercase tracking-wide text-neutral-500">From</dt><dd>{locationLabel(locations, m.fromLocationId)}</dd></div>
+              <div><dt className="text-xs uppercase tracking-wide text-neutral-500">To</dt><dd>{locationLabel(locations, m.toLocationId)}</dd></div>
+              <div><dt className="text-xs uppercase tracking-wide text-neutral-500">On hand (unchanged)</dt><dd>{m.balanceOnHand}</dd></div>
+              <div><dt className="text-xs uppercase tracking-wide text-neutral-500">Reserved (unchanged)</dt><dd>{m.balanceReserved}</dd></div>
+            </dl>
+            {m.reason ? <p className="mt-2 text-xs text-neutral-500">Reason: {m.reason}</p> : null}
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Dialog open onClose={onClose} title="Transfer stock location" description={`${variant.productName} · ${variant.sku}`} size="sm"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="transfer-form" loading={busy}><ArrowRightLeft /> Transfer</Button></>}>
+      <form id="transfer-form" onSubmit={submit} className="space-y-4">
+        {error ? <Alert variant="error">{error}</Alert> : null}
+        <div className="rounded-lg bg-neutral-50 px-3.5 py-2.5 text-sm">Current location <strong>{variant.location ?? 'Not assigned'}</strong> · On hand <strong>{variant.onHand}</strong> · Reserved <strong>{variant.reserved}</strong></div>
+        <Field label="Destination location" htmlFor="tr-dest">
+          <Select id="tr-dest" value={toLocationId} onChange={(e) => setToLocationId(e.target.value)}>
+            {variant.locationId ? <option value="">No location (clear)</option> : null}
+            {locations
+              .filter((l) => l.id !== variant.locationId)
+              .map((l) => <option key={l.id} value={l.id}>{l.warehouse.code} / {l.code}{l.description ? ` — ${l.description}` : ''}</option>)}
+          </Select>
+        </Field>
+        <Field label="Quantity (optional)" htmlFor="tr-qty" hint="Leave blank to transfer all on-hand stock."><Input id="tr-qty" type="number" min={0} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder={String(variant.onHand)} /></Field>
+        <Field label="Reason" htmlFor="tr-reason"><Input id="tr-reason" required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Move stock to new rack" /></Field>
+        <Field label="Notes (optional)" htmlFor="tr-notes"><Textarea id="tr-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        <p className="text-xs leading-relaxed text-neutral-500">Stock quantities do not change. Only the storage location changes, and one immutable TRANSFER movement is written.</p>
       </form>
     </Dialog>
   );
