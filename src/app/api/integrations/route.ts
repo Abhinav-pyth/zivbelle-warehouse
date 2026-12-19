@@ -5,12 +5,15 @@ import { jsonError } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { getShippingAdapter, providerConfigured, SHIPPING_ADAPTERS } from '@/lib/shipping-adapter';
 import { flipkartConfigured, getFlipkartSyncState } from '@/lib/flipkart';
+import { getMarketplaceSyncStatus } from '@/lib/marketplace-sync';
+import { getMarketplaceAdapter } from '@/lib/marketplace-adapter';
 
 export async function GET(request: Request) {
   try {
     await requireApiUser(request, { permission: 'integrations.manage', roles: ['ADMIN'] });
     const configs = await prisma.integrationConfig.findMany({ orderBy: { key: 'asc' } });
     const syncState = await getFlipkartSyncState();
+    const syncStatus = await getMarketplaceSyncStatus();
     const items = configs.map((c) => {
       const adapter = getShippingAdapter(c.key);
       let canEnable = true;
@@ -28,6 +31,11 @@ export async function GET(request: Request) {
         statusNote = flipkartConfigured()
           ? 'Live order sync is configured. Use Sync Flipkart orders to pull orders.'
           : 'Set FLIPKART_APP_ID and FLIPKART_APP_SECRET in the server .env to enable live sync. CSV import and manual entry also work.';
+      } else if (getMarketplaceAdapter(c.key)) {
+        const ma = getMarketplaceAdapter(c.key)!;
+        statusNote = ma.provider === 'api'
+          ? (flipkartConfigured() ? 'Live order sync is configured. Use Sync to pull orders.' : 'Set the marketplace API credentials in the server .env to enable live sync. CSV import and manual entry also work.')
+          : 'CSV/Excel import and manual entry are available.';
       } else if (c.provider === 'csv') {
         statusNote = 'CSV/Excel import and manual entry are available.';
       }
@@ -37,14 +45,15 @@ export async function GET(request: Request) {
         statusNote,
         adapterRegistered: Boolean(adapter),
         availableAdapters: Object.keys(SHIPPING_ADAPTERS),
-        liveSyncConfigured: c.key === 'flipkart' ? flipkartConfigured() : false,
-        lastSyncAt: c.key === 'flipkart' ? syncState.lastSyncAt : null,
-        lastSyncSummary: c.key === 'flipkart' ? syncState.lastSyncSummary : null,
+        liveSyncConfigured: getMarketplaceAdapter(c.key)?.provider === 'api' ? flipkartConfigured() : false,
+        lastSyncAt: getMarketplaceAdapter(c.key)?.provider === 'api' ? syncState.lastSyncAt : null,
+        lastSyncSummary: getMarketplaceAdapter(c.key)?.provider === 'api' ? syncState.lastSyncSummary : null,
       };
     });
     return NextResponse.json(serialize({
       items,
       website: { webhookPath: '/api/webhooks/orders', secretConfigured: Boolean(process.env.WEBSITE_WEBHOOK_SECRET) },
+      syncStatus,
     }));
   } catch (error) {
     return jsonError(error);

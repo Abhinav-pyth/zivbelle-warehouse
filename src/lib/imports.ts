@@ -249,7 +249,7 @@ export async function importOrders(rows: Record<string, string>[], user: Session
         throw new Error('externalOrderId is required in CSV import (used for duplicate detection).');
       }
       const channel = await prisma.salesChannel.findUnique({ where: { code: channelCode } });
-      if (!channel) throw new Error(`Unknown sales channel "${channelCode}". Use WEBSITE, MEESHO, AMAZON, FLIPKART or OTHER.`);
+      if (!channel) throw new Error(`Unknown sales channel "${channelCode}". Use WEBSITE, MEESHO, AMAZON, MYNTRA, FLIPKART or OTHER.`);
       const existing = await prisma.order.findUnique({ where: { channelId_externalOrderId: { channelId: channel.id, externalOrderId } } });
       if (existing) {
         result.duplicates += 1;

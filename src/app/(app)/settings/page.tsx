@@ -4,7 +4,9 @@ import { requirePageAdmin } from '@/lib/auth';
 import { getSkuSettings } from '@/lib/products';
 import { serialize } from '@/lib/utils';
 import { getShippingAdapter, providerConfigured, SHIPPING_ADAPTERS } from '@/lib/shipping-adapter';
+import { getMarketplaceSyncStatus } from '@/lib/marketplace-sync';
 import { flipkartConfigured, getFlipkartSyncState } from '@/lib/flipkart';
+import { getMarketplaceAdapter } from '@/lib/marketplace-adapter';
 import { listBackups } from '@/lib/backup';
 import { getOnedriveStatus } from '@/lib/onedrive';
 import { getAppConfig } from '@/lib/app-config-server';
@@ -72,20 +74,27 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     } else if (c.provider === 'shiprocket') {
       canEnable = Boolean(adapter && providerConfigured(adapter));
       statusNote = adapter ? (providerConfigured(adapter) ? 'Provider credentials are configured.' : 'Provider credentials are missing.') : 'No provider adapter is installed. Upload courier PDFs or implement the adapter contract.';
+    } else if (getMarketplaceAdapter(c.key)?.provider === 'api') {
+      canEnable = true;
+      statusNote = flipkartConfigured()
+        ? 'Live order sync is configured. Use Sync orders to pull orders.'
+        : 'Set the marketplace API credentials in the server .env to enable live sync. CSV import and manual entry also work.';
     } else if (c.key === 'flipkart') {
       canEnable = true;
       statusNote = flipkartConfigured()
         ? 'Live order sync is configured. Use Sync Flipkart orders to pull orders.'
         : 'Set FLIPKART_APP_ID and FLIPKART_APP_SECRET in the server .env to enable live sync. CSV import and manual entry also work.';
+    } else if (getMarketplaceAdapter(c.key)) {
+      statusNote = 'CSV/Excel import and manual entry are available.';
     } else if (c.provider === 'csv') {
       statusNote = 'CSV/Excel import and manual entry are available.';
     }
     return {
       id: c.id, key: c.key, name: c.name, provider: c.provider, isEnabled: c.isEnabled, canEnable, statusNote,
       adapterRegistered: Boolean(adapter),
-      liveSyncConfigured: c.key === 'flipkart' ? flipkartConfigured() : false,
-      lastSyncAt: c.key === 'flipkart' ? syncState.lastSyncAt : null,
-      lastSyncSummary: c.key === 'flipkart' ? syncState.lastSyncSummary : null,
+      liveSyncConfigured: getMarketplaceAdapter(c.key)?.provider === 'api' ? flipkartConfigured() : false,
+      lastSyncAt: getMarketplaceAdapter(c.key)?.provider === 'api' ? syncState.lastSyncAt : null,
+      lastSyncSummary: getMarketplaceAdapter(c.key)?.provider === 'api' ? syncState.lastSyncSummary : null,
     };
   });
 
@@ -104,6 +113,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         availableAdapters: Object.keys(SHIPPING_ADAPTERS),
         backups,
         flipkartRecent,
+        syncStatus: await getMarketplaceSyncStatus(),
       })}
     />
   );

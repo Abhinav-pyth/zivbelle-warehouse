@@ -114,6 +114,7 @@ async function main() {
     { code: 'WEBSITE', name: 'Zivbelle Website', requiresExternalId: false },
     { code: 'MEESHO', name: 'Meesho', requiresExternalId: true },
     { code: 'AMAZON', name: 'Amazon', requiresExternalId: true },
+    { code: 'MYNTRA', name: 'Myntra', requiresExternalId: true },
     { code: 'FLIPKART', name: 'Flipkart', requiresExternalId: true },
     { code: 'OTHER', name: 'Other Marketplace', requiresExternalId: false },
   ];
@@ -168,6 +169,11 @@ async function main() {
     where: { key: 'amazon' },
     update: {},
     create: { key: 'amazon', name: 'Amazon Order Import', provider: 'csv', isEnabled: true, config: { mode: 'CSV import + manual entry' } },
+  });
+  await prisma.integrationConfig.upsert({
+    where: { key: 'myntra' },
+    update: {},
+    create: { key: 'myntra', name: 'Myntra Order Import', provider: 'csv', isEnabled: true, config: { mode: 'CSV import + manual entry' } },
   });
   await prisma.integrationConfig.upsert({
     where: { key: 'flipkart' },

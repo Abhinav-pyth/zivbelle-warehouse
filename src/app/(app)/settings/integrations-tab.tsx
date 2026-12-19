@@ -11,7 +11,7 @@ import { apiFetch } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
 import type { FlipkartLog, IntegrationRow } from './settings-types';
 
-export function IntegrationsTab({ initial, website, availableAdapters, flipkartRecent }: { initial: IntegrationRow[]; website: { webhookPath: string; secretConfigured: boolean }; availableAdapters: string[]; flipkartRecent: FlipkartLog[] }) {
+export function IntegrationsTab({ initial, website, availableAdapters, flipkartRecent, syncStatus }: { initial: IntegrationRow[]; website: { webhookPath: string; secretConfigured: boolean }; availableAdapters: string[]; flipkartRecent: FlipkartLog[]; syncStatus?: { key: string; name: string; channelCode: string; provider: string; configured: boolean; enabled: boolean; lastSyncAt: string | null; lastSyncSummary: string | null }[] }) {
   const router = useRouter();
   const { toast } = useToast();
   const [items, setItems] = React.useState(initial);
@@ -51,6 +51,21 @@ export function IntegrationsTab({ initial, website, availableAdapters, flipkartR
           <p><span className="text-neutral-500">Authentication header:</span> <span className="font-mono text-xs font-semibold">x-webhook-secret</span> — {website.secretConfigured ? <Badge variant="success">WEBSITE_WEBHOOK_SECRET is set</Badge> : <Badge variant="danger">WEBSITE_WEBHOOK_SECRET is missing</Badge>}</p>
           <p><span className="text-neutral-500">Idempotency header:</span> <span className="font-mono text-xs font-semibold">x-idempotency-key</span> — send the same key when retrying; a repeated key returns the existing order and never creates a duplicate.</p>
           <p className="text-xs leading-relaxed text-neutral-500">The payload format is documented in docs/API.md. The integration also needs the “Zivbelle Website Order Webhook” switch below to be enabled.</p>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>Sync status</CardTitle><CardDescription>Single view of marketplace sync state.</CardDescription></CardHeader>
+        <CardContent className="space-y-2.5">
+          {(syncStatus ?? []).map((s) => (
+            <div key={s.key} className="flex flex-col gap-1 rounded-xl border border-neutral-200 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">{s.name} <Badge variant="outline">{s.provider}</Badge></p>
+                <p className="mt-1 text-xs text-neutral-500">{s.configured ? 'Configured' : 'Not configured'} · {s.enabled ? 'Enabled' : 'Disabled'}</p>
+                {s.lastSyncAt ? <p className="mt-1 text-xs text-neutral-500">Last sync: {formatDate(s.lastSyncAt, true)}{s.lastSyncSummary ? ` — ${s.lastSyncSummary}` : ''}</p> : <p className="mt-1 text-xs text-neutral-500">{s.lastSyncSummary}</p>}
+              </div>
+            </div>
+          ))}
+          {(!syncStatus || syncStatus.length === 0) ? <p className="text-xs text-neutral-500">No marketplace adapters registered.</p> : null}
         </CardContent>
       </Card>
       <Card>

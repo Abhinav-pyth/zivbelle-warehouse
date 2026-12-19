@@ -11,5 +11,5 @@ export interface LogRow { id: string; createdAt: string; user: { name: string; e
 export interface InitialData {
   users: UserRow[]; skuRules: import('@/lib/sku').SkuSettings; companyInfo: CompanyInfo; categories: { id: string; name: string; code: string }[]; colours: { id: string; name: string; code: string }[];
   integrations: IntegrationRow[]; website: { webhookPath: string; secretConfigured: boolean }; logs: LogRow[]; availableAdapters: string[];
-  backups: string[]; flipkartRecent: FlipkartLog[];
+  backups: string[]; flipkartRecent: FlipkartLog[]; syncStatus?: { key: string; name: string; channelCode: string; provider: string; configured: boolean; enabled: boolean; lastSyncAt: string | null; lastSyncSummary: string | null }[];
 }

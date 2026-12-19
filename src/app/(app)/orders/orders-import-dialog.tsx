@@ -36,7 +36,7 @@ export function OrdersImportDialog({ open, onClose, onImported }: { open: boolea
       <form onSubmit={upload} className="space-y-4">
         {error ? <Alert variant="error">{error}</Alert> : null}
         <Alert variant="info" title="File format">
-          Columns: channel (WEBSITE, MEESHO, AMAZON, FLIPKART, OTHER), externalOrderId, orderDate, customerName, phone, email, addressLine1, addressLine2, city, state, pincode, sku, quantity, unitPrice, paymentStatus, shippingCharges, discount, notes. One row = one order item. Rows with the same channel and externalOrderId are grouped into one order. externalOrderId is required and is used to detect duplicates. &quot;Paid&quot; or &quot;COD&quot; prepaid orders use paymentStatus PAID/COD; nothing is paid automatically.
+          Columns: channel (WEBSITE, MEESHO, AMAZON, MYNTRA, FLIPKART, OTHER), externalOrderId, orderDate, customerName, phone, email, addressLine1, addressLine2, city, state, pincode, sku, quantity, unitPrice, paymentStatus, shippingCharges, discount, notes. One row = one order item. Rows with the same channel and externalOrderId are grouped into one order. externalOrderId is required and is used to detect duplicates. &quot;Paid&quot; or &quot;COD&quot; prepaid orders use paymentStatus PAID/COD; nothing is paid automatically.
         </Alert>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- API file download, not a page */}
         <a href="/api/orders/import/template" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink underline underline-offset-2"><Download className="h-4 w-4" /> Download CSV template</a>
