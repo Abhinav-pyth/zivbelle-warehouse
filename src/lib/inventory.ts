@@ -1,4 +1,4 @@
-import { Prisma, MovementType, type InventoryBalance, type InventoryMovement, type RoleCode, type WarehouseLocation } from '@prisma/client';
+import { Prisma, MovementType, type InventoryBalance, type InventoryMovement, type RoleCode } from '@prisma/client';
 import { ApiError } from './http';
 
 type Tx = Prisma.TransactionClient;

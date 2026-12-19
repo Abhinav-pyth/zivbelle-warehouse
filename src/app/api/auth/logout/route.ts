@@ -5,7 +5,7 @@ import { jsonError } from '@/lib/http';
 import { auditSafe } from '@/lib/audit';
 import { prisma } from '@/lib/db';
 
-export async function POST(request: Request) {
+export async function POST() {
   try {
     const store = await cookies();
     const token = store.get(SESSION_COOKIE)?.value;

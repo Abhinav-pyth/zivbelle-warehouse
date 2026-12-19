@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { prisma } from '@/lib/db';
 import { getDashboardData, parseDateRange } from '@/lib/dashboard';
 import { createProduct } from '@/lib/products';
 import { resetDatabase, seedBase } from './helpers';

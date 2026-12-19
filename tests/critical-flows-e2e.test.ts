@@ -145,7 +145,7 @@ describe('critical flow: access control and session boundaries', () => {
 
     // Admin signs in, then signs out. The old session must stop working.
     await signIn('admin@test.local');
-    const logout = await logoutRoute(post('/api/auth/logout', {}));
+    const logout = await logoutRoute();
     expect(logout.status).toBe(200);
     const afterLogout = await inventoryRoute(get('/api/inventory'));
     expect(afterLogout.status).toBe(401);

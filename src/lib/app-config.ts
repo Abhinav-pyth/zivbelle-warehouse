@@ -12,7 +12,7 @@ export type GroupKey = (typeof MENU_GROUPS)[number]['key'];
 export const MENU_KEYS = [
   'dashboard', 'overview', 'contacts', 'documents',
   'products', 'manufacturers', 'variants', 'barcodes', 'scanner', 'inventory', 'stock-in',
-  'orders', 'picking', 'returns', 'shipping',
+  'orders', 'customers', 'picking', 'returns', 'shipping',
   'suppliers', 'accounts', 'reports',
   'printer', 'audit', 'settings', 'tutorial',
 ] as const;
@@ -40,6 +40,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { key: 'inventory', group: 'inventory', label: 'Inventory', href: '/inventory', permission: 'inventory.read' },
   { key: 'stock-in', group: 'inventory', label: 'Purchase / Stock In', href: '/stock-in', permission: 'inventory.receive' },
   { key: 'orders', group: 'sales', label: 'Orders', href: '/orders', permission: 'orders.read' },
+  { key: 'customers', group: 'sales', label: 'Customers', href: '/customers', permission: 'customers.read' },
   { key: 'picking', group: 'sales', label: 'Picking & Packing', href: '/picking', permission: 'orders.read' },
   { key: 'returns', group: 'sales', label: 'Returns', href: '/returns', permission: 'returns.read' },
   { key: 'shipping', group: 'sales', label: 'Shipping Labels', href: '/shipping', permission: 'shipping.read' },

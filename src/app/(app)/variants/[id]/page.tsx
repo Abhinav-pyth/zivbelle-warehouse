@@ -62,7 +62,7 @@ export default async function VariantDetailPage({ params }: { params: Promise<{ 
             <table className="data-table">
               <thead><tr><th>Format</th><th>Value</th><th>Print count</th><th>Last printed</th></tr></thead>
               <tbody>
-                {v.barcodes.map((b: any) => (
+                {v.barcodes.map((b) => (
                   <tr key={b.id}>
                     <td>{b.format}</td>
                     <td className="font-mono text-xs">{b.value}</td>

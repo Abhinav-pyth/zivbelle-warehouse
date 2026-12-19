@@ -130,7 +130,7 @@ describe('TEST 5: picking, packing and dispatch verification', () => {
 
     await reserveOrder(order.id, fx.manager);
     await expectApiError(() => pickOrderItem(order.id, wrongSku, fx.staff, 1), 'WRONG_SKU', 400);
-    let fresh = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { items: true } });
+    const fresh = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { items: true } });
     expect(fresh.status).toBe('CONFIRMED');
     expect(fresh.items[0].pickedQty).toBe(0);
 

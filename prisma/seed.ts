@@ -27,6 +27,8 @@ async function main() {
     ['inventory.adjust', 'Record stock adjustments'],
     ['inventory.count', 'Create and submit stock counts'],
     ['inventory.count.approve', 'Approve stock counts'],
+    ['customers.read', 'View customers'],
+    ['customers.write', 'Manage customer notes and follow-ups'],
     ['orders.read', 'View orders'],
     ['orders.write', 'Create and edit orders'],
     ['orders.pick', 'Pick order items'],

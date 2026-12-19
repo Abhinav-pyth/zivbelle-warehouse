@@ -36,13 +36,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ sku:
       });
     }
 
-    const disposition = (ext: string, type: string) =>
+    const disposition = (ext: string) =>
       `${download ? 'attachment' : 'inline'}; filename="${slugSafeFileName(variant.sku)}-${symbology}.${ext}"`;
 
     if (output === 'svg') {
       const svg = await renderBarcodeSvg(variant.barcodeValue, { symbology });
       return new Response(svg, {
-        headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Content-Disposition': disposition('svg', 'image/svg+xml'), 'Cache-Control': 'private, max-age=300' },
+        headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Content-Disposition': disposition('svg'), 'Cache-Control': 'private, max-age=300' },
       });
     }
     if (output === 'pdf') {
@@ -51,13 +51,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ sku:
         productName: variant.product.name, colour: variant.colour.name, size: variant.size.label, sku: variant.sku,
       }]);
       return new Response(Buffer.from(pdf), {
-        headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': disposition('pdf', 'application/pdf') },
+        headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': disposition('pdf') },
       });
     }
     if (output !== 'png') throw new ApiError(422, 'output must be png, svg or pdf.', 'INVALID_OUTPUT');
     const png = await renderBarcodePng(variant.barcodeValue, { symbology, scale: symbology === 'qrcode' ? 4 : 3 });
     return new Response(new Uint8Array(png), {
-      headers: { 'Content-Type': 'image/png', 'Content-Disposition': disposition('png', 'image/png'), 'Cache-Control': 'private, max-age=300' },
+      headers: { 'Content-Type': 'image/png', 'Content-Disposition': disposition('png'), 'Cache-Control': 'private, max-age=300' },
     });
   } catch (error) {
     if (error instanceof Error && !(error instanceof ApiError) && /EAN-13|GTIN|barcode value|Barcode value|characters/i.test(error.message)) {

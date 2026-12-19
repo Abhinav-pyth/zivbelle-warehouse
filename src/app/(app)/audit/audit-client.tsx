@@ -11,7 +11,6 @@ import { apiFetch } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
-import { cn } from '@/lib/utils';
 
 interface LogRow {
   id: string; createdAt: string; action: string; entityType: string; entityId: string | null;

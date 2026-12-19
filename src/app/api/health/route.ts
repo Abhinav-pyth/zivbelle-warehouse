@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { logger } from '@/lib/logger';
+import { APP_VERSION } from '@/lib/version';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export async function GET() {
       {
         status: 'ok',
         database: 'ok',
-        version: process.env.npm_package_version ?? 'unknown',
+        version: APP_VERSION,
         uptimeSeconds: Math.round(process.uptime()),
         responseTimeMs: Date.now() - startedAt,
         time: new Date().toISOString(),

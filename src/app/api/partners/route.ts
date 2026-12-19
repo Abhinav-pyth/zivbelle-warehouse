@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
-import { ApiError, jsonError, readJson, parseSearchParams } from '@/lib/http';
+import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { requireApiUser } from '@/lib/auth';
 import { auditSafe } from '@/lib/audit';
 

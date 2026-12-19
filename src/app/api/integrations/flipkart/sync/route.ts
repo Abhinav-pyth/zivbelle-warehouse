@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireApiUser } from '@/lib/auth';
-import { ApiError, jsonError, readJson } from '@/lib/http';
+import { ApiError, jsonError } from '@/lib/http';
 import { syncFlipkartOrders } from '@/lib/flipkart';
 
 export const maxDuration = 120;

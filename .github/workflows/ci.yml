@@ -36,6 +36,6 @@ jobs:
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npm run typecheck
-      - run: npx eslint src tests --max-warnings 0 || true
+      - run: npx eslint src tests --max-warnings 0
       - run: npm test
       - run: npm run build

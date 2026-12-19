@@ -1,6 +1,7 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/db';
 import { logger } from '@/lib/logger';
+import { APP_VERSION } from '@/lib/version';
 import { GET as health } from '@/app/api/health/route';
 
 afterEach(() => {
@@ -19,7 +20,7 @@ describe('health endpoint', () => {
     const body = (await response.json()) as Record<string, unknown>;
     expect(body.status).toBe('ok');
     expect(body.database).toBe('ok');
-    expect(typeof body.version).toBe('string');
+    expect(body.version).toBe(APP_VERSION);
     expect(typeof body.uptimeSeconds).toBe('number');
     expect(typeof body.responseTimeMs).toBe('number');
     expect(typeof body.time).toBe('string');

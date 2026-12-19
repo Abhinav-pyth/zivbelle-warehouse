@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3, Barcode, Bell, Building2, CalendarDays, ClipboardCheck, Factory, FolderOpen, Gauge, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu, Package,
-  PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Warehouse, X, History,
+  PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X, History,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import { buildMenu, type AppConfig, type MenuKey } from '@/lib/app-config';
 import { cn } from '@/lib/utils';
 import { useTour } from '@/hooks/use-tour';
 import { TOUR_STEPS } from '@/lib/tour-steps';
+import { APP_VERSION } from '@/lib/version';
 
 const ProductTour = dynamic(() => import('@/components/product-tour').then((m) => m.ProductTour), {
   ssr: false,
@@ -38,6 +39,7 @@ const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> =
   inventory: Warehouse,
   'stock-in': PackagePlus,
   orders: ShoppingCart,
+  customers: Users,
   picking: ClipboardCheck,
   returns: Undo2,
   shipping: Truck,
@@ -210,7 +212,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
       </nav>
       <div className={cn('border-t border-white/10 py-4', isCollapsed ? 'px-2' : 'px-4')}>
         {isCollapsed ? (
-          <div title={`${user.name} · ${user.roleName}`} className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-white text-xs font-bold text-ink">{user.name.slice(0, 2).toUpperCase()}</div>
+          <div title={`${user.name} · ${user.roleName} · v${APP_VERSION}`} className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-white text-xs font-bold text-ink">{user.name.slice(0, 2).toUpperCase()}</div>
         ) : (
           <>
             <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-3">
@@ -221,6 +223,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
               </div>
             </div>
             {footerNote ? <p className="mt-3 px-1 text-[10px] leading-relaxed tracking-wide text-neutral-500">{footerNote}</p> : null}
+            <p className="mt-1 px-1 text-[10px] font-medium tracking-wide text-neutral-500">Version {APP_VERSION}</p>
           </>
         )}
       </div>

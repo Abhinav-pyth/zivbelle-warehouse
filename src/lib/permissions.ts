@@ -12,6 +12,8 @@ export const PERMISSIONS = [
   'inventory.adjust',
   'inventory.count',
   'inventory.count.approve',
+  'customers.read',
+  'customers.write',
   'orders.read',
   'orders.write',
   'orders.pick',
@@ -51,6 +53,7 @@ const STAFF: PermissionCode[] = [
   'inventory.receive',
   'inventory.stockout',
   'inventory.count',
+  'customers.read',
   'orders.read',
   'orders.pick',
   'orders.pack',
@@ -68,6 +71,7 @@ const MANAGER: PermissionCode[] = [
   'variants.write',
   'inventory.adjust',
   'inventory.count.approve',
+  'customers.write',
   'orders.write',
   'orders.dispatch',
   'orders.cancel',
@@ -82,7 +86,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
   ADMIN: [...PERMISSIONS],
   WAREHOUSE_MANAGER: MANAGER,
   WAREHOUSE_STAFF: STAFF,
-  ACCOUNTANT: ['reports.read', 'reports.financial', 'orders.read', 'returns.read', 'suppliers.read'],
+  ACCOUNTANT: ['reports.read', 'reports.financial', 'customers.read', 'orders.read', 'returns.read', 'suppliers.read'],
 };
 
 export function can(role: RoleCode | undefined | null, permission: PermissionCode) {

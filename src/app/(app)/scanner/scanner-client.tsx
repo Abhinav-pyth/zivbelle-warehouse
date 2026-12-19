@@ -4,7 +4,7 @@ import * as React from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
-  AlertTriangle, Boxes, Camera, CheckCircle2, ClipboardCheck, ListChecks, MapPin, Package, PackageCheck,
+  AlertTriangle, Camera, CheckCircle2, ClipboardCheck, ListChecks, MapPin, Package, PackageCheck,
   PackageMinus, PackagePlus, ScanLine, Search, Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,7 @@ import { Field, Input, Select } from '@/components/ui/form';
 import { Spinner } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, ClientApiError } from '@/lib/client';
-import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import { cn, formatCurrency } from '@/lib/utils';
 
 const CameraScannerDialog = dynamic(() => import('@/components/scanner/camera-scanner-dialog').then((m) => m.CameraScannerDialog), {
   ssr: false,

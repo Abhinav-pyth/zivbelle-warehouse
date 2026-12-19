@@ -6,8 +6,6 @@ import { serialize } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
-type SearchItem = { id: string; title: string; subtitle?: string; href: string };
-
 export async function GET(request: Request) {
   try {
     await requireApiUser(request);
@@ -29,7 +27,7 @@ export async function GET(request: Request) {
       { title: 'Products', items: products.map((p) => ({ id: p.id, title: p.name, subtitle: p.productCode, href: `/products` })) },
       { title: 'SKUs', items: variants.map((v) => ({ id: v.id, title: v.sku, subtitle: v.product.name, href: `/variants` })) },
       { title: 'Orders', items: orders.map((o) => ({ id: o.id, title: o.orderNumber, subtitle: o.customer.name, href: `/orders` })) },
-      { title: 'Customers', items: customers.map((c) => ({ id: c.id, title: c.name, subtitle: c.email ?? c.phone ?? '', href: `/orders` })) },
+      { title: 'Customers', items: customers.map((c) => ({ id: c.id, title: c.name, subtitle: c.email ?? c.phone ?? '', href: `/customers/${c.id}` })) },
       { title: 'Suppliers', items: suppliers.map((s) => ({ id: s.id, title: s.name, subtitle: s.contactPerson ?? '', href: `/suppliers` })) },
       { title: 'Manufacturers', items: manufacturers.map((m) => ({ id: m.id, title: m.name, subtitle: m.contactPerson ?? '', href: `/manufacturers` })) },
       { title: 'Important contacts', items: contacts.map((c) => ({ id: c.id, title: c.name, subtitle: [c.role, c.company].filter(Boolean).join(' · '), href: `/contacts` })) },

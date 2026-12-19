@@ -12,7 +12,6 @@ import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
-import { cn } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader } from '@/components/ui/table-sort';
 
@@ -132,11 +131,14 @@ function ManufacturerFormDialog({ manufacturer, onClose, onSaved }: { manufactur
 function money(n: number) { return `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 function day(d: string | null | undefined) { return d ? new Date(d).toLocaleDateString('en-IN') : '—'; }
 
+interface PaymentRow { id: string; spentOn: string; amount: number | string; bankAccountName: string | null; transactionId: string | null; paidBy: string | null; notes: string | null }
+interface BankAccountOption { id: string; bankName: string; accountNumber: string }
+
 function ManufacturerPaymentsDialog({ manufacturer, onClose }: { manufacturer: ManufacturerRow; onClose: () => void }) {
   const { toast } = useToast();
   const router = useRouter();
-  const [payments, setPayments] = React.useState<any[] | null>(null);
-  const [bankAccounts, setBankAccounts] = React.useState<any[]>([]);
+  const [payments, setPayments] = React.useState<PaymentRow[] | null>(null);
+  const [bankAccounts, setBankAccounts] = React.useState<BankAccountOption[]>([]);
   const [error, setError] = React.useState('');
   const [amount, setAmount] = React.useState('');
   const [bankAccountId, setBankAccountId] = React.useState('');
@@ -150,17 +152,19 @@ function ManufacturerPaymentsDialog({ manufacturer, onClose }: { manufacturer: M
     setError('');
     try {
       const [p, b] = await Promise.all([
-        apiFetch<{ items: any[] }>(`/api/expenses?manufacturerId=${manufacturer.id}`),
-        apiFetch<{ items: any[] }>('/api/bank-accounts'),
+        apiFetch<{ items: PaymentRow[] }>(`/api/expenses?manufacturerId=${manufacturer.id}`),
+        apiFetch<{ items: BankAccountOption[] }>('/api/bank-accounts'),
       ]);
       setPayments(p.items);
       setBankAccounts(b.items);
       if (b.items.length && !bankAccountId) {
-        const hdfc = b.items.find((x: any) => /hdfc/i.test(x.bankName ?? ''));
+        const hdfc = b.items.find((x) => /hdfc/i.test(x.bankName ?? ''));
         setBankAccountId((hdfc ?? b.items[0]).id);
       }
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load payments.'); }
   }
+  // Reload only when the selected manufacturer changes; submit() calls load() after saving.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useEffect(() => { void load(); }, [manufacturer.id]);
 
   async function submit(e: React.FormEvent) {
@@ -224,7 +228,7 @@ function ManufacturerPaymentsDialog({ manufacturer, onClose }: { manufacturer: M
           <p className="text-sm font-semibold">Record a new payment</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Amount paid (Rs.)" htmlFor="mfg-pay-amount"><Input id="mfg-pay-amount" type="number" step="0.01" min="0" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
-            <Field label="Paid from" htmlFor="mfg-pay-bank"><Select id="mfg-pay-bank" value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)}><option value="">Cash / not linked</option>{bankAccounts.map((b: any) => <option key={b.id} value={b.id}>{b.bankName} · {b.accountNumber}</option>)}</Select></Field>
+            <Field label="Paid from" htmlFor="mfg-pay-bank"><Select id="mfg-pay-bank" value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)}><option value="">Cash / not linked</option>{bankAccounts.map((b) => <option key={b.id} value={b.id}>{b.bankName} · {b.accountNumber}</option>)}</Select></Field>
             <Field label="Transaction ID" htmlFor="mfg-pay-txn"><Input id="mfg-pay-txn" value={transactionId} onChange={(e) => setTransactionId(e.target.value)} placeholder="Bank ref / UPI txn id" /></Field>
             <Field label="Date" htmlFor="mfg-pay-date"><Input id="mfg-pay-date" type="date" value={spentOn} onChange={(e) => setSpentOn(e.target.value)} /></Field>
             <Field label="Paid by" htmlFor="mfg-pay-by"><Input id="mfg-pay-by" value={paidBy} onChange={(e) => setPaidBy(e.target.value)} placeholder="Partner or business" /></Field>

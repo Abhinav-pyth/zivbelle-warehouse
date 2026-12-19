@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { ApiError } from './http';
 import { auditSafe } from './audit';
@@ -262,10 +263,11 @@ export async function syncFlipkartOrders(user: SessionUser, opts: { days?: numbe
     existing: summary.existing,
     failed: summary.failed,
   };
+  const stateJson = JSON.parse(JSON.stringify(stateValue)) as Prisma.InputJsonValue;
   await prisma.setting.upsert({
     where: { key: FLIPKART_SYNC_STATE_KEY },
-    update: { value: stateValue as any, updatedById: user.id },
-    create: { key: FLIPKART_SYNC_STATE_KEY, value: stateValue as any, updatedById: user.id },
+    update: { value: stateJson, updatedById: user.id },
+    create: { key: FLIPKART_SYNC_STATE_KEY, value: stateJson, updatedById: user.id },
   });
   await auditSafe({
     userId: user.id,

@@ -1,4 +1,3 @@
-import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
 import { ApiError, jsonError } from '@/lib/http';

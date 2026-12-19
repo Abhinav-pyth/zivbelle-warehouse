@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { requireApiUser, verifyPassword, hashPassword, createSession, sessionCookieOptions, SESSION_COOKIE } from '@/lib/auth';

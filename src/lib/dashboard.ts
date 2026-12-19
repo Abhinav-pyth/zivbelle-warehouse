@@ -1,4 +1,5 @@
 import { prisma } from './db';
+import { getDueFollowUps } from './customers';
 
 export interface DateRange {
   from: Date;
@@ -212,6 +213,8 @@ export async function getDashboardData(range: DateRange) {
       ageDays: order.ageDays,
     }));
 
+  const dueFollowUps = await getDueFollowUps();
+
   return {
     range: { from: range.fromParam, to: range.toParam },
     metrics: {
@@ -232,6 +235,7 @@ export async function getDashboardData(range: DateRange) {
       stuckOrdersTotal,
       pendingInspection,
       openReturns,
+      followUpsDueToday: dueFollowUps.count,
     },
     charts: {
       ordersByDay,
@@ -242,6 +246,7 @@ export async function getDashboardData(range: DateRange) {
     },
     lowStockItems,
     stuckOrders,
+    followUpsDueToday: dueFollowUps.items,
   };
 }
 

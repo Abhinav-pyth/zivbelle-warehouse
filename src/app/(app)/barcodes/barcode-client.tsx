@@ -7,7 +7,6 @@ import dynamic from 'next/dynamic';
 import { Barcode as BarcodeIcon, CheckSquare, Download, FileDown, Printer, QrCode, Search, Square, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
@@ -45,9 +44,9 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
   const { toast } = useToast();
   const [items, setItems] = React.useState<Variant[]>(initialItems);
   const [search, setSearch] = React.useState(initialSearch);
-  const [page, setPage] = React.useState(initialPage);
+  const [page] = React.useState(initialPage);
   const [pageSize, setPageSize] = React.useState(initialPageSize);
-  const [totalCount, setTotalCount] = React.useState(total);
+  const [totalCount] = React.useState(total);
   const [selected, setSelected] = React.useState<Record<string, SelectedItem>>(() => {
     if (typeof window === 'undefined') return {};
     try { return JSON.parse(window.sessionStorage.getItem('ziv-barcode-selection') || '{}'); } catch { return {}; }
@@ -55,7 +54,6 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
   React.useEffect(() => {
     try { window.sessionStorage.setItem('ziv-barcode-selection', JSON.stringify(selected)); } catch {}
   }, [selected]);
-  const [searching, setSearching] = React.useState(false);
   const [focusedId, setFocusedId] = React.useState<string>(initialItems[0]?.id ?? '');
   const [format, setFormat] = React.useState<Format>('CODE128');
   const [previewLabels, setPreviewLabels] = React.useState<LabelData[]>([]);
@@ -81,19 +79,6 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
     setImgError(false);
     if (format === 'EAN13' && focused && !focused.gtin) setFormat('CODE128');
   }, [focusedId, format, focused, items]);
-
-  async function loadVariants(term: string) {
-    setSearching(true);
-    try {
-      const res = await apiFetch<{ items: Variant[] }>(`/api/variants?search=${encodeURIComponent(term.trim())}&active=true&pageSize=100`);
-      setItems(res.items);
-      if (!res.items.some((v) => v.id === focusedId)) setFocusedId(res.items[0]?.id ?? '');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Search failed.', 'error');
-    } finally {
-      setSearching(false);
-    }
-  }
 
   function navigate(nextPage: number, nextSearch = search, nextPageSize = pageSize) {
     const params = new URLSearchParams();
@@ -230,7 +215,7 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by SKU, barcode or product name" className="pl-9" aria-label="Search variants for barcodes" />
                 </div>
-                <Button type="submit" loading={searching} variant="secondary">Search</Button>
+                <Button type="submit" variant="secondary">Search</Button>
                 {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); navigate(1, '', pageSize); }}>Clear</Button> : null}
               </form>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -389,7 +374,7 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
         }
       >
         <Alert variant="info" className="mb-4" title="Before printing">
-          In the browser print dialog choose the thermal printer (Helett H30CPro), paper size 50 × 25 mm, margins None and scale 100%. Disable browser headers and footers. Labels are shown at actual size below. Load the 50 × 25 mm labels into the printer's inbuilt paper holder before printing.
+          In the browser print dialog choose the thermal printer (Helett H30CPro), paper size 50 × 25 mm, margins None and scale 100%. Disable browser headers and footers. Labels are shown at actual size below. Load the 50 × 25 mm labels into the printer&apos;s inbuilt paper holder before printing.
         </Alert>
         <div className="max-h-[52vh] overflow-auto rounded-xl border border-neutral-200 bg-neutral-100 p-4">
           <div className="flex flex-wrap justify-center gap-3">

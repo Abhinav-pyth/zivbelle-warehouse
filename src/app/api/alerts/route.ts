@@ -16,7 +16,8 @@ export async function GET(request: Request) {
       reorderRequired: data.metrics.reorderRequiredSkus,
       stuckOrders: data.metrics.stuckOrdersTotal,
       pendingInspection: data.metrics.pendingInspection,
-      total: data.metrics.outOfStockSkus + data.metrics.lowStockSkus + data.metrics.stuckOrdersTotal + data.metrics.pendingInspection,
+      followUpsDueToday: data.metrics.followUpsDueToday,
+      total: data.metrics.outOfStockSkus + data.metrics.lowStockSkus + data.metrics.stuckOrdersTotal + data.metrics.pendingInspection + data.metrics.followUpsDueToday,
     });
   } catch (error) {
     return jsonError(error);

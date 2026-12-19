@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { Download, File as FileIcon, FileImage, FileSpreadsheet, FileText, FolderOpen, Landmark, Pencil, Plus, Search, Trash2, Upload, Users } from 'lucide-react';
+import { Download, File as FileIcon, FileImage, FileSpreadsheet, FileText, FolderOpen, Landmark, Pencil, Search, Trash2, Upload, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';

@@ -8,15 +8,13 @@ import { ArrowLeftRight, Building2, Download, ExternalLink, FileText, HandCoins,
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select, Textarea } from '@/components/ui/form';
-import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { Input, Select } from '@/components/ui/form';
+import { EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
-import { apiFetch, apiUpload } from '@/lib/client';
+import { apiFetch } from '@/lib/client';
 import { toCsv } from '@/lib/tabular';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
-import { cn } from '@/lib/utils';
 import { LEDGER_KINDS, LEDGER_KIND_LABEL, EXPENSE_CATEGORIES, SALES_MONEY_LABEL, bankAccountBalance, partnerLedger, salesMoneySummary } from '@/lib/account-math';
 import type { ExtraCod, ExtraPurchase, ExtraRecurring } from './accounts-extras';
 import type { InvestmentRow, ExpenseRow, PartnerRow, BankAccountRow, BankTransferRow, PurchaseOption, SalesMoneyRow } from './accounts-dialogs';

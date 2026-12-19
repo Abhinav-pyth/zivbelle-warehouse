@@ -60,7 +60,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         <table className="data-table">
           <thead><tr><th>SKU</th><th>Colour</th><th>Size</th><th className="text-right">On hand</th><th className="text-right">Reserved</th><th className="text-right">Available</th><th>Location</th><th>Status</th></tr></thead>
           <tbody>
-            {p.variants.map((v: any) => (
+            {p.variants.map((v) => (
               <tr key={v.id}>
                 <td><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold hover:underline">{v.sku}</Link></td>
                 <td>{v.colour.name}</td>

@@ -5,7 +5,6 @@ import { createBackup } from '@/lib/backup';
 import { auditSafe } from '@/lib/audit';
 import { getOnedriveStatus, uploadBackupToOneDrive } from '@/lib/onedrive';
 import { getAppConfig } from '@/lib/app-config-server';
-import type { SessionUser } from '@/lib/auth';
 
 export const maxDuration = 300;
 
@@ -23,14 +22,6 @@ async function run(request: Request) {
       orderBy: { createdAt: 'asc' },
     });
     if (!user) throw new ApiError(503, 'No active administrator is available for scheduled backup.', 'NO_ADMIN_USER');
-
-    const sessionUser: SessionUser = {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role.code,
-      roleName: user.role.name,
-    };
 
     const config = await getAppConfig();
     const result = await createBackup();

@@ -1,4 +1,3 @@
-import { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { ApiError } from './http';
 import type { SessionUser } from './auth';
@@ -146,7 +145,7 @@ export async function createCodSettlement(input: CodInput, user: SessionUser) {
 }
 
 /** Add a courier settlement payment to a COD record. */
-export async function settleCodSettlement(id: string, input: { amount: number; bankAccountId?: string | null; transactionId?: string | null; settledOn?: string | null }, user: SessionUser) {
+export async function settleCodSettlement(id: string, input: { amount: number; bankAccountId?: string | null; transactionId?: string | null; settledOn?: string | null }, _user: SessionUser) {
   const amount = Number(input.amount);
   if (!Number.isFinite(amount) || amount <= 0) throw new ApiError(422, 'Settlement amount must be more than zero.', 'INVALID_AMOUNT');
   const settledOn = input.settledOn ? new Date(input.settledOn) : new Date();

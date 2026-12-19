@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
-import { jsonError, readJson, parseSearchParams } from '@/lib/http';
+import { jsonError, readJson } from '@/lib/http';
 import { requireApiUser } from '@/lib/auth';
 import { auditSafe } from '@/lib/audit';
 
@@ -21,7 +21,6 @@ const createSchema = z.object({
 export async function GET(request: Request) {
   try {
     await requireApiUser(request, { permission: 'reports.financial' });
-    const { searchParams } = parseSearchParams(request.url);
     const items = await prisma.bankAccount.findMany({
       orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
     });

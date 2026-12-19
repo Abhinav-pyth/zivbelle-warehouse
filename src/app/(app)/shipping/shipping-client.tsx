@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { Download, ExternalLink, FileUp, Package, Printer, Search, Truck, Upload } from 'lucide-react';
+import { Download, ExternalLink, FileUp, Printer, Search, Truck, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
@@ -14,7 +14,6 @@ import { apiFetch, apiUpload } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
-import { cn } from '@/lib/utils';
 
 interface ShipmentRow {
   id: string; orderId: string; courier: string; awbNumber: string; trackingStatus: string; labelFileName: string | null; labelSizeBytes: number | null;
@@ -155,7 +154,7 @@ export function ShippingClient({ initial, providers, canUpload }: { initial: { i
               </table>
             )}
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-neutral-500">Printing: open the PDF, choose the Helett H30CPro (4-inch thermal label printer), paper 100 × 150 mm / 4 × 6 in, scale 100% (Actual size) and margins None. Load the 4 × 6 labels into the printer's inbuilt paper holder first. Uploaded courier PDFs keep their original layout; generated labels are exactly 100 × 150 mm with a Code 128 barcode of the AWB.</p>
+          <p className="mt-3 text-xs leading-relaxed text-neutral-500">Printing: open the PDF, choose the Helett H30CPro (4-inch thermal label printer), paper 100 × 150 mm / 4 × 6 in, scale 100% (Actual size) and margins None. Load the 4 × 6 labels into the printer&apos;s inbuilt paper holder first. Uploaded courier PDFs keep their original layout; generated labels are exactly 100 × 150 mm with a Code 128 barcode of the AWB.</p>
         </div>
       </div>
 

@@ -86,6 +86,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
         actions={
           <>
             <Button variant="secondary" onClick={() => setImportOpen(true)} disabled={!canWrite}><Upload /> Import CSV / Excel</Button>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- API file download, not a page */}
             <a href="/api/products/export" className="inline-flex"><Button variant="secondary"><Download /> Export CSV</Button></a>
             {canWrite ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New product</Button> : null}
           </>
@@ -143,6 +144,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
               {sorted.map((p) => (
                 <tr key={p.id}>
                   <td>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- product images can be any uploaded or external URL */}
                     {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="h-10 w-10 rounded-lg object-cover" /> : <div className="h-10 w-10 rounded-lg bg-neutral-100" />}
                   </td>
                   <td>
@@ -288,6 +290,7 @@ function ProductFormDialog({ open, product, meta, onClose, onSaved }: { open: bo
           <Field label="Brand" htmlFor="p-brand"><Input id="p-brand" value={form.brand} onChange={(e) => set('brand', e.target.value)} /></Field>
           <Field label="Product image" htmlFor="p-image" className="sm:col-span-2">
             <div className="flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element -- preview of local or external product image */}
               {imagePreview || form.imageUrl ? <img src={imagePreview || form.imageUrl || ''} alt="Product" className="h-16 w-16 rounded-lg border border-neutral-200 object-cover" /> : <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-xs text-neutral-400">No image</div>}
               <div className="flex-1 space-y-2">
                 <Input id="p-image" type="url" value={form.imageUrl} onChange={(e) => { set('imageUrl', e.target.value); setImagePreview(e.target.value || null); }} placeholder="https://… or upload a file" />
@@ -392,6 +395,7 @@ function ImportDialog({ open, onClose, onImported }: { open: boolean; onClose: (
           Columns: productName, designCode, category, brand, description, colour, size, sku (optional), costPrice, sellingPrice, mrp, hsnCode, gstRate, stockQty, reorderLevel, weightGrams. Rows with the same design code and category are grouped into one product. Empty SKU cells are generated automatically. Unknown colours/sizes are created automatically.
         </Alert>
         <div className="flex flex-wrap items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- API file download, not a page */}
           <a href="/api/products/import/template" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink underline underline-offset-2"><Download className="h-4 w-4" /> Download CSV template</a>
         </div>
         <div>

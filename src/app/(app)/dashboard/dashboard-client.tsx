@@ -5,15 +5,18 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  AlertTriangle, Boxes, CalendarDays, ClipboardCheck, Layers, Package, PackageCheck, PackageX,
+  AlertTriangle, Boxes, CalendarDays, Check, ClipboardCheck, Layers, Package, PackageCheck, PackageX,
   RotateCcw, ShoppingCart, Truck, Warehouse,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { useToast } from '@/components/ui/toast';
+import { apiFetch } from '@/lib/client';
 import type { DashboardData } from '@/lib/dashboard';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, formatDate } from '@/lib/utils';
 
 const DashboardCharts = dynamic(() => import('./dashboard-charts').then((m) => m.DashboardCharts), {
   ssr: false,
@@ -41,6 +44,7 @@ function StatCard({ label, value, hint, icon: Icon, href, tone = 'default' }: { 
 
 export function DashboardClient({ user, data, denied, announcement }: { user: { name: string; roleName: string }; data: DashboardData; denied?: boolean; announcement?: string }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [from, setFrom] = React.useState(data.range.from);
   const [to, setTo] = React.useState(data.range.to);
   const [busy, setBusy] = React.useState(false);
@@ -51,6 +55,16 @@ export function DashboardClient({ user, data, denied, announcement }: { user: { 
     router.push(`/dashboard?from=${encodeURIComponent(f)}&to=${encodeURIComponent(t)}`);
   }
   React.useEffect(() => { setBusy(false); }, [data.range.from, data.range.to]);
+
+  async function completeFollowUp(id: string) {
+    try {
+      await apiFetch(`/api/followups/${id}`, { method: 'PATCH', json: { status: 'DONE' } });
+      toast('Follow-up completed.', 'success');
+      router.refresh();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not update follow-up.', 'error');
+    }
+  }
 
   function quick(days: number) {
     const end = new Date();
@@ -70,9 +84,10 @@ export function DashboardClient({ user, data, denied, announcement }: { user: { 
       </div>
       {denied ? <Alert variant="warning" className="mb-5" title="Access denied">Your role does not allow that page. You were returned to the dashboard.</Alert> : null}
       {announcement ? <Alert variant="info" className="mb-5" title="Notice">{announcement}</Alert> : null}
-      {data.lowStockItems.length + data.stuckOrders.length > 0 ? (
+      {data.lowStockItems.length + data.stuckOrders.length + data.followUpsDueToday.length > 0 ? (
         <Alert variant="warning" className="mb-5" title="Needs attention">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {data.metrics.followUpsDueToday > 0 ? <span><strong>{data.metrics.followUpsDueToday}</strong> customer follow-up(s) are due today or overdue.</span> : null}
             {data.lowStockItems.length > 0 ? <span><strong>{data.lowStockItems.length}</strong> low-stock SKU(s) need a reorder.</span> : null}
             {data.stuckOrders.length > 0 ? <span><strong>{data.stuckOrders.length}</strong> order(s) are stuck and need action.</span> : null}
             <a href="#alerts" className="font-semibold underline underline-offset-2">Open alerts</a>
@@ -127,6 +142,36 @@ export function DashboardClient({ user, data, denied, announcement }: { user: { 
       </section>
 
       <div id="alerts" className="scroll-mt-24">
+      <Card className="mb-5">
+        <CardHeader>
+          <CardTitle>Follow-ups due today</CardTitle>
+          <CardDescription>Open customer follow-ups that are due today or overdue.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {data.followUpsDueToday.length === 0 ? <EmptyState title="No follow-ups due today" /> : (
+            <div className="overflow-x-auto rounded-xl border border-neutral-200">
+              <table className="data-table w-full">
+                <thead><tr><th>Task</th><th>Customer</th><th>Phone</th><th>Due</th><th className="text-right">Action</th></tr></thead>
+                <tbody>
+                  {data.followUpsDueToday.map((row) => (
+                    <tr key={row.id}>
+                      <td>
+                        <p className="text-sm font-semibold text-ink">{row.title}</p>
+                        {row.notes ? <p className="text-xs text-neutral-500">{row.notes}</p> : null}
+                      </td>
+                      <td><Link href={`/customers/${row.customerId}`} className="text-sm font-semibold hover:underline">{row.customerName}</Link></td>
+                      <td className="text-sm">{row.customerPhone}</td>
+                      <td className="text-sm">{formatDate(row.dueDate)} {row.overdue ? <Badge variant="danger">Overdue</Badge> : <Badge variant="warning">Today</Badge>}</td>
+                      <td className="text-right"><Button size="sm" variant="secondary" onClick={() => completeFollowUp(row.id)}><Check /> Done</Button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <Card className="mb-5">
         <CardHeader>
           <CardTitle>Low stock and reorder suggestions</CardTitle>

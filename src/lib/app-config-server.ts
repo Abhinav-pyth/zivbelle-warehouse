@@ -108,16 +108,16 @@ const loadCompanyInfo = cachedRead('company-info', [CACHE_TAGS.companyInfo], asy
   } catch {
     // Fall back to environment values when the database is not ready.
   }
-  const pick = (key: string, fallback: string, max: number) => {
+  const pick = (key: string, fallback: string) => {
     const value = typeof raw[key] === 'string' ? String(raw[key]).trim() : '';
     return value || fallback;
   };
   return {
-    name: pick('name', process.env.COMPANY_NAME?.trim() || 'ZIVBELLE LIFESTYLE PRIVATE LIMITED', 200),
-    address: pick('address', process.env.COMPANY_ADDRESS?.trim() || 'Indore, Madhya Pradesh, India', 500),
-    gstin: pick('gstin', process.env.COMPANY_GSTIN?.trim() || '', 30),
-    phone: pick('phone', process.env.COMPANY_PHONE?.trim() || '', 40),
-    email: pick('email', process.env.COMPANY_EMAIL?.trim() || '', 200),
+    name: pick('name', process.env.COMPANY_NAME?.trim() || 'ZIVBELLE LIFESTYLE PRIVATE LIMITED'),
+    address: pick('address', process.env.COMPANY_ADDRESS?.trim() || 'Indore, Madhya Pradesh, India'),
+    gstin: pick('gstin', process.env.COMPANY_GSTIN?.trim() || ''),
+    phone: pick('phone', process.env.COMPANY_PHONE?.trim() || ''),
+    email: pick('email', process.env.COMPANY_EMAIL?.trim() || ''),
   };
 }, 300);
 

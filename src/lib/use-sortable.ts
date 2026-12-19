@@ -21,10 +21,10 @@ export function useSortable<T>(items: T[], defaultKey = '', defaultDir: SortDir 
   const sorted = React.useMemo(() => {
     if (!sortKey) return items;
     const arr = [...items];
-    arr.sort((a: any, b: any) => {
-      const va = typeof a === 'object' && a !== null ? (typeof a[sortKey] === 'function' ? a[sortKey]() : a[sortKey]) : a;
-      // support getter via key path 'a.b'
-      const get = (o: any, k: string) => k.split('.').reduce((x, p) => (x == null ? x : x[p]), o);
+    // Supports key paths like 'a.b'.
+    const get = (item: unknown, path: string): unknown =>
+      path.split('.').reduce<unknown>((value, part) => (value == null ? value : (value as Record<string, unknown>)[part]), item);
+    arr.sort((a, b) => {
       const x = get(a, sortKey);
       const y = get(b, sortKey);
       if (x == null && y == null) return 0;

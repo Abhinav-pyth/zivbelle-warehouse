@@ -4,19 +4,18 @@ import * as React from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Ban, CheckCircle2, Download, Eye, FileText, PackageCheck, Plus, Search, Truck, Upload } from 'lucide-react';
+import { Ban, CheckCircle2, Eye, FileText, PackageCheck, Plus, Search, Truck, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select, Textarea } from '@/components/ui/form';
+import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader, Spinner } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
-import { apiFetch, apiUpload } from '@/lib/client';
+import { apiFetch } from '@/lib/client';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
-import { cn } from '@/lib/utils';
 import { SALES_MONEY_KINDS, SALES_MONEY_LABEL, salesMoneySummary } from '@/lib/account-math';
 
 interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; unitPrice: number; lineTotal: number; variant: { id: string; sku: string; product: { id: string; name: string; designCode: string }; colour: { name: string }; size: { label: string } } }
@@ -200,6 +199,8 @@ function OrderDetailDialog({ order, loading, perms, bankAccounts, onClose, onUpd
     setMoneyRows([]); setMoneyError(''); setMoneyKind('INCOME');
     setMoneyAmount(order ? String(order.totalAmount) : ''); setMoneyTxn(''); setMoneyNotes('');
     setMoneyDate(new Date().toISOString().slice(0, 10));
+    // Form fields reset only when a different order is shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.id]);
 
   React.useEffect(() => { void loadMoney(); }, [loadMoney]);
@@ -257,7 +258,6 @@ function OrderDetailDialog({ order, loading, perms, bankAccounts, onClose, onUpd
   }
 
   const flowIndex = FLOW.indexOf(order.status);
-  const canSlip = !['NEW', 'CANCELLED'].includes(order.status);
   const openPickUrl = `/picking?order=${order.id}`;
 
   return (

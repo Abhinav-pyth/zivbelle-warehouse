@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { TUTORIAL_STEPS, FAQ_ITEMS, type TutorialStep, type FaqItem } from './tutorial-data';
+import { TUTORIAL_STEPS, FAQ_ITEMS } from './tutorial-data';
 
 export default function TutorialPage() {
   const [activeStep, setActiveStep] = React.useState(0);

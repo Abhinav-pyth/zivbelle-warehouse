@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { ApiError } from './http';
-import { applyMovement, lockBalance, TX_OPTIONS } from './inventory';
+import { applyMovement, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
 import type { SessionUser } from './auth';
 
