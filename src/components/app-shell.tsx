@@ -168,7 +168,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   }
 
   const renderSidebar = (isCollapsed: boolean) => (
-    <div className="flex h-full flex-col bg-gradient-to-b from-ink via-ink to-neutral-900 text-neutral-300">
+    <div className="app-sidebar flex h-full flex-col text-neutral-300">
       <div className={cn('flex h-16 items-center border-b border-white/10', isCollapsed ? 'justify-center px-2' : 'justify-between px-5')}>
         <Link href="/dashboard" aria-label="Open dashboard" onClick={() => { setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }}>
           <BrandMark variant="light" compact={isCollapsed} word={config.brandWord} initials={config.brandInitials} tagline={config.brandTagline} />
@@ -177,7 +177,8 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
           <X className="h-5 w-5" />
         </button>
       </div>
-      <nav data-tour="sidebar-nav" className={cn('flex-1 overflow-y-auto pb-4 pt-1', isCollapsed ? 'px-2' : 'px-3')} aria-label="Main navigation">
+      <div className="flex-1 overflow-y-auto">
+      <nav data-tour="sidebar-nav" className={cn('pb-4 pt-1', isCollapsed ? 'px-2' : 'px-3')} aria-label="Main navigation">
         {groups.map((group) => (
           <div key={group.key} className="pt-4 first:pt-2">
             {isCollapsed ? null : <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500">{group.label}</p>}
@@ -193,7 +194,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                       title={isCollapsed ? item.label : undefined}
                       onClick={() => { setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }}
                       className={cn(
-                        'group flex items-center gap-3 rounded-lg py-2 text-[13.5px] font-medium transition-all',
+                        'group flex items-center gap-3 rounded-lg py-2 text-[13.5px] font-medium transition-all motion-safe:hover:translate-x-0.5',
                         isCollapsed ? 'justify-center px-2' : 'px-3',
                         active ? 'bg-white text-ink shadow-[0_2px_8px_rgba(0,0,0,0.25)]' : 'text-neutral-300 hover:bg-white/[0.08] hover:text-white',
                       )}
@@ -201,7 +202,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                     >
                       <Icon className={cn('h-[17px] w-[17px] shrink-0', active ? 'text-ink' : 'text-neutral-400 group-hover:text-white')} />
                       {isCollapsed ? null : <span className="truncate">{item.label}</span>}
-                      {!isCollapsed && active ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-ink" /> : null}
+                      {!isCollapsed && active ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-ink animate-fade-in" /> : null}
                     </Link>
                   </li>
                 );
@@ -227,6 +228,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
           </>
         )}
       </div>
+      </div>
     </div>
   );
 
@@ -235,8 +237,8 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
       <aside className={cn('fixed inset-y-0 left-0 z-40 hidden overflow-hidden transition-[width] duration-200 lg:block', collapsed ? 'w-16' : 'w-64')}>{renderSidebar(collapsed)}</aside>
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[270px] max-w-[85vw] shadow-2xl">{renderSidebar(false)}</aside>
+          <div className="absolute inset-0 animate-fade-in bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-[270px] max-w-[85vw] animate-drawer-in shadow-2xl">{renderSidebar(false)}</aside>
         </div>
       ) : null}
 
@@ -283,7 +285,9 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
             </button>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
+          <div key={pathname} className="animate-fade-up">{children}</div>
+        </main>
         {navigating ? (
           <div className={cn('fixed bottom-0 right-0 top-16 z-20 flex items-center justify-center bg-white/70 backdrop-blur-sm', collapsed ? 'left-0 lg:left-16' : 'left-0 lg:left-64')} role="status" aria-live="polite" aria-label="Loading">
             <div className="flex flex-col items-center gap-4 rounded-2xl border border-neutral-200 bg-white px-8 py-7 shadow-[0_20px_60px_rgba(0,0,0,0.12)]">

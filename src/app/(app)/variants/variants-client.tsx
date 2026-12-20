@@ -107,20 +107,19 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
         {initial.items.length === 0 ? (
           <EmptyState icon={Barcode} title="No variants found" description="Try a different search or add a variant to an existing product." />
         ) : (
-          <table className="data-table">
+          <table className="data-table [&_th]:px-2 [&_td]:px-2">
             <thead>
               <tr>
                 <SortTh k="sku" label="SKU / Barcode" />
                 <SortTh k="productName" label="Product" />
-                <SortTh k="colour" label="Colour" />
-                <SortTh k="size" label="Size" />
+                <th>Colour / Size</th>
                 <th>Location</th>
                 <SortTh k="onHand" label="On hand" className="text-right" />
                 <SortTh k="reserved" label="Reserved" className="text-right" />
                 <SortTh k="available" label="Available" className="text-right" />
                 <SortTh k="reorderLevel" label="Reorder" className="text-right" />
                 <th>Status</th>
-                <th className="text-right">Actions</th>
+                <th className="whitespace-nowrap text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -128,26 +127,23 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
                 <tr key={v.id}>
                   <td>
                     <Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link>
-                    <p className="mt-0.5 text-[11px] text-neutral-500">Barcode: {v.barcodeValue}{v.gtin ? ` · GTIN ${v.gtin}` : ''}</p>
+                    <p className="mt-0.5 break-all text-[11px] text-neutral-500">Barcode: {v.barcodeValue}{v.gtin ? ` · GTIN ${v.gtin}` : ''}</p>
                   </td>
-                  <td><div className="min-w-[160px]"><Link href={`/products/${v.productId}`} className="font-semibold hover:underline">{v.productName}</Link><p className="text-xs text-neutral-500">{v.category} · Design {v.designCode}</p></div></td>
-                  <td>{v.colour}</td>
-                  <td className="whitespace-nowrap">{v.size}</td>
+                  <td><div className="min-w-[110px]"><Link href={`/products/${v.productId}`} className="font-semibold hover:underline">{v.productName}</Link><p className="text-xs text-neutral-500">{v.category} · Design {v.designCode}</p></div></td>
+                  <td className="whitespace-nowrap">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                   <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
                   <td className="text-right font-semibold tabular-nums">{v.onHand}</td>
                   <td className="text-right tabular-nums">{v.reserved}</td>
                   <td className="text-right font-semibold tabular-nums">{v.available}</td>
                   <td className="text-right tabular-nums">{v.reorderLevel}</td>
                   <td>
-                    <div className="flex flex-col gap-1">
-                      {!v.isActive ? <Badge variant="muted">Inactive</Badge> : v.available <= 0 ? <Badge variant="danger">Out of stock</Badge> : v.available <= v.reorderLevel ? <Badge variant="warning">Low stock</Badge> : <Badge variant="success">In stock</Badge>}
-                    </div>
+                    {!v.isActive ? <Badge variant="muted" className="whitespace-nowrap">Inactive</Badge> : v.available <= 0 ? <Badge variant="danger" className="whitespace-nowrap">Out of stock</Badge> : v.available <= v.reorderLevel ? <Badge variant="warning" className="whitespace-nowrap">Low stock</Badge> : <Badge variant="success" className="whitespace-nowrap">In stock</Badge>}
                   </td>
                   <td>
                     <div className="flex justify-end gap-1">
-                      <Link href={`/barcodes?search=${encodeURIComponent(v.sku)}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title="Open in barcode generator"><Barcode className="h-3.5 w-3.5" /> Label</Link>
-                      {canWrite ? <Button size="sm" variant="ghost" onClick={() => { setEditing(v); setFormOpen(true); }}><Pencil /> Edit</Button> : null}
-                      {canDelete ? <Button size="icon" variant="ghost" onClick={() => setArchiving(v)} aria-label={`Archive ${v.sku}`}><Trash2 className="text-red-600" /></Button> : null}
+                      <Link href={`/barcodes?search=${encodeURIComponent(v.sku)}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title="Open in barcode generator"><Barcode className="h-3.5 w-3.5" /> Label</Link>
+                      {canWrite ? <Button size="icon" variant="ghost" onClick={() => { setEditing(v); setFormOpen(true); }} aria-label={`Edit ${v.sku}`} title="Edit"><Pencil /></Button> : null}
+                      {canDelete ? <Button size="icon" variant="ghost" onClick={() => setArchiving(v)} aria-label={`Archive ${v.sku}`} title="Archive"><Trash2 className="text-red-600" /></Button> : null}
                     </div>
                   </td>
                 </tr>

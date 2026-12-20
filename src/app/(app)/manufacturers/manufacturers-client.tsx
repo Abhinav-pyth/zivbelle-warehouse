@@ -55,21 +55,20 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
 
       <div className="table-wrap">
         {initial.items.length === 0 ? <EmptyState icon={Factory} title="No manufacturers found" description={initial.search ? 'Try another search.' : 'Add the manufacturers who make your footwear.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New manufacturer</Button> : undefined} /> : (
-          <table className="data-table">
-            <thead><tr><SortTh k="name" label="Manufacturer" /><SortTh k="contactPerson" label="Contact person" /><th>Phone / Email</th><th>Address</th><th>Bank account</th><th>Notes</th><SortTh k="_count.products" label="Products" className="text-right" /><SortTh k="totalPaid" label="Total paid" className="text-right" /><SortTh k="isActive" label="Status" /><th className="text-right">Actions</th></tr></thead>
+          <table className="data-table [&_th]:px-2 [&_td]:px-2">
+            <thead><tr><SortTh k="name" label="Manufacturer / Contact" /><th>Phone / Email</th><th>Address</th><th>Bank account</th><th>Notes</th><SortTh k="_count.products" label="Products" className="text-right" /><SortTh k="totalPaid" label="Total paid" className="text-right" /><SortTh k="isActive" label="Status" /><th className="whitespace-nowrap text-right">Actions</th></tr></thead>
             <tbody>
               {sorted.map((m) => (
                 <tr key={m.id}>
-                  <td><p className="font-semibold text-ink"><Link href={`/products?manufacturerId=${encodeURIComponent(m.id)}`} className="hover:underline">{m.name}</Link></p></td>
-                  <td>{m.contactPerson ?? <span className="text-neutral-400">—</span>}</td>
-                  <td className="text-xs">{m.phone ?? '—'}<br /><span className="text-neutral-500">{m.email ?? ''}</span></td>
-                  <td className="max-w-[240px] text-xs text-neutral-600">{m.address ?? '—'}</td>
-                  <td className="text-xs">{m.bankAccountNumber ? <>{m.bankName ?? 'Bank'}<br /><span className="text-neutral-500">{m.bankAccountNumber}{m.bankIfsc ? ` · ${m.bankIfsc}` : ''}{m.upiId ? ` · UPI: ${m.upiId}` : ''}</span></> : <span className="text-neutral-400">—</span>}</td>
-                  <td className="max-w-[200px] text-xs text-neutral-600">{m.notes ?? '—'}</td>
+                  <td><p className="font-semibold text-ink"><Link href={`/products?manufacturerId=${encodeURIComponent(m.id)}`} className="hover:underline">{m.name}</Link></p>{m.contactPerson ? <p className="mt-0.5 text-xs text-neutral-500">{m.contactPerson}</p> : null}</td>
+                  <td className="text-xs">{m.phone ?? '—'}<br /><span className="break-all text-neutral-500">{m.email ?? ''}</span></td>
+                  <td className="max-w-[170px] text-xs text-neutral-600">{m.address ?? '—'}</td>
+                  <td className="max-w-[150px] break-words text-xs">{m.bankAccountNumber ? <>{m.bankName ?? 'Bank'}<br /><span className="text-neutral-500">{m.bankAccountNumber}{m.bankIfsc ? ` · ${m.bankIfsc}` : ''}{m.upiId ? ` · UPI: ${m.upiId}` : ''}</span></> : <span className="text-neutral-400">—</span>}</td>
+                  <td className="max-w-[140px] text-xs text-neutral-600">{m.notes ?? '—'}</td>
                   <td className="text-right tabular-nums"><Link href={`/products?manufacturerId=${encodeURIComponent(m.id)}`} className="hover:underline">{m._count.products}</Link></td>
-                  <td className="text-right tabular-nums">{money(m.totalPaid ?? 0)}</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{money(m.totalPaid ?? 0)}</td>
                   <td><Badge variant={m.isActive ? 'success' : 'muted'}>{m.isActive ? 'Active' : 'Inactive'}</Badge></td>
-                  <td><div className="flex justify-end gap-1">{canWrite ? <Button size="sm" variant="ghost" onClick={() => setPaying(m)}><Banknote /> Payments</Button> : null}{canWrite ? <Button size="sm" variant="ghost" onClick={() => { setEditing(m); setFormOpen(true); }}><Pencil /> Edit</Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => setArchiving(m)} aria-label={`Archive ${m.name}`}><Trash2 className="text-red-600" /></Button> : null}</div></td>
+                  <td><div className="flex justify-end gap-1">{canWrite ? <Button size="icon" variant="ghost" onClick={() => setPaying(m)} aria-label={`Payments for ${m.name}`} title="Payments"><Banknote /></Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => { setEditing(m); setFormOpen(true); }} aria-label={`Edit ${m.name}`} title="Edit"><Pencil /></Button> : null}{canWrite ? <Button size="icon" variant="ghost" onClick={() => setArchiving(m)} aria-label={`Archive ${m.name}`} title="Archive"><Trash2 className="text-red-600" /></Button> : null}</div></td>
                 </tr>
               ))}
             </tbody>

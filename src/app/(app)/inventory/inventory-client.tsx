@@ -84,8 +84,8 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
       />
 
       <Card className="mb-4">
-        <CardContent className="flex flex-col gap-3 px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between">
-          <form className="flex flex-1 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
+        <CardContent className="flex flex-col gap-3 px-4 py-3.5">
+          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
             <div className="relative min-w-[220px] flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search SKU, barcode, product or location" className="pl-9" aria-label="Search inventory" />
@@ -155,7 +155,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                           <p className="text-xs text-neutral-500">{g.category} · {g.rows.length} SKU{g.rows.length === 1 ? '' : 's'} · {totalOnHand} on hand · {totalAvail} available</p>
                         </div>
                       </td>
-                      <td colSpan={11}></td>
+                      <td colSpan={12}></td>
                     </tr>
                     {isOpen && g.rows.map((v) => (
                       <tr key={v.id}>
