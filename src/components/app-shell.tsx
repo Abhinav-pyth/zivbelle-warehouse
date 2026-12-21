@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3, Barcode, Bell, Building2, CalendarDays, ClipboardCheck, Factory, FileText, FolderOpen, Gauge, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu, Package,
-  PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X, History,
+  PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, Receipt, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X, History,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,7 @@ const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> =
   overview: Gauge,
   contacts: PhoneCall,
   documents: FolderOpen,
+  'gst-invoices': Receipt,
   invoices: FileText,
   products: Package,
   manufacturers: Factory,

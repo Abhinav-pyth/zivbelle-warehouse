@@ -9,8 +9,8 @@ export function middleware(request: NextRequest) {
   const proto = request.headers.get('x-forwarded-proto') ?? 'http';
   const origin = `${proto}://${host}`;
 
-  // Leave API routes and static assets alone; they handle their own concerns.
-  if (pathname.startsWith('/api/') || pathname.startsWith('/_next/') || pathname.startsWith('/favicon') || pathname === '/robots.txt') {
+  // Leave API routes, static assets and public share links alone; they handle their own concerns.
+  if (pathname.startsWith('/api/') || pathname.startsWith('/_next/') || pathname.startsWith('/favicon') || pathname === '/robots.txt' || pathname.startsWith('/share/')) {
     return NextResponse.next();
   }
 

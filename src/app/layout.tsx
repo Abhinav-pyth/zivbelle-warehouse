@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { ToastProvider } from '@/components/ui/toast';
+import { ThemeProvider } from '@/components/theme-provider';
 import { getAppConfig, getCompanyInfo } from '@/lib/app-config-server';
+import { DEFAULT_THEME, THEME_KEYS, THEME_STORAGE_KEY } from '@/lib/themes';
+
+const themeScript = `(function(){try{var keys=${JSON.stringify(THEME_KEYS)};var t=window.localStorage.getItem('${THEME_STORAGE_KEY}');document.documentElement.dataset.theme=keys.indexOf(t)>-1?t:'${DEFAULT_THEME}';}catch(e){}})();`;
 
 export async function generateMetadata(): Promise<Metadata> {
   let appName = 'Zivbelle Inventory Manager';
@@ -31,9 +35,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>
-        <ToastProvider>{children}</ToastProvider>
+        <ThemeProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

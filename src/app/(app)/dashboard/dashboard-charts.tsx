@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/feedback';
 import type { DashboardData } from '@/lib/dashboard';
 import { formatCurrency } from '@/lib/utils';
 
-const CHART_COLORS = ['#0a0a0a', '#525252', '#8a8a8a', '#b8b8b8', '#3f3f46', '#a1a1aa', '#d4d4d8'];
+const CHART_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)', 'var(--chart-7)'];
 
 function shortDate(value: string) {
   const d = new Date(`${value}T00:00:00.000Z`);
@@ -32,15 +32,15 @@ export function DashboardCharts({ charts, range }: { charts: DashboardData['char
                 <AreaChart data={charts.ordersByDay} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
                   <defs>
                     <linearGradient id="ordersFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#0a0a0a" stopOpacity={0.22} />
-                      <stop offset="100%" stopColor="#0a0a0a" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.22} />
+                      <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" vertical={false} />
-                  <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} />
-                  <Tooltip formatter={(value: unknown, name: unknown) => [name === 'value' ? formatCurrency(Number(value ?? 0)) : Number(value ?? 0), name === 'value' ? 'Order value' : 'Orders']} labelFormatter={(l) => shortDate(String(l))} contentStyle={{ borderRadius: 10, borderColor: '#e5e5e5', fontSize: 12 }} />
-                  <Area type="monotone" dataKey="orders" name="orders" stroke="#0a0a0a" strokeWidth={2} fill="url(#ordersFill)" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-border)" vertical={false} />
+                  <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickLine={false} axisLine={false} minTickGap={24} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickLine={false} axisLine={false} />
+                  <Tooltip formatter={(value: unknown, name: unknown) => [name === 'value' ? formatCurrency(Number(value ?? 0)) : Number(value ?? 0), name === 'value' ? 'Order value' : 'Orders']} labelFormatter={(l) => shortDate(String(l))} contentStyle={{ borderRadius: 10, borderColor: 'var(--chart-border)', fontSize: 12 }} />
+                  <Area type="monotone" dataKey="orders" name="orders" stroke="var(--chart-1)" strokeWidth={2} fill="url(#ordersFill)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -62,7 +62,7 @@ export function DashboardCharts({ charts, range }: { charts: DashboardData['char
                     <Pie data={charts.salesByCategory} dataKey="revenue" nameKey="category" innerRadius={56} outerRadius={86} paddingAngle={2} stroke="#fff" strokeWidth={1}>
                       {charts.salesByCategory.map((entry, i) => <Cell key={entry.category} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                     </Pie>
-                    <Tooltip formatter={(value: unknown, name: unknown) => [formatCurrency(Number(value ?? 0)), String(name)]} contentStyle={{ borderRadius: 10, borderColor: '#e5e5e5', fontSize: 12 }} />
+                    <Tooltip formatter={(value: unknown, name: unknown) => [formatCurrency(Number(value ?? 0)), String(name)]} contentStyle={{ borderRadius: 10, borderColor: 'var(--chart-border)', fontSize: 12 }} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -89,13 +89,13 @@ export function DashboardCharts({ charts, range }: { charts: DashboardData['char
             <div className="h-[260px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={charts.inventoryByCategory} margin={{ top: 8, right: 8, left: -18, bottom: 0 }} barGap={4}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" vertical={false} />
-                  <XAxis dataKey="category" tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={{ borderRadius: 10, borderColor: '#e5e5e5', fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-border)" vertical={false} />
+                  <XAxis dataKey="category" tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickLine={false} axisLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ borderRadius: 10, borderColor: 'var(--chart-border)', fontSize: 12 }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="onHand" name="On hand" fill="#0a0a0a" radius={[4, 4, 0, 0]} maxBarSize={38} />
-                  <Bar dataKey="available" name="Available" fill="#a3a3a3" radius={[4, 4, 0, 0]} maxBarSize={38} />
+                  <Bar dataKey="onHand" name="On hand" fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={38} />
+                  <Bar dataKey="available" name="Available" fill="var(--chart-alt)" radius={[4, 4, 0, 0]} maxBarSize={38} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

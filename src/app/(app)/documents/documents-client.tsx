@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { Download, File as FileIcon, FileImage, FileSpreadsheet, FileText, FolderOpen, Landmark, Pencil, Search, Trash2, Upload, Users } from 'lucide-react';
+import { Copy, Download, File as FileIcon, FileImage, FileSpreadsheet, FileText, FolderOpen, Landmark, Pencil, Search, Share2, Trash2, Upload, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +12,7 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
+import { csvEscape } from '@/lib/tabular';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
 
@@ -25,6 +26,7 @@ interface DocumentRow {
 const CATEGORIES: { key: string; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'LEGAL', label: 'Legal', icon: FileText },
   { key: 'TAX', label: 'Tax & GST', icon: FileText },
+  { key: 'GST', label: 'GST Invoices', icon: FileText },
   { key: 'BANK', label: 'Bank', icon: Landmark },
   { key: 'LICENSE', label: 'Licenses', icon: FileText },
   { key: 'HR', label: 'HR & Staff', icon: Users },
@@ -49,15 +51,20 @@ function formatSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items: DocumentRow[] }; canWrite: boolean; maxMb: number }) {
+export function DocumentsClient({ initial, canWrite, maxMb, fixedCategory }: { initial: { items: DocumentRow[] }; canWrite: boolean; maxMb: number; fixedCategory?: string }) {
   const router = useRouter();
   const { toast } = useToast();
   const [search, setSearch] = React.useState('');
-  const [category, setCategory] = React.useState('ALL');
+  const [category, setCategory] = React.useState(fixedCategory ?? 'ALL');
   const [uploadOpen, setUploadOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<DocumentRow | null>(null);
   const [deleting, setDeleting] = React.useState<DocumentRow | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const isGst = fixedCategory === 'GST';
+  const [shareUrl, setShareUrl] = React.useState<string | null>(null);
+  const [shareCreatedAt, setShareCreatedAt] = React.useState<string | null>(null);
+  const [shareBusy, setShareBusy] = React.useState(false);
+  const [shareLoaded, setShareLoaded] = React.useState(false);
 
   const term = search.trim().toLowerCase();
   const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
@@ -81,6 +88,55 @@ export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items
     return true;
   });
 
+  React.useEffect(() => {
+    if (!isGst || !canWrite) { setShareLoaded(true); return; }
+    let active = true;
+    apiFetch<{ active: boolean; url: string | null; createdAt: string | null }>('/api/gst-share')
+      .then((r) => { if (!active) return; setShareUrl(r.url); setShareCreatedAt(r.createdAt); })
+      .catch(() => {})
+      .finally(() => { if (active) setShareLoaded(true); });
+    return () => { active = false; };
+  }, [isGst, canWrite]);
+
+  async function createShare() {
+    setShareBusy(true);
+    try {
+      const r = await apiFetch<{ active: boolean; url: string | null; createdAt: string | null }>('/api/gst-share', { method: 'POST' });
+      setShareUrl(r.url); setShareCreatedAt(r.createdAt);
+      toast('Share link created. Copy it and send it to your CA.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not create share link.', 'error');
+    } finally { setShareBusy(false); }
+  }
+
+  async function revokeShare() {
+    setShareBusy(true);
+    try {
+      await apiFetch('/api/gst-share', { method: 'DELETE' });
+      setShareUrl(null); setShareCreatedAt(null);
+      toast('Share link revoked.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not revoke share link.', 'error');
+    } finally { setShareBusy(false); }
+  }
+
+  function copyShare() {
+    if (!shareUrl) return;
+    if (!navigator.clipboard) { toast('Could not copy. Select and copy manually.', 'error'); return; }
+    navigator.clipboard.writeText(shareUrl).then(() => toast('Link copied.', 'success')).catch(() => toast('Could not copy. Select and copy manually.', 'error'));
+  }
+
+  function exportCsv() {
+    const header = ['Title', 'Category', 'File name', 'Size (bytes)', 'Uploaded', 'Uploaded by', 'Description'];
+    const rows = docs.map((d) => [d.title, d.category, d.fileName, d.sizeBytes, formatDate(d.createdAt, true), d.uploadedBy?.name ?? 'System', d.description ?? '']);
+    const csv = [header, ...rows].map((r) => r.map((v) => csvEscape(v)).join(',')).join('\r\n');
+    const blob = new Blob(['\uFEFF' + csv + '\r\n'], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = isGst ? 'gst-invoices.csv' : 'company-documents.csv';
+    a.click(); URL.revokeObjectURL(url);
+  }
+
   async function remove() {
     if (!deleting) return;
     setBusy(true);
@@ -100,9 +156,14 @@ export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items
   return (
     <div>
       <PageHeader
-        title="Company Documents"
-        description="Keep company papers in one place: registrations, GST and tax records, bank letters, licenses, contracts and staff files. Files are stored in the database and included in every backup."
-        actions={canWrite ? <Button onClick={() => setUploadOpen(true)}><Upload /> Upload document</Button> : null}
+        title={fixedCategory === 'GST' ? 'GST Invoices' : 'Company Documents'}
+        description={fixedCategory === 'GST' ? 'Upload GST invoices and keep them in one place. Files are stored in the database and included in every backup, so you can share them with your CA later.' : 'Keep company papers in one place: registrations, GST and tax records, bank letters, licenses, contracts and staff files. Files are stored in the database and included in every backup.'}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="secondary" onClick={exportCsv}><Download /> Export CSV</Button>
+            {canWrite ? <Button onClick={() => setUploadOpen(true)}><Upload /> {fixedCategory === 'GST' ? 'Upload invoice' : 'Upload document'}</Button> : null}
+          </div>
+        }
       />
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
@@ -111,20 +172,47 @@ export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items
         <Card><CardContent className="p-4"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Max file size</p><p className="mt-1 text-2xl font-bold text-ink">{maxMb} MB</p></CardContent></Card>
       </div>
 
+      {isGst && canWrite ? (
+        <Card className="mb-5">
+          <CardHeader>
+            <CardTitle>Share with your CA</CardTitle>
+            <CardDescription>Create a link your CA can open without signing in to view and download these invoices. Revoke it any time.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {!shareLoaded ? (
+              <p className="text-sm text-neutral-500">Loading…</p>
+            ) : shareUrl ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input readOnly value={shareUrl} className="min-w-[280px] flex-1 font-mono text-xs" aria-label="Share link" />
+                  <Button type="button" variant="secondary" onClick={copyShare}><Copy /> Copy</Button>
+                  <Button type="button" variant="secondary" className="text-red-700 hover:bg-red-50" onClick={revokeShare} loading={shareBusy}><Trash2 /> Revoke</Button>
+                </div>
+                {shareCreatedAt ? <p className="text-xs text-neutral-500">Created {formatDate(shareCreatedAt, true)}. Anyone with this link can view and download the GST invoices.</p> : null}
+              </>
+            ) : (
+              <Button type="button" onClick={createShare} loading={shareBusy}><Share2 /> Create share link</Button>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card className="mb-5">
         <CardContent className="space-y-3 px-4 py-3.5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
             <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title, file name, description or uploader" className="pl-9" aria-label="Search company documents" />
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => setCategory('ALL')} className={cn('rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors', category === 'ALL' ? 'border-ink bg-ink text-white' : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400')}>All ({initial.items.length})</button>
-            {CATEGORIES.map((c) => (
-              <button key={c.key} type="button" onClick={() => setCategory(c.key)} className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors', category === c.key ? 'border-ink bg-ink text-white' : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400')}>
-                <c.icon className="h-3.5 w-3.5" /> {c.label} ({counts[c.key] ?? 0})
-              </button>
-            ))}
-          </div>
+          {!fixedCategory ? (
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" onClick={() => setCategory('ALL')} className={cn('rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors', category === 'ALL' ? 'border-ink bg-ink text-white' : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400')}>All ({initial.items.length})</button>
+              {CATEGORIES.map((c) => (
+                <button key={c.key} type="button" onClick={() => setCategory(c.key)} className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors', category === c.key ? 'border-ink bg-ink text-white' : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400')}>
+                  <c.icon className="h-3.5 w-3.5" /> {c.label} ({counts[c.key] ?? 0})
+                </button>
+              ))}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -137,9 +225,9 @@ export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items
           {docs.length === 0 ? (
             <EmptyState
               icon={FolderOpen}
-              title={initial.items.length === 0 ? 'No company documents yet' : 'No documents match your search'}
-              description={initial.items.length === 0 ? `Upload your first company paper. PDF, image, Word, Excel, CSV or text file up to ${maxMb} MB.` : 'Try another search or category.'}
-              action={canWrite && initial.items.length === 0 ? <Button onClick={() => setUploadOpen(true)}><Upload /> Upload document</Button> : undefined}
+              title={initial.items.length === 0 ? (isGst ? 'No GST invoices yet' : 'No company documents yet') : 'No documents match your search'}
+              description={initial.items.length === 0 ? (isGst ? `Upload your first GST invoice. PDF, image, Word, Excel, CSV or text file up to ${maxMb} MB.` : `Upload your first company paper. PDF, image, Word, Excel, CSV or text file up to ${maxMb} MB.`) : 'Try another search or category.'}
+              action={canWrite && initial.items.length === 0 ? <Button onClick={() => setUploadOpen(true)}><Upload /> {isGst ? 'Upload invoice' : 'Upload document'}</Button> : undefined}
             />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-neutral-200">
@@ -184,7 +272,7 @@ export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items
         </CardContent>
       </Card>
 
-      {uploadOpen ? <UploadDialog maxMb={maxMb} onClose={() => setUploadOpen(false)} onSaved={(msg) => { toast(msg, 'success'); setUploadOpen(false); router.refresh(); }} /> : null}
+      {uploadOpen ? <UploadDialog maxMb={maxMb} defaultCategory={fixedCategory} onClose={() => setUploadOpen(false)} onSaved={(msg) => { toast(msg, 'success'); setUploadOpen(false); router.refresh(); }} /> : null}
       {editing ? <EditDialog key={editing.id} doc={editing} onClose={() => setEditing(null)} onSaved={(msg) => { toast(msg, 'success'); setEditing(null); router.refresh(); }} /> : null}
       <Dialog
         open={Boolean(deleting)}
@@ -200,9 +288,10 @@ export function DocumentsClient({ initial, canWrite, maxMb }: { initial: { items
   );
 }
 
-function UploadDialog({ maxMb, onClose, onSaved }: { maxMb: number; onClose: () => void; onSaved: (message: string) => void }) {
+function UploadDialog({ maxMb, defaultCategory, onClose, onSaved }: { maxMb: number; defaultCategory?: string; onClose: () => void; onSaved: (message: string) => void }) {
+  const isGst = defaultCategory === 'GST';
   const [title, setTitle] = React.useState('');
-  const [category, setCategory] = React.useState('LEGAL');
+  const [category, setCategory] = React.useState(defaultCategory ?? 'LEGAL');
   const [description, setDescription] = React.useState('');
   const [file, setFile] = React.useState<File | null>(null);
   const [error, setError] = React.useState('');
@@ -226,14 +315,14 @@ function UploadDialog({ maxMb, onClose, onSaved }: { maxMb: number; onClose: () 
       form.append('category', category);
       form.append('description', description);
       await apiFetch('/api/company-documents', { method: 'POST', body: form });
-      onSaved('Document uploaded.');
+      onSaved(isGst ? 'GST invoice uploaded.' : 'Document uploaded.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not upload document.');
     } finally { setBusy(false); }
   }
 
   return (
-    <Dialog open onClose={onClose} title="Upload company document" description={`PDF, image, Word, Excel, CSV or text file. Maximum ${maxMb} MB.`} size="md">
+    <Dialog open onClose={onClose} title={isGst ? 'Upload GST invoice' : 'Upload company document'} description={`PDF, image, Word, Excel, CSV or text file. Maximum ${maxMb} MB.`} size="md">
       <form onSubmit={submit} className="space-y-4">
         {error ? <Alert variant="error">{error}</Alert> : null}
         <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50/60 p-3.5">
@@ -244,12 +333,12 @@ function UploadDialog({ maxMb, onClose, onSaved }: { maxMb: number; onClose: () 
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Title" htmlFor="doc-title" className="sm:col-span-2"><Input id="doc-title" required minLength={2} maxLength={150} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. GST registration certificate" /></Field>
-          <Field label="Category" htmlFor="doc-category"><Select id="doc-category" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select></Field>
+          {!defaultCategory ? <Field label="Category" htmlFor="doc-category"><Select id="doc-category" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select></Field> : null}
           <Field label="Description (optional)" htmlFor="doc-desc" className="sm:col-span-2"><Textarea id="doc-desc" rows={2} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this file is, number, expiry date, etc." /></Field>
         </div>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={busy}><Upload /> Upload document</Button>
+          <Button type="submit" loading={busy}><Upload /> {isGst ? 'Upload invoice' : 'Upload document'}</Button>
         </div>
       </form>
     </Dialog>

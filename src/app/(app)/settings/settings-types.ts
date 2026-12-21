@@ -1,4 +1,4 @@
-export type Tab = 'users' | 'config' | 'sku' | 'integrations' | 'activity' | 'backups';
+export type Tab = 'users' | 'appearance' | 'config' | 'sku' | 'integrations' | 'activity' | 'backups';
 
 export interface FlipkartLog { id: string; action: string; details: unknown; createdAt: string }
 export interface UserRow { id: string; name: string; email: string; isActive: boolean; lastLoginAt: string | null; createdAt: string; role: { code: string; name: string } }

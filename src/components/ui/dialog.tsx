@@ -33,8 +33,8 @@ export function Dialog({
   if (!open) return null;
   const width = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl' }[size];
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={cn('my-auto w-full rounded-2xl border border-neutral-200 bg-white shadow-2xl animate-slide-in', width)}>
+    <div className="fixed inset-0 z-50 flex animate-fade-in items-start justify-center overflow-y-auto bg-black/50 p-3 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={cn('my-auto w-full animate-scale-in rounded-2xl border border-neutral-200 bg-white shadow-2xl', width)}>
         <div className="flex items-start justify-between gap-4 border-b border-neutral-100 px-5 py-4">
           <div>
             <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>

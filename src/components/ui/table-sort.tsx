@@ -19,7 +19,7 @@ export function useFilterHeader(colFilters: Record<string, string>, setColFilter
   return React.useCallback(function FilterTh({ k, placeholder }: { k: string; placeholder?: string }) {
     return (
       <th className="p-1">
-        <input className="w-full rounded border border-neutral-200 px-1.5 py-1 text-xs" value={colFilters[k] ?? ''} onChange={(e) => setColFilters((f) => ({ ...f, [k]: e.target.value }))} placeholder={placeholder ?? 'Filter'} />
+        <input className="w-full rounded border border-neutral-200 bg-transparent px-1.5 py-1 text-xs text-ink placeholder:text-neutral-500 focus:border-ink focus:outline-none" value={colFilters[k] ?? ''} onChange={(e) => setColFilters((f) => ({ ...f, [k]: e.target.value }))} placeholder={placeholder ?? 'Filter'} />
       </th>
     );
   }, [colFilters, setColFilters]);

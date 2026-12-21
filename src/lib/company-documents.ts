@@ -6,7 +6,7 @@ import { auditSafe } from './audit';
 import type { SessionUser } from './auth';
 import { getAppConfig } from './app-config-server';
 
-export const DOCUMENT_CATEGORIES = ['LEGAL', 'TAX', 'BANK', 'HR', 'LICENSE', 'CONTRACT', 'OTHER'] as const;
+export const DOCUMENT_CATEGORIES = ['LEGAL', 'TAX', 'GST', 'BANK', 'HR', 'LICENSE', 'CONTRACT', 'OTHER'] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 
 const WRITE_ROLES: RoleCode[] = ['ADMIN', 'WAREHOUSE_MANAGER'];
@@ -68,8 +68,12 @@ const META_SELECT = {
   uploadedBy: { select: { name: true } },
 } as const;
 
-export async function listCompanyDocuments() {
-  return prisma.companyDocument.findMany({ orderBy: { createdAt: 'desc' }, select: META_SELECT });
+export async function listCompanyDocuments(category?: DocumentCategory) {
+  return prisma.companyDocument.findMany({
+    where: category ? { category } : undefined,
+    orderBy: { createdAt: 'desc' },
+    select: META_SELECT,
+  });
 }
 
 export async function uploadCompanyDocument(input: {

@@ -13,7 +13,7 @@ import { getAppConfig } from '@/lib/app-config-server';
 import { getCategories, getColours } from '@/lib/reference-data';
 import { SettingsClient } from './settings-client';
 
-const TABS = ['users', 'config', 'sku', 'integrations', 'activity', 'backups'] as const;
+const TABS = ['users', 'appearance', 'config', 'sku', 'integrations', 'activity', 'backups'] as const;
 
 export const metadata: Metadata = { title: 'Users & Settings' };
 export const dynamic = 'force-dynamic';

@@ -79,6 +79,23 @@ The top navigation has these groups:
 - In the **Users & Settings → App configuration** page, or via the API, set **olderThanDays** (30 to 3650).
 - Click **Archive**. The app deletes audit entries older than the specified days and records the action in the audit log.
 
+## GST invoices
+
+- In the menu, open **GST Invoices** (under Finance).
+- Upload GST invoice files (PDF, image, Word, Excel, CSV or text) up to the configured size limit.
+- Files are stored in the database and included in every backup, so you can download and share them with your CA later.
+- Click **Export CSV** to download a CSV list of the invoices (title, file name, size, upload date, uploader).
+- Administrators and Warehouse Managers can click **Create share link** to make a read-only link. Anyone with the link can view and download the invoices without signing in. Click **Copy** to copy the link, or **Revoke** to disable it.
+- All signed-in users can view and download; Administrators and Warehouse Managers can upload, edit and delete.
+
+## Appearance and motion
+
+- Open **Users & Settings → Appearance** (Administrators only).
+- Pick a color theme: Classic, Ocean, Forest, Sunset, Rose, Violet or Midnight (dark).
+- The app saves your choice in this browser only. Other devices keep their own choice.
+- Click **Press to preview** to see a small card animation.
+- If your device asks for less motion, the app turns animations off.
+
 ## Invoices
 
 - In the menu, open **Invoices** (under Finance). Administrators, Warehouse Managers and Accountants can use this page.
