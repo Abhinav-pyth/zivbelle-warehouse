@@ -1,5 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { OrderDetail } from './orders';
+import type { InvoiceDetail } from './invoices';
+import { invoiceState, INVOICE_STATE_LABELS } from './invoices';
 import { MM_TO_PT } from './barcode';
 
 const A4 = { width: 210 * MM_TO_PT, height: 297 * MM_TO_PT };
@@ -142,7 +144,7 @@ export async function generateGstInvoicePdf(order: OrderDetail, company?: GstInv
   rule(y);
   y -= 16;
 
-  const cols = { hsn: m, desc: m + 58, qty: 300, unit: 345, taxable: 405, rate: 470, tax: 515, total: 565 };
+  const cols = { hsn: m, desc: m + 58, qty: 285, unit: 320, taxable: 370, rate: 420, tax: 455, total: 495 };
   text('HSN', cols.hsn, y, 8.5, bold, grey);
   text('DESCRIPTION', cols.desc, y, 8.5, bold, grey);
   text('QTY', cols.qty, y, 8.5, bold, grey);
@@ -228,5 +230,133 @@ export async function generateGstInvoicePdf(order: OrderDetail, company?: GstInv
   text('This is a computer-generated invoice.', m, y, 8, font, grey);
   text('Prices include applicable GST. Tax is calculated on the taxable value of each line.', m, y - 12, 8, font, grey);
 
+  return pdf.save();
+}
+
+/** A4 tax invoice PDF for a sales invoice created in the Invoices page. */
+export async function generateSalesInvoicePdf(invoice: InvoiceDetail, company?: GstInvoiceCompanyInfo, now = new Date()): Promise<Uint8Array> {
+  const seller = {
+    name: company?.name || process.env.COMPANY_NAME || 'ZIVBELLE LIFESTYLE PRIVATE LIMITED',
+    address: company?.address || process.env.COMPANY_ADDRESS || 'Indore, Madhya Pradesh, India',
+    gstin: company?.gstin || process.env.COMPANY_GSTIN || '',
+    phone: company?.phone || process.env.COMPANY_PHONE || '',
+    email: company?.email || process.env.COMPANY_EMAIL || '',
+  };
+  const { state, paidAmount, balance } = invoiceState(invoice, now);
+
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const page = pdf.addPage([A4.width, A4.height]);
+  const black = rgb(0, 0, 0);
+  const grey = rgb(0.35, 0.35, 0.35);
+  const m = 42;
+  let y = A4.height - 48;
+
+  const text = (t: string, x: number, yy: number, size = 10, f = font, color = black) =>
+    page.drawText(pdfSafe(t), { x, y: yy, size, font: f, color });
+  const rule = (yy: number) => page.drawLine({ start: { x: m, y: yy }, end: { x: A4.width - m, y: yy }, thickness: 0.7, color: rgb(0.8, 0.8, 0.8) });
+
+  text(seller.name, m, y, 15, bold);
+  text(invoice.status === 'CANCELLED' ? 'CANCELLED INVOICE' : 'TAX INVOICE', A4.width - m - 140, y, 13, bold);
+  y -= 15;
+  text(seller.address, m, y, 9, font, grey);
+  y -= 12;
+  if (seller.gstin) text(`GSTIN: ${seller.gstin}`, m, y, 9, font, grey);
+  if (seller.phone) text(`Phone: ${seller.phone}`, 310, y, 9, font, grey);
+  y -= 12;
+  if (seller.email) text(`Email: ${seller.email}`, m, y, 9, font, grey);
+  y -= 14;
+  rule(y);
+  y -= 18;
+
+  text(`Invoice no.: ${invoice.invoiceNumber}`, m, y, 10, bold);
+  text(`Status: ${INVOICE_STATE_LABELS[state]}`, 310, y, 9.5, font);
+  y -= 14;
+  text(`Invoice date: ${new Date(invoice.invoiceDate).toLocaleDateString('en-IN')}`, m, y, 9.5, font);
+  text(`Due date: ${new Date(invoice.dueDate).toLocaleDateString('en-IN')}`, 310, y, 9.5, font);
+  y -= 20;
+
+  text('BILL TO', m, y, 9, bold, grey);
+  y -= 14;
+  const billLines = [
+    invoice.customerName,
+    ...(invoice.billingAddress ?? '').split('\n'),
+    invoice.customerPhone ? `Phone: ${invoice.customerPhone}` : '',
+    invoice.customerEmail ? `Email: ${invoice.customerEmail}` : '',
+    invoice.customerGstin ? `GSTIN: ${invoice.customerGstin}` : '',
+  ].filter(Boolean);
+  billLines.slice(0, 7).forEach((line, i) => text(String(line).slice(0, 62), m, y - i * 12.5, i === 0 ? 10 : 9, i === 0 ? bold : font));
+  y -= Math.max(billLines.slice(0, 7).length * 12.5 + 12, 50);
+  rule(y);
+  y -= 16;
+
+  const cols = { hsn: m, desc: m + 58, qty: 285, unit: 320, taxable: 370, rate: 420, tax: 455, total: 495 };
+  text('HSN', cols.hsn, y, 8.5, bold, grey);
+  text('DESCRIPTION', cols.desc, y, 8.5, bold, grey);
+  text('QTY', cols.qty, y, 8.5, bold, grey);
+  text('UNIT', cols.unit, y, 8.5, bold, grey);
+  text('TAXABLE', cols.taxable, y, 8.5, bold, grey);
+  text('GST%', cols.rate, y, 8.5, bold, grey);
+  text('GST', cols.tax, y, 8.5, bold, grey);
+  text('TOTAL', cols.total, y, 8.5, bold, grey);
+  y -= 8;
+  rule(y);
+  y -= 15;
+
+  for (const item of invoice.items) {
+    text(item.hsnCode ?? '', cols.hsn, y, 8.5, font);
+    text(item.description.slice(0, 32), cols.desc, y, 8.5, font);
+    text(String(Number(item.quantity)), cols.qty, y, 8.5, font);
+    text(Number(item.unitPrice).toFixed(2), cols.unit, y, 8.5, font);
+    text(Number(item.taxableAmount).toFixed(2), cols.taxable, y, 8.5, font);
+    text(Number(item.gstRate).toFixed(2), cols.rate, y, 8.5, font);
+    text(Number(item.gstAmount).toFixed(2), cols.tax, y, 8.5, font);
+    text(Number(item.lineTotal).toFixed(2), cols.total, y, 8.5, font);
+    y -= 14;
+    if (y < 140) break;
+  }
+
+  y -= 4;
+  rule(y);
+  y -= 16;
+  text(`Taxable value: Rs. ${Number(invoice.subtotal).toFixed(2)}`, m, y, 9.5, font);
+  text(`GST: Rs. ${Number(invoice.gstAmount).toFixed(2)}`, 220, y, 9.5, font);
+  text(`Total: Rs. ${Number(invoice.totalAmount).toFixed(2)}`, 380, y, 10.5, bold);
+  y -= 14;
+  text(`Paid: Rs. ${paidAmount.toFixed(2)}`, m, y, 9.5, font);
+  text(`Balance due: Rs. ${balance.toFixed(2)}`, 310, y, 9.5, bold);
+  y -= 18;
+
+  if (invoice.payments.length > 0) {
+    rule(y);
+    y -= 16;
+    text('PAYMENTS', m, y, 9, bold);
+    y -= 13;
+    for (const payment of invoice.payments.slice(0, 6)) {
+      const parts = [
+        new Date(payment.paidOn).toLocaleDateString('en-IN'),
+        `Rs. ${Number(payment.amount).toFixed(2)}`,
+        payment.method ?? '',
+        payment.reference ?? '',
+      ].filter(Boolean);
+      text(parts.join('  |  '), m, y, 8.5, font);
+      y -= 12;
+    }
+  }
+
+  if (invoice.notes) {
+    y -= 6;
+    rule(y);
+    y -= 14;
+    text('NOTES', m, y, 8.5, bold, grey);
+    y -= 12;
+    for (const line of invoice.notes.split('\n').slice(0, 4)) {
+      text(line.slice(0, 100), m, y, 8.5, font);
+      y -= 11;
+    }
+  }
+
+  text('This is a computer-generated invoice.', m, 50, 8, font, grey);
   return pdf.save();
 }

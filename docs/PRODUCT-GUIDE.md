@@ -79,6 +79,19 @@ The top navigation has these groups:
 - In the **Users & Settings → App configuration** page, or via the API, set **olderThanDays** (30 to 3650).
 - Click **Archive**. The app deletes audit entries older than the specified days and records the action in the audit log.
 
+## Invoices
+
+- In the menu, open **Invoices** (under Finance). Administrators, Warehouse Managers and Accountants can use this page.
+- Click **New invoice**. Pick an existing customer or type a new name. Add line items with quantity, price and GST %. The page calculates subtotal, GST and total for you.
+- Click **Save as draft** to keep the invoice editable. A draft has no effect on money reports.
+- Open a draft and click **Mark sent** when you give it to the customer. Sent invoices can no longer be edited.
+- Click **Record payment** on a sent invoice to add a full or part payment (date, method, UTR or cheque number). The page shows Paid and Balance due. You cannot record more than the balance.
+- Each invoice shows one state: **Draft**, **Unpaid**, **Part paid**, **Paid**, **Overdue** (due date passed and money still due) or **Cancelled**.
+- The cards at the top show **Outstanding**, **Overdue**, **Paid this month** and **Drafts**.
+- Click **PDF** on an invoice to open a printable tax invoice.
+- Click **Export CSV** to download the invoice list with subtotal, GST, total, paid and balance for your CA or bank reconciliation. The export follows the current search and state filter.
+- A sent invoice with no payments can be cancelled. Delete a wrong payment from the invoice to correct the balance. Only drafts can be deleted.
+
 ## Company documents
 
 - In the menu, open **Company Documents**.

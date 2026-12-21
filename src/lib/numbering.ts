@@ -14,10 +14,10 @@ export function dateStamp(date = new Date()) {
  * Generates a sequential, human-readable number (e.g. ZB-ORD-20261215-0001).
  * A PostgreSQL transaction-level advisory lock serialises number allocation.
  */
-export async function nextDocumentNumber(tx: Tx, kind: 'ORD' | 'PUR' | 'RET' | 'CNT' | 'PRD', date = new Date()) {
+export async function nextDocumentNumber(tx: Tx, kind: 'ORD' | 'PUR' | 'RET' | 'CNT' | 'PRD' | 'INV', date = new Date()) {
   const prefix = `ZB-${kind}-${dateStamp(date)}-`;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`;
-  let table: 'Order' | 'Purchase' | 'Return' | 'StockCount' | 'Product';
+  let table: 'Order' | 'Purchase' | 'Return' | 'StockCount' | 'Product' | 'Invoice';
   let column: string;
   if (kind === 'ORD') {
     table = 'Order';
@@ -31,6 +31,9 @@ export async function nextDocumentNumber(tx: Tx, kind: 'ORD' | 'PUR' | 'RET' | '
   } else if (kind === 'CNT') {
     table = 'StockCount';
     column = 'countNumber';
+  } else if (kind === 'INV') {
+    table = 'Invoice';
+    column = 'invoiceNumber';
   } else {
     table = 'Product';
     column = 'productCode';

@@ -127,6 +127,8 @@ model User {
   integrationsUpdated IntegrationConfig[]   @relation("IntegrationUpdatedBy")
   settingsUpdated     Setting[]            @relation("SettingUpdatedBy")
   followUpsCreated    CustomerFollowUp[]   @relation("FollowUpCreatedBy")
+  invoicesCreated     Invoice[]            @relation("InvoiceCreatedBy")
+  invoicePaymentsCreated InvoicePayment[]   @relation("InvoicePaymentCreatedBy")
 
   @@index([roleId])
 }
@@ -460,6 +462,7 @@ model Customer {
   updatedAt    DateTime @updatedAt
   orders       Order[]
   followUps    CustomerFollowUp[]
+  invoices     Invoice[]
 
   @@index([phone])
   @@index([name])
@@ -914,6 +917,76 @@ model CodSettlement {
 }
 
 // Monthly expenses that repeat: rent, salary, internet, etc.
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  CANCELLED
+}
+
+// Sales invoices created by the team. Payments are recorded against each invoice.
+model Invoice {
+  id             String        @id @default(cuid())
+  invoiceNumber  String        @unique
+  customerId     String?
+  customer       Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName   String
+  customerPhone  String?
+  customerEmail  String?
+  customerGstin  String?
+  billingAddress String?
+  invoiceDate    DateTime      @default(now())
+  dueDate        DateTime
+  status         InvoiceStatus @default(DRAFT)
+  subtotal       Decimal       @default(0) @db.Decimal(12, 2)
+  gstAmount      Decimal       @default(0) @db.Decimal(12, 2)
+  totalAmount    Decimal       @default(0) @db.Decimal(12, 2)
+  notes          String?
+  createdById    String?
+  createdBy      User?         @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  items          InvoiceItem[]
+  payments       InvoicePayment[]
+
+  @@index([status, dueDate])
+  @@index([customerId])
+  @@index([invoiceDate])
+}
+
+model InvoiceItem {
+  id            String  @id @default(cuid())
+  invoiceId     String
+  invoice       Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description   String
+  hsnCode       String?
+  quantity      Decimal @db.Decimal(12, 2)
+  unitPrice     Decimal @db.Decimal(12, 2)
+  gstRate       Decimal @db.Decimal(5, 2)
+  taxableAmount Decimal @db.Decimal(12, 2)
+  gstAmount     Decimal @db.Decimal(12, 2)
+  lineTotal     Decimal @db.Decimal(12, 2)
+  sortOrder     Int     @default(0)
+
+  @@index([invoiceId])
+}
+
+model InvoicePayment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount      Decimal  @db.Decimal(12, 2)
+  paidOn      DateTime @default(now())
+  method      String?
+  reference   String?
+  notes       String?
+  createdById String?
+  createdBy   User?    @relation("InvoicePaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([paidOn])
+}
+
 model RecurringExpense {
   id            String    @id @default(cuid())
   category      String

@@ -27,8 +27,8 @@ export function Badge({ className, variant, ...props }: BadgeProps) {
 export function statusVariant(status: string): BadgeProps['variant'] {
   const s = status.toUpperCase();
   if (['DELIVERED', 'RESTOCKED', 'APPROVED', 'PAID', 'OK', 'ACTIVE'].includes(s)) return 'success';
-  if (['CANCELLED', 'DAMAGED', 'REJECTED', 'FAILED', 'OUT OF STOCK', 'OUT_OF_STOCK'].includes(s)) return 'danger';
-  if (['PENDING', 'LOW STOCK', 'LOW_STOCK', 'SUBMITTED', 'INSPECTED', 'COD', 'CONFIRMED', 'DRAFT'].includes(s)) return 'warning';
-  if (['SHIPPED', 'PACKED', 'PICKED', 'RECEIVED'].includes(s)) return 'info';
+  if (['CANCELLED', 'DAMAGED', 'REJECTED', 'FAILED', 'OUT OF STOCK', 'OUT_OF_STOCK', 'OVERDUE'].includes(s)) return 'danger';
+  if (['PENDING', 'LOW STOCK', 'LOW_STOCK', 'SUBMITTED', 'INSPECTED', 'COD', 'CONFIRMED', 'DRAFT', 'UNPAID'].includes(s)) return 'warning';
+  if (['SHIPPED', 'PACKED', 'PICKED', 'RECEIVED', 'SENT', 'PARTIAL'].includes(s)) return 'info';
   return 'neutral';
 }
