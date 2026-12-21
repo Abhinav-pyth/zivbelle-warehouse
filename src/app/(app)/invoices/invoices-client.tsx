@@ -179,6 +179,14 @@ export function InvoicesClient({
   const [stateFilter, setStateFilter] = React.useState(initial.state);
   const [loading, setLoading] = React.useState(false);
 
+  // Keep the list and filter inputs in sync when the URL changes (for example, browser back).
+  React.useEffect(() => {
+    setRows(initial.items);
+    setSummary(initial.summary);
+    setSearchInput(initial.search);
+    setStateFilter(initial.state);
+  }, [initial]);
+
   const [detail, setDetail] = React.useState<InvoiceDetail | null>(null);
   const [detailBusy, setDetailBusy] = React.useState(false);
 

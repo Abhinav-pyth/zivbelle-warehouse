@@ -112,6 +112,7 @@ describe('invoices: status and edits', () => {
       { customerName: 'Draft Two', invoiceDate: isoDays(0), dueDate: isoDays(10), items: baseItems },
       fx.admin,
     );
+    await expectApiError(() => cancelInvoice(draft2.id, fx.admin), 'INVALID_INVOICE_STATUS', 409);
     await deleteInvoice(draft2.id, fx.admin);
     expect(await prisma.invoice.count()).toBe(1);
   });

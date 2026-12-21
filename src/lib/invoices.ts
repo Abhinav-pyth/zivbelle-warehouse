@@ -6,12 +6,8 @@ import { nextDocumentNumber } from './numbering';
 import type { SessionUser } from './auth';
 import { startOfTodayUtc } from './customers';
 
-export const INVOICE_STATUSES: InvoiceStatus[] = ['DRAFT', 'SENT', 'CANCELLED'];
-
 /** State shown to the user: stored status plus payment and due-date facts. */
 export type InvoiceDisplayState = 'DRAFT' | 'CANCELLED' | 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERDUE';
-
-export const INVOICE_STATES: InvoiceDisplayState[] = ['DRAFT', 'CANCELLED', 'UNPAID', 'PARTIAL', 'PAID', 'OVERDUE'];
 
 export const INVOICE_STATE_LABELS: Record<InvoiceDisplayState, string> = {
   DRAFT: 'Draft',
@@ -102,7 +98,7 @@ function parseDateField(value: string | undefined, fallback: Date, code: string,
     throw new ApiError(422, `${label} must use the YYYY-MM-DD format.`, code);
   }
   const date = new Date(`${value}T12:00:00.000Z`);
-  if (Number.isNaN(date.getTime())) {
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
     throw new ApiError(422, `${label} is not a valid date.`, code);
   }
   return date;
@@ -237,7 +233,7 @@ export function invoiceState(
 export async function createInvoice(input: InvoiceInput, user: SessionUser) {
   const customer = await resolveCustomerFields(input);
   const calc = calculateInvoiceItems(input.items);
-  const invoiceDate = parseDateField(input.invoiceDate, new Date(), 'INVALID_DATE', 'Invoice date');
+  const invoiceDate = parseDateField(input.invoiceDate, new Date(`${dateOnly(new Date())}T12:00:00.000Z`), 'INVALID_DATE', 'Invoice date');
   if (!input.dueDate || !DATE_PATTERN.test(input.dueDate)) {
     throw new ApiError(422, 'Enter the due date in YYYY-MM-DD format.', 'DUE_DATE_REQUIRED');
   }
@@ -352,6 +348,9 @@ export async function cancelInvoice(id: string, user: SessionUser) {
     if (existing.status === 'CANCELLED') {
       throw new ApiError(409, 'This invoice is already cancelled.', 'INVALID_INVOICE_STATUS');
     }
+    if (existing.status !== 'SENT') {
+      throw new ApiError(409, 'Only sent invoices can be cancelled.', 'INVALID_INVOICE_STATUS');
+    }
     if (existing.payments.length > 0) {
       throw new ApiError(409, 'This invoice has payments. Delete the payments first, then cancel the invoice.', 'INVOICE_HAS_PAYMENTS');
     }
@@ -362,16 +361,20 @@ export async function cancelInvoice(id: string, user: SessionUser) {
 }
 
 export async function deleteInvoice(id: string, user: SessionUser) {
-  const existing = await prisma.invoice.findUnique({ where: { id }, include: { payments: { select: { id: true } } } });
-  if (!existing) throw new ApiError(404, 'Invoice not found.', 'INVOICE_NOT_FOUND');
-  if (existing.status !== 'DRAFT') {
-    throw new ApiError(409, 'Only draft invoices can be deleted. Cancel a sent invoice instead.', 'INVOICE_NOT_DRAFT');
-  }
-  if (existing.payments.length > 0) {
-    throw new ApiError(409, 'This invoice has payments and cannot be deleted.', 'INVOICE_HAS_PAYMENTS');
-  }
-  await prisma.invoice.delete({ where: { id } });
-  await auditSafe({ userId: user.id, action: 'INVOICE_DELETED', entityType: 'INVOICE', entityId: id, details: { invoiceNumber: existing.invoiceNumber } });
+  const deleted = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
+    const existing = await tx.invoice.findUnique({ where: { id }, include: { payments: { select: { id: true } } } });
+    if (!existing) throw new ApiError(404, 'Invoice not found.', 'INVOICE_NOT_FOUND');
+    if (existing.status !== 'DRAFT') {
+      throw new ApiError(409, 'Only draft invoices can be deleted. Cancel a sent invoice instead.', 'INVOICE_NOT_DRAFT');
+    }
+    if (existing.payments.length > 0) {
+      throw new ApiError(409, 'This invoice has payments and cannot be deleted.', 'INVOICE_HAS_PAYMENTS');
+    }
+    await tx.invoice.delete({ where: { id } });
+    return existing;
+  }, TX_OPTIONS);
+  await auditSafe({ userId: user.id, action: 'INVOICE_DELETED', entityType: 'INVOICE', entityId: id, details: { invoiceNumber: deleted.invoiceNumber } });
   return { ok: true };
 }
 
@@ -423,12 +426,17 @@ export async function recordInvoicePayment(invoiceId: string, input: InvoicePaym
 }
 
 export async function deleteInvoicePayment(paymentId: string, user: SessionUser) {
-  const payment = await prisma.invoicePayment.findUnique({
-    where: { id: paymentId },
-    include: { invoice: { select: { id: true, invoiceNumber: true } } },
-  });
-  if (!payment) throw new ApiError(404, 'Payment not found.', 'PAYMENT_NOT_FOUND');
-  await prisma.invoicePayment.delete({ where: { id: paymentId } });
+  const payment = await prisma.$transaction(async (tx) => {
+    const existing = await tx.invoicePayment.findUnique({
+      where: { id: paymentId },
+      include: { invoice: { select: { id: true, invoiceNumber: true } } },
+    });
+    if (!existing) throw new ApiError(404, 'Payment not found.', 'PAYMENT_NOT_FOUND');
+    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${existing.invoiceId} FOR UPDATE`;
+    const result = await tx.invoicePayment.deleteMany({ where: { id: paymentId } });
+    if (result.count === 0) throw new ApiError(404, 'Payment not found.', 'PAYMENT_NOT_FOUND');
+    return existing;
+  }, TX_OPTIONS);
   await auditSafe({
     userId: user.id,
     action: 'INVOICE_PAYMENT_DELETED',
@@ -447,6 +455,7 @@ export async function listInvoices(filters: { search?: string; state?: string } 
   });
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
   const summary: InvoiceSummary = { outstanding: 0, overdue: 0, paidThisMonth: 0, draftCount: 0 };
   const rows: InvoiceListRow[] = invoices.map((inv) => {
     const { state, paidAmount, balance } = invoiceState(inv, now);
@@ -456,7 +465,7 @@ export async function listInvoices(filters: { search?: string; state?: string } 
       if (state === 'OVERDUE') summary.overdue = round2(summary.overdue + balance);
     }
     for (const payment of inv.payments) {
-      if (payment.paidOn >= monthStart) summary.paidThisMonth = round2(summary.paidThisMonth + Number(payment.amount));
+      if (payment.paidOn >= monthStart && payment.paidOn < nextMonthStart) summary.paidThisMonth = round2(summary.paidThisMonth + Number(payment.amount));
     }
     return {
       id: inv.id,
