@@ -237,6 +237,45 @@ Vercel is suitable if you want zero server administration. Managed PostgreSQL op
    - Use a pooled database connection or a serverless-friendly provider driver configuration to avoid connection exhaustion.
    - Backups are handled by your managed database provider's automated backups, plus periodic logical backups with `scripts/backup-db.sh` if desired.
 
+### Safe release step (Vercel)
+
+Run this before each deploy that includes schema changes. Use the production `DATABASE_URL`:
+
+1. Back up the database.
+   - On Neon: confirm a recent automated snapshot exists, or take a manual snapshot in the Neon console.
+   - Also run a local logical backup if you have `pg_dump`:
+     `pg_dump "$DATABASE_URL" --format=custom --file=backups/prod-pre-release.dump`
+2. Apply migrations:
+   `DATABASE_URL="<prod>" npm run db:deploy`
+   - This uses `scripts/safe-migrate.ts`. It checks for a recent backup file first. If you used Neon snapshots instead of a local file, set `ALLOW_MIGRATION_WITHOUT_BACKUP=1` only after you confirm the snapshot exists.
+3. Seed only if the release notes say new master data or permissions are needed:
+   `DATABASE_URL="<prod>" SEED_DEMO_DATA=false SEED_ADMIN_EMAIL="..." SEED_ADMIN_PASSWORD="..." npm run db:seed`
+4. Deploy the code (push to `main`, or `vercel --prod`).
+5. Verify:
+   - `curl https://<your-project>.vercel.app/api/health` returns `database: ok`.
+   - Sign in with a real account.
+   - Check the Vercel function logs for Prisma errors.
+
+Order and safety notes:
+
+- Apply additive migrations before the code deploy. This avoids downtime. The migrations here only add tables and columns, so old code keeps working.
+- Never put `prisma migrate deploy` in the Vercel build command. Build-time credentials are risky, and a failed migration would block the whole deploy.
+- For destructive changes (drop column or table), reverse the order: deploy code that no longer uses it, then migrate.
+- On Vercel, app backups are written to `/tmp` and are not persistent. Rely on Neon snapshots or OneDrive uploads for real backups.
+
+### Automated release with GitHub Actions
+
+The repository includes `.github/workflows/release-migrations.yml`. It runs on pushes to `main` that change `prisma/schema.prisma` or `prisma/migrations/**`, and on manual dispatch. It backs up the database with `pg_dump`, then runs `npm run db:deploy`, then checks `/api/health`.
+
+Setup:
+
+1. In GitHub, open the repository → **Settings → Environments → New environment**, name it `production`.
+2. Add required reviewers to the `production` environment. This is the manual approval gate: the migration job waits for approval before it runs.
+3. Add a secret named `DATABASE_URL` to the `production` environment (or to the repository), using the production connection string.
+4. Make sure the Vercel `APP_URL` and the health check URL in the workflow match your deployment.
+
+The workflow only runs when schema or migrations change, so ordinary code pushes do not trigger a migration run.
+
 ---
 
 ## 4. Initial administrator and user setup

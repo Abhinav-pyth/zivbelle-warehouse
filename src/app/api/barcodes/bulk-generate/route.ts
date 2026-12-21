@@ -8,6 +8,7 @@ import { variantPublic } from '@/lib/variant-lookup';
 import { serialize } from '@/lib/utils';
 import { TX_OPTIONS } from '@/lib/inventory';
 import { auditSafe } from '@/lib/audit';
+import { recordBarcodeJob, recordError } from '@/lib/monitoring';
 
 const BATCH_SIZE = 25;
 
@@ -21,8 +22,9 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const requestId = crypto.randomUUID();
-  try {
+      const requestId = crypto.randomUUID();
+    const jobStartedAt = Date.now();
+    try {
     const user = await requireApiUser(request, { permission: 'barcodes.generate' });
     const body = schema.parse(await readJson(request));
     const format = parseBarcodeFormat(body.format);
@@ -88,6 +90,7 @@ export async function POST(request: Request) {
       }
     }
 
+    recordBarcodeJob({ successful, failed, total: body.items.length, durationMs: Date.now() - jobStartedAt });
     return NextResponse.json(serialize({
       requestId,
       format,
@@ -98,6 +101,7 @@ export async function POST(request: Request) {
     }));
   } catch (error) {
     console.error('barcode bulk request failed', { requestId, error: error instanceof Error ? error.message : String(error) });
+    recordError(error, { source: 'barcode_bulk', requestId });
     return jsonError(error);
   }
 }

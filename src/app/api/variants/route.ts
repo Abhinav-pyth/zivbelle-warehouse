@@ -52,12 +52,20 @@ export async function GET(request: Request) {
           }
         : {}),
     };
-    const variants = await prisma.productVariant.findMany({ where, include: variantInclude, orderBy: { sku: 'asc' } });
-    let mapped = variants.map(variantPublic);
-    if (lowStock) mapped = mapped.filter((v) => (v?.available ?? 0) <= (v?.reorderLevel ?? 0) && (v?.available ?? 0) > 0);
-    if (outOfStock) mapped = mapped.filter((v) => (v?.available ?? 0) <= 0);
-    const total = mapped.length;
-    const items = mapped.slice((page - 1) * pageSize, page * pageSize);
+    if (lowStock || outOfStock) {
+      const variants = await prisma.productVariant.findMany({ where, include: variantInclude, orderBy: { sku: 'asc' } });
+      let mapped = variants.map(variantPublic);
+      if (lowStock) mapped = mapped.filter((v) => (v?.available ?? 0) <= (v?.reorderLevel ?? 0) && (v?.available ?? 0) > 0);
+      if (outOfStock) mapped = mapped.filter((v) => (v?.available ?? 0) <= 0);
+      const total = mapped.length;
+      const items = mapped.slice((page - 1) * pageSize, page * pageSize);
+      return NextResponse.json({ items, total, page, pageSize });
+    }
+    const [total, variants] = await Promise.all([
+      prisma.productVariant.count({ where }),
+      prisma.productVariant.findMany({ where, include: variantInclude, orderBy: { sku: 'asc' }, skip: (page - 1) * pageSize, take: pageSize }),
+    ]);
+    const items = variants.map(variantPublic);
     return NextResponse.json({ items, total, page, pageSize });
   } catch (error) {
     return jsonError(error);

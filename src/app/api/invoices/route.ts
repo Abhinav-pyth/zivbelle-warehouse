@@ -11,7 +11,9 @@ export async function GET(request: Request) {
   try {
     await requireApiUser(request, { permission: 'reports.financial' });
     const q = parseSearchParams(request.url);
-    const data = await listInvoices({ search: q.get('search'), state: q.get('state') });
+    const page = q.int('page', 1, 1, 100000);
+    const pageSize = q.int('pageSize', 25, 1, 100);
+    const data = await listInvoices({ search: q.get('search'), state: q.get('state'), page, pageSize });
     return NextResponse.json(serialize(data));
   } catch (error) {
     return jsonError(error);

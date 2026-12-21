@@ -448,54 +448,168 @@ export async function deleteInvoicePayment(paymentId: string, user: SessionUser)
 }
 
 /** Builds the list plus a summary of all invoices. Search and state only filter the list. */
-export async function listInvoices(filters: { search?: string; state?: string } = {}): Promise<{ items: InvoiceListRow[]; summary: InvoiceSummary }> {
-  const invoices = await prisma.invoice.findMany({
-    orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }],
-    include: { payments: { select: { amount: true, paidOn: true } } },
-  });
+export async function listInvoices(filters: { search?: string | null; state?: string | null; page?: number; pageSize?: number } = {}): Promise<{
+  items: InvoiceListRow[];
+  summary: InvoiceSummary;
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}> {
+  const search = String(filters.search ?? '').trim();
+  const state = String(filters.state ?? '').trim().toUpperCase();
+  const page = Math.max(1, Number(filters.page) || 1);
+  const requestedSize = Number(filters.pageSize) || 25;
+  const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+
   const now = new Date();
+  const todayStart = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  const summary: InvoiceSummary = { outstanding: 0, overdue: 0, paidThisMonth: 0, draftCount: 0 };
-  const rows: InvoiceListRow[] = invoices.map((inv) => {
-    const { state, paidAmount, balance } = invoiceState(inv, now);
-    if (inv.status === 'DRAFT') summary.draftCount += 1;
-    if (inv.status === 'SENT') {
-      summary.outstanding = round2(summary.outstanding + balance);
-      if (state === 'OVERDUE') summary.overdue = round2(summary.overdue + balance);
+
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  let paramIndex = 1;
+
+  if (search) {
+    conditions.push(`(i."invoiceNumber" ILIKE $${paramIndex} OR i."customerName" ILIKE $${paramIndex} OR COALESCE(i."customerPhone", '') ILIKE $${paramIndex} OR COALESCE(i."customerGstin", '') ILIKE $${paramIndex})`);
+    params.push(`%${search}%`);
+    paramIndex += 1;
+  }
+
+  if (state && state !== 'ALL') {
+    const paidSubquery = `(SELECT COALESCE(SUM(p.amount), 0) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id)`;
+    switch (state) {
+      case 'DRAFT':
+        conditions.push(`i.status = 'DRAFT'`);
+        break;
+      case 'CANCELLED':
+        conditions.push(`i.status = 'CANCELLED'`);
+        break;
+      case 'PAID':
+        conditions.push(`i.status = 'SENT' AND ${paidSubquery} >= i."totalAmount" - 0.004`);
+        break;
+      case 'PARTIAL':
+        conditions.push(`i.status = 'SENT' AND ${paidSubquery} > 0.004 AND ${paidSubquery} < i."totalAmount" - 0.004`);
+        break;
+      case 'UNPAID':
+        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" >= $${paramIndex}`);
+        params.push(todayStart);
+        paramIndex += 1;
+        break;
+      case 'OVERDUE':
+        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" < $${paramIndex}`);
+        params.push(todayStart);
+        paramIndex += 1;
+        break;
+      default:
+        break;
     }
-    for (const payment of inv.payments) {
-      if (payment.paidOn >= monthStart && payment.paidOn < nextMonthStart) summary.paidThisMonth = round2(summary.paidThisMonth + Number(payment.amount));
-    }
+  }
+
+  const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const countRows = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+    `SELECT COUNT(*)::int AS total FROM "Invoice" i ${whereSql}`,
+    ...params,
+  );
+  const total = Number(countRows[0]?.total ?? 0);
+
+  const offset = (page - 1) * pageSize;
+  const offsetParam = paramIndex;
+  const limitParam = paramIndex + 1;
+  params.push(offset, pageSize);
+
+  const itemRows = await prisma.$queryRawUnsafe<Array<{
+    id: string;
+    invoiceNumber: string;
+    customerId: string | null;
+    customerName: string;
+    customerPhone: string | null;
+    customerGstin: string | null;
+    invoiceDate: Date;
+    dueDate: Date;
+    status: InvoiceStatus;
+    subtotal: number;
+    gstAmount: number;
+    totalAmount: number;
+    paidAmount: number;
+    paymentCount: number;
+  }>>(
+    `SELECT i.id, i."invoiceNumber", i."customerId", i."customerName", i."customerPhone", i."customerGstin",
+      i."invoiceDate", i."dueDate", i.status, i.subtotal, i."gstAmount", i."totalAmount",
+      COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0)::float8 AS "paidAmount",
+      (SELECT COUNT(*)::int FROM "InvoicePayment" p WHERE p."invoiceId" = i.id) AS "paymentCount"
+    FROM "Invoice" i
+    ${whereSql}
+    ORDER BY i."invoiceDate" DESC, i."createdAt" DESC
+    OFFSET $${offsetParam} LIMIT $${limitParam}`,
+    ...params,
+  );
+
+  const items: InvoiceListRow[] = itemRows.map((row) => {
+    const totalAmount = Number(row.totalAmount);
+    const paidAmount = Number(row.paidAmount ?? 0);
+    const balance = round2(Math.max(0, totalAmount - paidAmount));
+    const stateValue: InvoiceDisplayState =
+      row.status === 'CANCELLED'
+        ? 'CANCELLED'
+        : row.status === 'DRAFT'
+          ? 'DRAFT'
+          : balance <= 0.004
+            ? 'PAID'
+            : paidAmount > 0.004
+              ? 'PARTIAL'
+              : new Date(row.dueDate).getTime() < todayStart.getTime()
+                ? 'OVERDUE'
+                : 'UNPAID';
     return {
-      id: inv.id,
-      invoiceNumber: inv.invoiceNumber,
-      customerId: inv.customerId,
-      customerName: inv.customerName,
-      customerPhone: inv.customerPhone,
-      customerGstin: inv.customerGstin,
-      invoiceDate: inv.invoiceDate,
-      dueDate: inv.dueDate,
-      status: inv.status,
-      state,
-      subtotal: Number(inv.subtotal),
-      gstAmount: Number(inv.gstAmount),
-      totalAmount: Number(inv.totalAmount),
+      id: row.id,
+      invoiceNumber: row.invoiceNumber,
+      customerId: row.customerId,
+      customerName: row.customerName,
+      customerPhone: row.customerPhone,
+      customerGstin: row.customerGstin,
+      invoiceDate: new Date(row.invoiceDate),
+      dueDate: new Date(row.dueDate),
+      status: row.status,
+      state: stateValue,
+      subtotal: Number(row.subtotal),
+      gstAmount: Number(row.gstAmount),
+      totalAmount,
       paidAmount,
       balance,
-      paymentCount: inv.payments.length,
+      paymentCount: Number(row.paymentCount ?? 0),
     };
   });
 
-  const q = (filters.search ?? '').trim().toLowerCase();
-  const stateFilter = (filters.state ?? '').trim().toUpperCase();
-  const items = rows.filter((row) => {
-    if (stateFilter && stateFilter !== 'ALL' && row.state !== stateFilter) return false;
-    if (!q) return true;
-    return [row.invoiceNumber, row.customerName, row.customerPhone ?? '', row.customerGstin ?? '']
-      .some((value) => value.toLowerCase().includes(q));
-  });
-  return { items, summary };
+  // Summary over all invoices using database aggregation.
+  const summaryRows = await prisma.$queryRawUnsafe<Array<{
+    outstanding: number;
+    overdue: number;
+    paidThisMonth: number;
+    draftCount: number;
+  }>>(
+    `SELECT
+      COALESCE(SUM(CASE WHEN i.status = 'SENT' THEN GREATEST(0::numeric, i."totalAmount" - COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0)) ELSE 0 END), 0)::float8 AS outstanding,
+      COALESCE(SUM(CASE WHEN i.status = 'SENT' AND COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0) <= 0.004 AND i."dueDate" < $1 THEN i."totalAmount" - COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0) ELSE 0 END), 0)::float8 AS overdue,
+      COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."paidOn" >= $2 AND p."paidOn" < $3), 0)::float8 AS "paidThisMonth",
+      COUNT(*) FILTER (WHERE i.status = 'DRAFT')::int AS "draftCount"
+    FROM "Invoice" i`,
+    todayStart,
+    monthStart,
+    nextMonthStart,
+  );
+  const summaryRow = summaryRows[0] ?? { outstanding: 0, overdue: 0, paidThisMonth: 0, draftCount: 0 };
+  const summary: InvoiceSummary = {
+    outstanding: round2(Number(summaryRow.outstanding ?? 0)),
+    overdue: round2(Number(summaryRow.overdue ?? 0)),
+    paidThisMonth: round2(Number(summaryRow.paidThisMonth ?? 0)),
+    draftCount: Number(summaryRow.draftCount ?? 0),
+  };
+
+  const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+  return { items, summary, total, page, pageSize, totalPages };
 }
 
 function csvCell(value: string | number | null | undefined): string {

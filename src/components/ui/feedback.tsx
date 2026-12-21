@@ -47,3 +47,4 @@ export function PageHeader({ title, description, actions }: { title: string; des
 export function Spinner({ className }: { className?: string }) {
   return <span className={cn('inline-block h-5 w-5 animate-spin rounded-full border-2 border-neutral-300 border-t-ink', className)} aria-label="Loading" />;
 }
+

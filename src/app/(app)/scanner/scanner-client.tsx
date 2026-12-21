@@ -198,11 +198,13 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
     } catch (err) {
       const apiCode = err instanceof ClientApiError ? err.code : '';
       const isWrongSku = apiCode === 'WRONG_SKU';
+      const rawMessage = err instanceof Error ? err.message : 'The scan could not be processed.';
+      const networkFailure = rawMessage.toLowerCase().includes('fetch') || (typeof navigator !== 'undefined' && !navigator.onLine);
       fb = {
         tone: 'error',
         code: apiCode || undefined,
-        title: isWrongSku ? 'WRONG PRODUCT SCANNED' : apiCode === 'INSUFFICIENT_STOCK' ? 'Not enough stock' : 'Scan not accepted',
-        message: err instanceof Error ? err.message : 'The scan could not be processed.',
+        title: networkFailure ? 'Network error' : (isWrongSku ? 'WRONG PRODUCT SCANNED' : apiCode === 'INSUFFICIENT_STOCK' ? 'Not enough stock' : 'Scan not accepted'),
+        message: networkFailure ? 'The scan was not recorded. Check the connection and retry.' : rawMessage,
       };
       nextVariant = null;
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) { try { navigator.vibrate(isWrongSku ? [120, 60, 120] : 160); } catch { /* not supported */ } }

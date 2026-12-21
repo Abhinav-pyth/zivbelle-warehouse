@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import { logger } from './logger';
+import { recordError } from './monitoring';
 
 export class ApiError extends Error {
   status: number;
@@ -54,6 +55,7 @@ export function jsonError(error: unknown) {
     );
   }
   logger.error('unhandled api error', { error });
+  recordError(error, { source: 'api' });
   return NextResponse.json({ error: 'Internal server error', code: 'INTERNAL' }, { status: 500 });
 }
 

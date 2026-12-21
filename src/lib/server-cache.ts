@@ -13,6 +13,7 @@ export const CACHE_TAGS = {
   manufacturers: 'manufacturers',
   channels: 'channels',
   warehouses: 'warehouses',
+  dashboard: 'dashboard',
 } as const;
 
 /**

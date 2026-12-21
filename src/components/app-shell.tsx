@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  BarChart3, Barcode, Bell, Building2, CalendarDays, ClipboardCheck, Factory, FileText, FolderOpen, Gauge, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu, Package,
+  Activity, BarChart3, Barcode, Bell, Building2, CalendarDays, ChevronDown, ClipboardCheck, Factory, FileText, FolderOpen, Gauge, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu, Package,
   PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, Receipt, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X, History,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
@@ -33,6 +33,7 @@ const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> =
   documents: FolderOpen,
   'gst-invoices': Receipt,
   invoices: FileText,
+  'system-health': Activity,
   products: Package,
   manufacturers: Factory,
   variants: Tags,
@@ -68,6 +69,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const { toast } = useToast();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState(false);
+  const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({});
   const [pwOpen, setPwOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState('');
@@ -82,12 +84,20 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
 
   React.useEffect(() => {
     try { setCollapsed(window.localStorage.getItem('ziv_sidebar_collapsed') === '1'); } catch { /* storage may be blocked */ }
+    try { const raw = window.localStorage.getItem('ziv_sidebar_groups'); if (raw) setCollapsedGroups(JSON.parse(raw)); } catch { /* storage may be blocked */ }
   }, []);
 
   function toggleSidebar() {
     setCollapsed((prev) => {
       const next = !prev;
       try { window.localStorage.setItem('ziv_sidebar_collapsed', next ? '1' : '0'); } catch { /* storage may be blocked */ }
+      return next;
+    });
+  }
+  function toggleGroup(key: string) {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try { window.localStorage.setItem('ziv_sidebar_groups', JSON.stringify(next)); } catch { /* storage may be blocked */ }
       return next;
     });
   }
@@ -157,6 +167,36 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const allItems = groups.flatMap((g) => g.items);
   const activeItem = allItems.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
   const ActiveIcon = activeItem ? MENU_ICONS[activeItem.key] : undefined;
+  const activeGroup = activeItem ? groups.find((g) => g.items.some((i) => i.key === activeItem.key)) : undefined;
+  const PAGE_DESCRIPTIONS: Partial<Record<MenuKey, string>> = {
+    dashboard: 'Daily overview and alerts.',
+    overview: 'Business overview and key metrics.',
+    products: 'Manage products and variants.',
+    manufacturers: 'Manage manufacturers.',
+    variants: 'Manage product variants.',
+    barcodes: 'Generate barcode labels.',
+    scanner: 'Scan barcodes for stock and orders.',
+    inventory: 'View and adjust stock levels.',
+    'stock-in': 'Receive stock and purchases.',
+    orders: 'Manage customer orders.',
+    picking: 'Pick and pack orders.',
+    returns: 'Process returns.',
+    shipping: 'Manage shipments and labels.',
+    customers: 'Manage customers and profiles.',
+    'gst-invoices': 'GST documents and tax records.',
+    invoices: 'Sales invoices and payments.',
+    suppliers: 'Manage suppliers.',
+    accounts: 'Accounts and payments.',
+    reports: 'Reports and analytics.',
+    contacts: 'Important contacts.',
+    documents: 'Company documents.',
+    printer: 'Test printer output.',
+    audit: 'Audit log.',
+    tutorial: 'How to use the system.',
+    'system-health': 'System health and diagnostics.',
+    settings: 'Users and settings.',
+  };
+  const activeDescription = activeItem ? PAGE_DESCRIPTIONS[activeItem.key] : undefined;
 
   async function logout() {
     setLoggingOut(true);
@@ -181,9 +221,17 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
       </div>
       <div className="flex-1 overflow-y-auto">
       <nav data-tour="sidebar-nav" className={cn('pb-4 pt-1', isCollapsed ? 'px-2' : 'px-3')} aria-label="Main navigation">
-        {groups.map((group) => (
+        {groups.map((group) => {
+          const groupCollapsed = !isCollapsed && Boolean(collapsedGroups[group.key]);
+          return (
           <div key={group.key} className="pt-4 first:pt-2">
-            {isCollapsed ? null : <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500">{group.label}</p>}
+            {isCollapsed ? null : (
+              <button type="button" onClick={() => toggleGroup(group.key)} className="flex w-full items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 hover:text-neutral-300" aria-expanded={!groupCollapsed}>
+                <span>{group.label}</span>
+                <ChevronDown className={cn('h-3 w-3 transition-transform', groupCollapsed ? '-rotate-90' : '')} />
+              </button>
+            )}
+            {!groupCollapsed ? (
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -210,8 +258,10 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                 );
               })}
             </ul>
+            ) : null}
           </div>
-        ))}
+        );
+        })}
       </nav>
       <div className={cn('border-t border-white/10 py-4', isCollapsed ? 'px-2' : 'px-4')}>
         {isCollapsed ? (
@@ -258,7 +308,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
             ) : null}
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-ink">{activeItem?.label ?? config.appName}</p>
-              <p className="text-[11px] text-neutral-500">{user.roleName} workspace</p>
+              <p className="text-[11px] text-neutral-500">{activeDescription ?? `${user.roleName} workspace`}</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2">
@@ -269,6 +319,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                 <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">{alertCount}</span>
               </button>
             ) : null}
+            <button type="button" onClick={() => setSearchOpen(true)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-600 transition-colors hover:bg-neutral-100 sm:hidden" title="Search (Ctrl+K)"><Search className="h-3.5 w-3.5" /></button>
             <button type="button" onClick={() => setSearchOpen(true)} className="hidden h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 sm:inline-flex" title="Search (Ctrl+K)"><Search className="h-3.5 w-3.5" /> Search</button>
             <button type="button" onClick={tour.start} className="hidden h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 sm:inline-flex" title="Take a tour"><span className="text-sm font-bold">?</span> Tour</button>
             {today ? <span className="hidden h-9 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-600 xl:inline-flex"><CalendarDays className="h-3.5 w-3.5 text-neutral-400" />{today}</span> : null}
@@ -288,6 +339,16 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
+          {activeItem ? (
+            <nav aria-label="Breadcrumb" className="mb-4 text-xs text-neutral-500">
+              <ol className="flex flex-wrap items-center gap-1.5">
+                <li><Link href="/dashboard" className="hover:text-ink">Home</Link></li>
+                {activeGroup ? <><li aria-hidden="true">/</li><li>{activeGroup.label}</li></> : null}
+                <li aria-hidden="true">/</li>
+                <li className="font-medium text-ink" aria-current="page">{activeItem.label}</li>
+              </ol>
+            </nav>
+          ) : null}
           <div key={pathname} className="animate-fade-up">{children}</div>
         </main>
         {navigating ? (

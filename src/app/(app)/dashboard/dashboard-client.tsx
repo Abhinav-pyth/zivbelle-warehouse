@@ -42,7 +42,7 @@ function StatCard({ label, value, hint, icon: Icon, href, tone = 'default' }: { 
   );
 }
 
-export function DashboardClient({ user, data, denied, announcement }: { user: { name: string; roleName: string }; data: DashboardData; denied?: boolean; announcement?: string }) {
+export function DashboardClient({ user, data, denied, announcement, includeFinancial = false }: { user: { name: string; roleName: string; role?: string }; data: DashboardData; denied?: boolean; announcement?: string; includeFinancial?: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const [from, setFrom] = React.useState(data.range.from);
@@ -84,6 +84,35 @@ export function DashboardClient({ user, data, denied, announcement }: { user: { 
       </div>
       {denied ? <Alert variant="warning" className="mb-5" title="Access denied">Your role does not allow that page. You were returned to the dashboard.</Alert> : null}
       {announcement ? <Alert variant="info" className="mb-5" title="Notice">{announcement}</Alert> : null}
+      <Card className="mb-5">
+        <CardContent className="flex flex-wrap gap-2 px-4 py-3">
+          {user.role === 'ADMIN' ? <>
+            <Link href="/reports"><Button size="sm" variant="secondary">Reports</Button></Link>
+            <Link href="/inventory"><Button size="sm" variant="secondary">Inventory</Button></Link>
+            <Link href="/orders"><Button size="sm" variant="secondary">Orders</Button></Link>
+            <Link href="/settings"><Button size="sm" variant="secondary">Settings</Button></Link>
+          </> : null}
+          {user.role === 'WAREHOUSE_MANAGER' ? <>
+            <Link href="/stock-in"><Button size="sm" variant="secondary">Receive stock</Button></Link>
+            <Link href="/inventory"><Button size="sm" variant="secondary">Inventory</Button></Link>
+            <Link href="/orders"><Button size="sm" variant="secondary">Pending orders</Button></Link>
+            <Link href="/returns"><Button size="sm" variant="secondary">Returns</Button></Link>
+            <Link href="/shipping"><Button size="sm" variant="secondary">Dispatch</Button></Link>
+          </> : null}
+          {user.role === 'WAREHOUSE_STAFF' ? <>
+            <Link href="/scanner"><Button size="sm" variant="secondary">Scan barcode</Button></Link>
+            <Link href="/stock-in"><Button size="sm" variant="secondary">Receive stock</Button></Link>
+            <Link href="/picking"><Button size="sm" variant="secondary">Picking & packing</Button></Link>
+            <Link href="/inventory"><Button size="sm" variant="secondary">Inventory</Button></Link>
+          </> : null}
+          {user.role === 'ACCOUNTANT' ? <>
+            <Link href="/invoices"><Button size="sm" variant="secondary">Sales invoices</Button></Link>
+            <Link href="/gst-invoices"><Button size="sm" variant="secondary">GST documents</Button></Link>
+            <Link href="/accounts"><Button size="sm" variant="secondary">Accounts</Button></Link>
+            <Link href="/reports"><Button size="sm" variant="secondary">Reports</Button></Link>
+          </> : null}
+        </CardContent>
+      </Card>
       {data.lowStockItems.length + data.stuckOrders.length + data.followUpsDueToday.length > 0 ? (
         <Alert variant="warning" className="mb-5" title="Needs attention">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -231,6 +260,18 @@ export function DashboardClient({ user, data, denied, announcement }: { user: { 
 
       </div>
 
+      {includeFinancial ? (
+        <section aria-label="Finance metrics" className="mb-6">
+          <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Finance</h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
+            <StatCard label="Outstanding invoices" value={formatCurrency(data.metrics.outstandingInvoices)} icon={Layers} href="/invoices" tone="warning" />
+            <StatCard label="Overdue invoices" value={formatCurrency(data.metrics.overdueInvoices)} icon={AlertTriangle} href="/invoices?state=OVERDUE" tone="danger" />
+            <StatCard label="Paid this month" value={formatCurrency(data.metrics.paidThisMonthInvoices)} icon={PackageCheck} href="/invoices" tone="success" />
+            <StatCard label="Draft invoices" value={data.metrics.draftInvoices} icon={Layers} href="/invoices?state=DRAFT" />
+            <StatCard label="Expenses in range" value={formatCurrency(data.metrics.totalExpenses)} icon={Layers} href="/accounts" />
+          </div>
+        </section>
+      ) : null}
       <DashboardCharts charts={data.charts} range={data.range} />
     </div>
   );

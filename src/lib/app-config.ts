@@ -1,11 +1,13 @@
 /** Shared app configuration types and helpers. This file has no server-only imports so the browser can use it too. */
 
 export const MENU_GROUPS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'inventory', label: 'Inventory' },
-  { key: 'sales', label: 'Sales' },
+  { key: 'dashboard', label: 'Dashboard' },
+  { key: 'catalog', label: 'Catalog and Inventory' },
+  { key: 'sales', label: 'Sales and Fulfilment' },
+  { key: 'customers', label: 'Customers' },
   { key: 'finance', label: 'Finance' },
-  { key: 'system', label: 'System' },
+  { key: 'reports', label: 'Reports and Analytics' },
+  { key: 'administration', label: 'Administration' },
 ] as const;
 export type GroupKey = (typeof MENU_GROUPS)[number]['key'];
 
@@ -14,7 +16,7 @@ export const MENU_KEYS = [
   'products', 'manufacturers', 'variants', 'barcodes', 'scanner', 'inventory', 'stock-in',
   'orders', 'customers', 'picking', 'returns', 'shipping',
   'suppliers', 'accounts', 'reports',
-  'printer', 'audit', 'settings', 'tutorial',
+  'printer', 'audit', 'settings', 'tutorial', 'system-health',
 ] as const;
 export type MenuKey = (typeof MENU_KEYS)[number];
 
@@ -28,31 +30,32 @@ export interface MenuItemDef {
 }
 
 export const MENU_ITEMS: MenuItemDef[] = [
-  { key: 'dashboard', group: 'overview', label: 'Dashboard', href: '/dashboard' },
-  { key: 'overview', group: 'overview', label: 'Overview', href: '/overview' },
-  { key: 'contacts', group: 'overview', label: 'Important Contacts', href: '/contacts' },
-  { key: 'documents', group: 'overview', label: 'Company Documents', href: '/documents' },
-  { key: 'gst-invoices', group: 'finance', label: 'GST Invoices', href: '/gst-invoices' },
-  { key: 'invoices', group: 'finance', label: 'Invoices', href: '/invoices', permission: 'reports.financial' },
-  { key: 'products', group: 'inventory', label: 'Products', href: '/products', permission: 'products.read' },
-  { key: 'manufacturers', group: 'inventory', label: 'Manufacturers', href: '/manufacturers', permission: 'products.read' },
-  { key: 'variants', group: 'inventory', label: 'Product Variants', href: '/variants', permission: 'products.read' },
-  { key: 'barcodes', group: 'inventory', label: 'Barcode Generator', href: '/barcodes', permission: 'barcodes.generate' },
-  { key: 'scanner', group: 'inventory', label: 'Barcode Scanner', href: '/scanner', permission: 'products.read' },
-  { key: 'inventory', group: 'inventory', label: 'Inventory', href: '/inventory', permission: 'inventory.read' },
-  { key: 'stock-in', group: 'inventory', label: 'Purchase / Stock In', href: '/stock-in', permission: 'inventory.receive' },
+  { key: 'dashboard', group: 'dashboard', label: 'Dashboard', href: '/dashboard' },
+  { key: 'overview', group: 'dashboard', label: 'Overview', href: '/overview' },
+  { key: 'products', group: 'catalog', label: 'Products', href: '/products', permission: 'products.read' },
+  { key: 'manufacturers', group: 'catalog', label: 'Manufacturers', href: '/manufacturers', permission: 'products.read' },
+  { key: 'variants', group: 'catalog', label: 'Product Variants', href: '/variants', permission: 'products.read' },
+  { key: 'barcodes', group: 'catalog', label: 'Barcode Generator', href: '/barcodes', permission: 'barcodes.generate' },
+  { key: 'scanner', group: 'catalog', label: 'Barcode Scanner', href: '/scanner', permission: 'products.read' },
+  { key: 'inventory', group: 'catalog', label: 'Inventory', href: '/inventory', permission: 'inventory.read' },
+  { key: 'stock-in', group: 'catalog', label: 'Purchase / Stock In', href: '/stock-in', permission: 'inventory.receive' },
   { key: 'orders', group: 'sales', label: 'Orders', href: '/orders', permission: 'orders.read' },
-  { key: 'customers', group: 'sales', label: 'Customers', href: '/customers', permission: 'customers.read' },
   { key: 'picking', group: 'sales', label: 'Picking & Packing', href: '/picking', permission: 'orders.read' },
   { key: 'returns', group: 'sales', label: 'Returns', href: '/returns', permission: 'returns.read' },
   { key: 'shipping', group: 'sales', label: 'Shipping Labels', href: '/shipping', permission: 'shipping.read' },
+  { key: 'customers', group: 'customers', label: 'Customers', href: '/customers', permission: 'customers.read' },
+  { key: 'gst-invoices', group: 'finance', label: 'GST Documents', href: '/gst-invoices' },
+  { key: 'invoices', group: 'finance', label: 'Sales Invoices', href: '/invoices', permission: 'reports.financial' },
   { key: 'suppliers', group: 'finance', label: 'Suppliers', href: '/suppliers', permission: 'suppliers.read' },
   { key: 'accounts', group: 'finance', label: 'Accounts', href: '/accounts', permission: 'reports.financial' },
-  { key: 'reports', group: 'finance', label: 'Reports', href: '/reports', permission: 'reports.read' },
-  { key: 'printer', group: 'system', label: 'Printer Test', href: '/printer', permission: 'barcodes.generate' },
-  { key: 'audit', group: 'system', label: 'Audit Log', href: '/audit', permission: 'audit.read' },
-  { key: 'tutorial', group: 'system', label: 'Tutorial', href: '/tutorial' },
-  { key: 'settings', group: 'system', label: 'Users & Settings', href: '/settings', adminOnly: true },
+  { key: 'reports', group: 'reports', label: 'Reports', href: '/reports', permission: 'reports.read' },
+  { key: 'contacts', group: 'administration', label: 'Important Contacts', href: '/contacts' },
+  { key: 'documents', group: 'administration', label: 'Company Documents', href: '/documents' },
+  { key: 'printer', group: 'administration', label: 'Printer Test', href: '/printer', permission: 'barcodes.generate' },
+  { key: 'audit', group: 'administration', label: 'Audit Log', href: '/audit', permission: 'audit.read' },
+  { key: 'tutorial', group: 'administration', label: 'Tutorial', href: '/tutorial' },
+  { key: 'system-health', group: 'administration', label: 'System Health', href: '/system-health', permission: 'users.manage', adminOnly: true },
+  { key: 'settings', group: 'administration', label: 'Users & Settings', href: '/settings', adminOnly: true },
 ];
 
 export interface MenuItemConfig {

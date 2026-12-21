@@ -1,10 +1,12 @@
-import { mkdir, readdir, readFile, writeFile } from 'fs/promises';
+import { mkdir, readdir, readFile, writeFile, unlink } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { gunzipSync } from 'zlib';
+import crypto from 'crypto';
 import { prisma } from './db';
 import { ApiError } from './http';
 import { RECEIPT_NAME, receiptDir } from './accounts';
+import { APP_VERSION } from './version';
 
 const BYTES_FIELDS = new Set(['data', 'labelPdf']);
 
@@ -44,8 +46,9 @@ function fromBackupRow(row: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** Tables in an order that satisfies foreign keys when rows are inserted. */
-const BACKUP_MODELS = [
-  'role', 'permission', 'rolePermission', 'user', 'category', 'colour', 'size', 'warehouse', 'warehouseLocation',
+export const BACKUP_MODELS = [
+  'role', 'permission', 'rolePermission', 'user', 'session', 'rateLimitBucket',
+  'category', 'colour', 'size', 'warehouse', 'warehouseLocation',
   'manufacturer', 'supplier', 'customer', 'customerFollowUp', 'salesChannel', 'product', 'productVariant', 'inventoryBalance', 'barcode',
   'integrationConfig', 'setting', 'partner', 'bankAccount', 'order', 'orderItem', 'purchase', 'purchaseItem',
   'shipment', 'return', 'returnItem', 'inventoryMovement', 'stockCount', 'stockCountItem', 'auditLog', 'investment',
@@ -53,12 +56,14 @@ const BACKUP_MODELS = [
   'invoice', 'invoiceItem', 'invoicePayment',
 ];
 
-const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;
+export const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;
+
+export function isEphemeralStorage(): boolean {
+  return process.env.VERCEL === '1';
+}
 
 export function backupDir() {
-  // On Vercel the project directory is read-only, so use the writable /tmp folder.
-  // Backups there are ephemeral; use OneDrive upload or Neon backups for persistence.
-  if (process.env.VERCEL === '1') {
+  if (isEphemeralStorage()) {
     return path.join(os.tmpdir(), 'zivbelle-backups');
   }
   return path.join(process.cwd(), 'storage', 'backups');
@@ -68,9 +73,22 @@ function db() {
   return prisma as unknown as Record<string, { findMany: (args?: unknown) => Promise<Record<string, unknown>[]>; createMany: (args: unknown) => Promise<unknown> }>;
 }
 
+export interface BackupManifest {
+  version: 1;
+  createdAt: string;
+  appVersion: string;
+  checksum: string;
+  storage: 'ephemeral' | 'local' | 'external';
+  totalRows: number;
+  receiptFiles: number;
+  models: Record<string, number>;
+}
+
 export interface BackupFile {
   version: 1;
   createdAt: string;
+  checksum: string;
+  manifest: BackupManifest;
   tables: Record<string, Record<string, unknown>[]>;
   receipts: Record<string, string>;
 }
@@ -92,6 +110,10 @@ function decodeBytesStrict(value: unknown): Buffer | null {
   return null;
 }
 
+export function computeChecksum(content: string): string {
+  return crypto.createHash('sha256').update(content, 'utf8').digest('hex');
+}
+
 function invalidBackup(message: string): never {
   throw new ApiError(422, `The backup file is not valid: ${message}`, 'INVALID_BACKUP');
 }
@@ -103,20 +125,24 @@ export function validateBackupPayload(payload: unknown): asserts payload is Back
   if (typeof payload.createdAt !== 'string' || Number.isNaN(Date.parse(payload.createdAt))) {
     invalidBackup('missing or bad createdAt date.');
   }
-  if (payload.receipts !== undefined && !isPlainObject(payload.receipts)) invalidBackup('receipts must be an object.');
-  const receipts = (payload.receipts ?? {}) as Record<string, unknown>;
-  for (const [name, value] of Object.entries(receipts)) {
-    if (!RECEIPT_NAME.test(name)) invalidBackup(`bad receipt name "${name}".`);
-    if (typeof value !== 'string' || !BASE64.test(value)) invalidBackup(`bad receipt data for "${name}".`);
-  }
   const tables = payload.tables as Record<string, unknown[]>;
   const known = new Set(BACKUP_MODELS);
+  // Incomplete backup detection: every model must be present.
+  for (const model of BACKUP_MODELS) {
+    if (!Array.isArray(tables[model])) invalidBackup(`required table "${model}" is missing (incomplete backup).`);
+  }
   for (const [table, rows] of Object.entries(tables)) {
     if (!known.has(table)) invalidBackup(`unknown table "${table}".`);
     if (!Array.isArray(rows)) invalidBackup(`table "${table}" must be a list of rows.`);
     rows.forEach((row, index) => {
       if (!isPlainObject(row)) invalidBackup(`row ${index + 1} of "${table}" is not an object.`);
     });
+  }
+  if (payload.receipts !== undefined && !isPlainObject(payload.receipts)) invalidBackup('receipts must be an object.');
+  const receipts = (payload.receipts ?? {}) as Record<string, unknown>;
+  for (const [name, value] of Object.entries(receipts)) {
+    if (!RECEIPT_NAME.test(name)) invalidBackup(`bad receipt name "${name}".`);
+    if (typeof value !== 'string' || !BASE64.test(value)) invalidBackup(`bad receipt data for "${name}".`);
   }
   for (const table of ['role', 'user', 'warehouse', 'category']) {
     if (!Array.isArray(tables[table])) invalidBackup(`required table "${table}" is missing.`);
@@ -147,6 +173,39 @@ export function validateBackupPayload(payload: unknown): asserts payload is Back
       invalidBackup(`file asset "${row.fileName}" data is corrupt.`);
     }
   }
+  // Checksum verification if present.
+  if (typeof payload.checksum === 'string') {
+    const clone = JSON.parse(JSON.stringify(payload)) as Record<string, unknown>;
+    clone.checksum = '';
+    if (isPlainObject(clone.manifest)) (clone.manifest as Record<string, unknown>).checksum = '';
+    const recomputed = computeChecksum(JSON.stringify(clone));
+    if (recomputed !== payload.checksum) invalidBackup('checksum mismatch (file may be corrupt).');
+  }
+  // Manifest consistency if present.
+  if (isPlainObject(payload.manifest)) {
+    const manifest = payload.manifest as Record<string, unknown>;
+    if (typeof manifest.totalRows === 'number') {
+      const actual = Object.values(tables).reduce((s, rows) => s + (Array.isArray(rows) ? rows.length : 0), 0);
+      if (manifest.totalRows !== actual) invalidBackup('manifest row count does not match tables.');
+    }
+    if (isPlainObject(manifest.models)) {
+      for (const [model, count] of Object.entries(manifest.models)) {
+        if (typeof count === 'number' && Array.isArray(tables[model]) && tables[model].length !== count) {
+          invalidBackup(`manifest count mismatch for "${model}".`);
+        }
+      }
+    }
+  }
+}
+
+export function verifyBackupChecksum(raw: string): boolean {
+  let payload: unknown;
+  try { payload = JSON.parse(raw); } catch { return false; }
+  if (!isPlainObject(payload) || typeof payload.checksum !== 'string') return false;
+  const clone = JSON.parse(JSON.stringify(payload)) as Record<string, unknown>;
+  clone.checksum = '';
+  if (isPlainObject(clone.manifest)) (clone.manifest as Record<string, unknown>).checksum = '';
+  return computeChecksum(JSON.stringify(clone)) === (payload as Record<string, unknown>).checksum;
 }
 
 /** Write a full backup of the database and bill files to storage/backups. */
@@ -154,9 +213,14 @@ export async function createBackup() {
   const dir = backupDir();
   await mkdir(dir, { recursive: true });
   const tables: Record<string, Record<string, unknown>[]> = {};
+  const modelCounts: Record<string, number> = {};
+  let totalRows = 0;
   for (const model of BACKUP_MODELS) {
     const rows = await db()[model].findMany();
-    tables[model] = rows.map((row) => toBackupRow(row));
+    const mapped = rows.map((row) => toBackupRow(row));
+    tables[model] = mapped;
+    modelCounts[model] = mapped.length;
+    totalRows += mapped.length;
   }
   const receipts: Record<string, string> = {};
   try {
@@ -168,16 +232,42 @@ export async function createBackup() {
     // No receipts folder yet.
   }
   const createdAt = new Date().toISOString();
-  const payload: BackupFile = { version: 1, createdAt, tables, receipts };
-  const fileName = `backup-${createdAt.replace(/[:.]/g, '-')}.json`;
+  const storage: 'ephemeral' | 'local' = isEphemeralStorage() ? 'ephemeral' : 'local';
+  const payload: BackupFile = {
+    version: 1,
+    createdAt,
+    checksum: '',
+    manifest: {
+      version: 1,
+      createdAt,
+      appVersion: APP_VERSION,
+      checksum: '',
+      storage,
+      totalRows,
+      receiptFiles: Object.keys(receipts).length,
+      models: modelCounts,
+    },
+    tables,
+    receipts,
+  };
+  const checksum = computeChecksum(JSON.stringify(payload));
+  payload.checksum = checksum;
+  payload.manifest.checksum = checksum;
   const json = JSON.stringify(payload);
+  const fileName = `backup-${createdAt.replace(/[:.]/g, '-')}.json`;
   await writeFile(path.join(dir, fileName), json, 'utf8');
+  if (isEphemeralStorage()) {
+    console.warn('WARNING: backup written to ephemeral /tmp storage on Vercel. Upload to external storage for persistence.');
+  }
   return {
     fileName,
     createdAt,
     sizeBytes: Buffer.byteLength(json),
-    rows: Object.values(tables).reduce((s, rows) => s + rows.length, 0),
+    rows: totalRows,
     receiptFiles: Object.keys(receipts).length,
+    checksum,
+    storage,
+    manifest: payload.manifest,
   };
 }
 
@@ -193,6 +283,43 @@ export async function listBackups() {
 export function readBackupFile(fileName: string) {
   if (!BACKUP_NAME.test(fileName)) throw new ApiError(422, 'Backup file name is not valid.', 'INVALID_BACKUP_NAME');
   return readFile(path.join(backupDir(), fileName), 'utf8');
+}
+
+export interface BackupPreview {
+  createdAt: string;
+  appVersion: string | null;
+  checksum: string;
+  integrityOk: boolean;
+  totalRows: number;
+  recordCounts: Record<string, number>;
+}
+
+/** Preview a backup without modifying any data. */
+export function previewBackup(raw: string): BackupPreview {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    throw new ApiError(422, 'The backup file is not valid JSON.', 'INVALID_BACKUP');
+  }
+  validateBackupPayload(payload);
+  const integrityOk = verifyBackupChecksum(raw);
+  const recordCounts: Record<string, number> = {};
+  let totalRows = 0;
+  for (const model of BACKUP_MODELS) {
+    const n = Array.isArray(payload.tables[model]) ? payload.tables[model].length : 0;
+    recordCounts[model] = n;
+    totalRows += n;
+  }
+  const manifest = isPlainObject(payload.manifest) ? (payload.manifest as Record<string, unknown>) : null;
+  return {
+    createdAt: payload.createdAt,
+    appVersion: typeof manifest?.appVersion === 'string' ? manifest.appVersion : null,
+    checksum: payload.checksum,
+    integrityOk,
+    totalRows,
+    recordCounts,
+  };
 }
 
 /** Replace all data with the contents of a backup. Bill files are restored too. */
@@ -226,5 +353,15 @@ export async function restoreBackup(raw: string) {
     await writeFile(path.join(dir, name), Buffer.from(base64, 'base64'));
     files += 1;
   }
-  return { rows: restored, receiptFiles: files, backupCreatedAt: payload.createdAt ?? null };
+  return { rows: restored, receiptFiles: files, backupCreatedAt: payload.createdAt ?? null, checksum: payload.checksum };
+}
+
+/** Retention: delete oldest backups beyond keepCount. */
+export async function pruneBackups(keepCount: number) {
+  const names = (await listBackups()).sort(); // oldest first (backup-... sorts ascending by date)
+  const toDelete = names.slice(0, Math.max(0, names.length - keepCount));
+  for (const name of toDelete) {
+    try { await unlink(path.join(backupDir(), name)); } catch { /* ignore */ }
+  }
+  return { deleted: toDelete.length, kept: names.length - toDelete.length };
 }
