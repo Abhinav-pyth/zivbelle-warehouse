@@ -38,9 +38,9 @@ export default async function SharedGstInvoicesPage({ searchParams }: { searchPa
               <tr>
                 <th className="px-3 py-2 text-left font-semibold">Title</th>
                 <th className="px-3 py-2 text-left font-semibold">File</th>
-                <th className="px-3 py-2 text-left font-semibold">Size</th>
-                <th className="px-3 py-2 text-left font-semibold">Uploaded</th>
-                <th className="px-3 py-2 text-left font-semibold">By</th>
+                <th className="hidden px-3 py-2 text-left font-semibold sm:table-cell">Size</th>
+                <th className="hidden px-3 py-2 text-left font-semibold sm:table-cell">Uploaded</th>
+                <th className="hidden px-3 py-2 text-left font-semibold sm:table-cell">By</th>
                 <th className="px-3 py-2 text-left font-semibold">Download</th>
               </tr>
             </thead>
@@ -51,10 +51,10 @@ export default async function SharedGstInvoicesPage({ searchParams }: { searchPa
                     <p className="font-semibold text-neutral-900">{d.title}</p>
                     {d.description ? <p className="text-xs text-neutral-500">{d.description}</p> : null}
                   </td>
-                  <td className="px-3 py-2 text-xs text-neutral-600">{d.fileName}</td>
-                  <td className="px-3 py-2 text-xs text-neutral-600">{formatSize(d.sizeBytes)}</td>
-                  <td className="px-3 py-2 text-xs text-neutral-600">{formatDate(d.createdAt, true)}</td>
-                  <td className="px-3 py-2 text-xs text-neutral-600">{d.uploadedBy?.name ?? 'System'}</td>
+                  <td className="break-all px-3 py-2 text-xs text-neutral-600">{d.fileName}</td>
+                  <td className="hidden px-3 py-2 text-xs text-neutral-600 sm:table-cell">{formatSize(d.sizeBytes)}</td>
+                  <td className="hidden px-3 py-2 text-xs text-neutral-600 sm:table-cell">{formatDate(d.createdAt, true)}</td>
+                  <td className="hidden px-3 py-2 text-xs text-neutral-600 sm:table-cell">{d.uploadedBy?.name ?? 'System'}</td>
                   <td className="px-3 py-2">
                     <a href={`/api/share/gst-invoices/files/${d.id}?token=${encodeURIComponent(token ?? '')}`} className="font-semibold text-neutral-900 underline underline-offset-2" target="_blank" rel="noreferrer">Download</a>
                   </td>
