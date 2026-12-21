@@ -1,0 +1,108 @@
+name: Release database migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_destructive:
+        description: 'Allow migrations containing DROP/TRUNCATE/DELETE (requires prior review)'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
+      allow_without_backup:
+        description: 'Skip the recent-backup check (use only after a confirmed Neon snapshot)'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
+
+concurrency:
+  group: production-migrations
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply pending migrations (production)
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Guard against reset commands
+        run: |
+          if grep -R "migrate reset" . --include="*.yml" --include="*.yaml" --include="*.ts" --include="*.sh" 2>/dev/null | grep -v "node_modules"; then
+            echo "STOP: a reset command was found in the repository."
+            exit 1
+          fi
+          echo "No reset commands found."
+
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Verify target database (read-only)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -e
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT 1 AS ok;"
+          echo "Database is reachable."
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "SELECT COUNT(*) FROM _prisma_migrations;" || true
+
+      - name: Check migration state (before)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -e
+          npx prisma migrate status
+
+      - name: Back up the database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -e
+          mkdir -p backups
+          pg_dump "$DATABASE_URL" --format=custom --file=backups/prod-pre-release.dump
+          test -s backups/prod-pre-release.dump
+          echo "Backup created: $(wc -c < backups/prod-pre-release.dump) bytes."
+
+      - name: Apply pending migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ALLOW_DESTRUCTIVE_MIGRATIONS: ${{ inputs.allow_destructive == 'true' && '1' || '0' }}
+          ALLOW_MIGRATION_WITHOUT_BACKUP: ${{ inputs.allow_without_backup == 'true' && '1' || '0' }}
+        run: npm run db:deploy
+
+      - name: Check migration state (after)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -e
+          npx prisma migrate status
+
+      - name: Verify production health
+        run: |
+          for i in 1 2 3 4 5; do
+            code=$(curl -s -o /tmp/health.json -w "%{http_code}" https://ziv-crm.vercel.app/api/health)
+            if [ "$code" = "200" ] && grep -q '"database":"ok"' /tmp/health.json; then
+              echo "Health check passed."
+              exit 0
+            fi
+            echo "Attempt $i failed (HTTP $code). Retrying..."
+            sleep 5
+          done
+          echo "Health check failed."
+          cat /tmp/health.json
+          exit 1

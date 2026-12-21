@@ -3,7 +3,9 @@ import { requireApiUser } from '@/lib/auth';
 import { jsonError } from '@/lib/http';
 import { createBackup, listBackups } from '@/lib/backup';
 import { auditSafe } from '@/lib/audit';
+import { recordBackupJob, recordError } from '@/lib/monitoring';
 import { getOnedriveStatus, uploadBackupToOneDrive } from '@/lib/onedrive';
+import { s3Configured, uploadBackupToS3 } from '@/lib/s3-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,23 +21,36 @@ export async function GET(request: Request) {
 type CreateBody = { uploadToOneDrive?: boolean };
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   try {
     const user = await requireApiUser(request, { permission: 'users.manage', roles: ['ADMIN'] });
     const body = (await request.json().catch(() => ({}))) as CreateBody;
     const result = await createBackup();
-    let oneDrive: { uploaded: boolean; webUrl?: string | null; error?: string } | null = null;
+    recordBackupJob('success', { fileName: result.fileName, rows: result.rows, storage: result.storage }, Date.now() - startedAt);
+    const remote: Record<string, { uploaded: boolean; verified?: boolean; webUrl?: string | null; url?: string; error?: string }> = {};
     if (body.uploadToOneDrive !== false && (await getOnedriveStatus()).connected) {
       try {
         const upload = await uploadBackupToOneDrive(result.fileName);
-        oneDrive = { uploaded: true, webUrl: upload.webUrl };
-        await auditSafe({ userId: user.id, action: 'BACKUP_ONEDRIVE_UPLOADED', entityType: 'BACKUP', entityId: result.fileName, details: { sizeBytes: upload.sizeBytes, webUrl: upload.webUrl } });
+        remote.oneDrive = { uploaded: true, verified: upload.verified, webUrl: upload.webUrl };
+        await auditSafe({ userId: user.id, action: 'BACKUP_ONEDRIVE_UPLOADED', entityType: 'BACKUP', entityId: result.fileName, details: { sizeBytes: upload.sizeBytes, webUrl: upload.webUrl, verified: upload.verified } });
       } catch (err) {
-        oneDrive = { uploaded: false, error: err instanceof Error ? err.message : 'OneDrive upload failed.' };
+        remote.oneDrive = { uploaded: false, error: err instanceof Error ? err.message : 'OneDrive upload failed.' };
       }
     }
-    await auditSafe({ userId: user.id, action: 'BACKUP_CREATED', entityType: 'BACKUP', entityId: result.fileName, details: { rows: result.rows, sizeBytes: result.sizeBytes, oneDrive } });
-    return NextResponse.json({ ...result, oneDrive }, { status: 201 });
+    if (s3Configured()) {
+      try {
+        const upload = await uploadBackupToS3(result.fileName);
+        remote.s3 = { uploaded: true, verified: true, url: upload.url };
+        await auditSafe({ userId: user.id, action: 'BACKUP_S3_UPLOADED', entityType: 'BACKUP', entityId: result.fileName, details: { sizeBytes: upload.sizeBytes, url: upload.url } });
+      } catch (err) {
+        remote.s3 = { uploaded: false, error: err instanceof Error ? err.message : 'S3 upload failed.' };
+      }
+    }
+    await auditSafe({ userId: user.id, action: 'BACKUP_CREATED', entityType: 'BACKUP', entityId: result.fileName, details: { rows: result.rows, sizeBytes: result.sizeBytes, remote, storage: result.storage } });
+    return NextResponse.json({ ...result, remote }, { status: 201 });
   } catch (error) {
+    recordBackupJob('error', { error: error instanceof Error ? error.message : String(error) }, Date.now() - startedAt);
+    recordError(error, { source: 'backup' });
     return jsonError(error);
   }
 }

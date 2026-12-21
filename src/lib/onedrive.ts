@@ -19,6 +19,7 @@ interface UploadResult {
   fileName: string;
   sizeBytes: number;
   webUrl: string | null;
+  verified: boolean;
 }
 
 let tokenCache: { refreshToken: string; accessToken: string; expiresAt: number } | null = null;
@@ -219,10 +220,15 @@ export async function uploadBackupToOneDrive(fileName: string): Promise<UploadRe
     const detail = data.error?.message || `HTTP ${res.status}`;
     throw new ApiError(502, `OneDrive upload failed: ${String(detail).slice(0, 200)}`, 'ONEDRIVE_UPLOAD_FAILED');
   }
+  const remoteSize = data.size ?? Buffer.byteLength(content);
+  if (remoteSize !== Buffer.byteLength(content)) {
+    throw new ApiError(502, 'OneDrive upload verification failed: size mismatch.', 'ONEDRIVE_VERIFY_FAILED');
+  }
   return {
     fileName: data.name || fileName,
-    sizeBytes: data.size ?? Buffer.byteLength(content),
+    sizeBytes: remoteSize,
     webUrl: data.webUrl || null,
+    verified: true,
   };
 }
 

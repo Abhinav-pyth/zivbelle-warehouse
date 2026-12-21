@@ -166,10 +166,8 @@ function paidOf(invoice: { payments: { amount: number }[] }) {
 
 export function InvoicesClient({
   initial,
-  customers,
 }: {
-  initial: { items: InvoiceRow[]; summary: Summary; search: string; state: string };
-  customers: CustomerOption[];
+  initial: { items: InvoiceRow[]; summary: Summary; search: string; state: string; total: number; page: number; pageSize: number; totalPages: number };
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -177,7 +175,13 @@ export function InvoicesClient({
   const [summary, setSummary] = React.useState<Summary>(initial.summary);
   const [searchInput, setSearchInput] = React.useState(initial.search);
   const [stateFilter, setStateFilter] = React.useState(initial.state);
+  const [page, setPage] = React.useState(initial.page);
+  const [pageSize, setPageSize] = React.useState(initial.pageSize);
+  const [total, setTotal] = React.useState(initial.total);
+  const [totalPages, setTotalPages] = React.useState(initial.totalPages);
   const [loading, setLoading] = React.useState(false);
+  const [customerSearch, setCustomerSearch] = React.useState('');
+  const [customerOptions, setCustomerOptions] = React.useState<{ id: string; name: string; phone: string }[]>([]);
 
   // Keep the list and filter inputs in sync when the URL changes (for example, browser back).
   React.useEffect(() => {
@@ -185,6 +189,10 @@ export function InvoicesClient({
     setSummary(initial.summary);
     setSearchInput(initial.search);
     setStateFilter(initial.state);
+    setPage(initial.page);
+    setPageSize(initial.pageSize);
+    setTotal(initial.total);
+    setTotalPages(initial.totalPages);
   }, [initial]);
 
   const [detail, setDetail] = React.useState<InvoiceDetail | null>(null);
@@ -218,28 +226,45 @@ export function InvoicesClient({
     notes: '',
   });
 
-  const queryString = React.useCallback((search: string, state: string) => {
+  const queryString = React.useCallback((search: string, state: string, nextPage = page, nextPageSize = pageSize) => {
     const params = new URLSearchParams();
     if (search.trim()) params.set('search', search.trim());
     if (state) params.set('state', state);
-    const qs = params.toString();
-    return qs ? `?${qs}` : '';
-  }, []);
+    params.set('page', String(nextPage));
+    params.set('pageSize', String(nextPageSize));
+    return `?${params.toString()}`;
+  }, [page, pageSize]);
 
-  async function load(search = searchInput, state = stateFilter) {
+  async function load(search = searchInput, state = stateFilter, nextPage = page, nextPageSize = pageSize) {
     setLoading(true);
     try {
-      const data = await apiFetch<{ items: InvoiceRow[]; summary: Summary }>(`/api/invoices${queryString(search, state)}`);
+      const data = await apiFetch<{ items: InvoiceRow[]; summary: Summary; total: number; page: number; pageSize: number; totalPages: number }>(`/api/invoices${queryString(search, state, nextPage, nextPageSize)}`);
       setRows(data.items);
       setSummary(data.summary);
-      const qs = queryString(search, state);
-      router.replace(`/invoices${qs}`, { scroll: false });
+      setTotal(data.total);
+      setPage(data.page);
+      setPageSize(data.pageSize);
+      setTotalPages(data.totalPages);
+      router.replace(`/invoices${queryString(search, state, data.page, data.pageSize)}`, { scroll: false });
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not load invoices.', 'error');
     } finally {
       setLoading(false);
     }
   }
+
+  React.useEffect(() => {
+    if (!formOpen) return;
+    const timer = setTimeout(async () => {
+      try {
+        const data = await apiFetch<{ items: { id: string; name: string; phone: string }[] }>(`/api/customers?search=${encodeURIComponent(customerSearch)}&pageSize=20`);
+        setCustomerOptions(data.items);
+      } catch {
+        setCustomerOptions([]);
+      }
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [formOpen, customerSearch]);
 
   async function refreshDetail(id: string) {
     const data = await apiFetch<{ invoice: InvoiceDetail }>(`/api/invoices/${id}`);
@@ -288,20 +313,23 @@ export function InvoicesClient({
     }
   }
 
-  function selectCustomer(id: string) {
-    const c = customers.find((x) => x.id === id);
-    setForm((prev) => ({
-      ...prev,
-      customerId: id,
-      ...(c
-        ? {
-            customerName: c.name,
-            customerPhone: c.phone,
-            customerEmail: c.email ?? '',
-            billingAddress: customerAddress(c),
-          }
-        : {}),
-    }));
+  async function selectCustomer(id: string) {
+    setForm((prev) => ({ ...prev, customerId: id }));
+    if (!id) return;
+    try {
+      const data = await apiFetch<{ customer: Record<string, unknown> }>(`/api/customers/${id}`);
+      const c = data.customer as unknown as CustomerOption;
+      setForm((prev) => ({
+        ...prev,
+        customerId: id,
+        customerName: c.name,
+        customerPhone: c.phone ?? '',
+        customerEmail: c.email ?? '',
+        billingAddress: customerAddress(c),
+      }));
+    } catch {
+      // Keep the selected id; the user can fill the fields manually.
+    }
   }
 
   function setItem(index: number, patch: Partial<FormItem>) {
@@ -531,6 +559,23 @@ export function InvoicesClient({
         )}
       </div>
 
+      {totalPages > 1 ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-neutral-500">
+            Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
+          </p>
+          <div className="flex items-center gap-2">
+            <Select value={pageSize} onChange={(e) => { void load(searchInput, stateFilter, 1, Number(e.target.value)); }} aria-label="Page size" className="w-[120px]">
+              <option value={25}>25 per page</option>
+              <option value={50}>50 per page</option>
+              <option value={100}>100 per page</option>
+            </Select>
+            <Button variant="secondary" size="sm" disabled={page <= 1 || loading} onClick={() => { void load(searchInput, stateFilter, page - 1, pageSize); }}>Previous</Button>
+            <Button variant="secondary" size="sm" disabled={page >= totalPages || loading} onClick={() => { void load(searchInput, stateFilter, page + 1, pageSize); }}>Next</Button>
+          </div>
+        </div>
+      ) : null}
+
       {/* Invoice detail dialog */}
       <Dialog
         open={Boolean(detail)}
@@ -655,10 +700,13 @@ export function InvoicesClient({
           {formError ? <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{formError}</p> : null}
 
           <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Find existing customer" htmlFor="inv-customer-search">
+              <Input id="inv-customer-search" value={customerSearch} onChange={(e) => setCustomerSearch(e.target.value)} placeholder="Type a name, phone or city" />
+            </Field>
             <Field label="Existing customer (optional)" htmlFor="inv-customer">
-              <Select id="inv-customer" value={form.customerId} onChange={(e) => selectCustomer(e.target.value)}>
+              <Select id="inv-customer" value={form.customerId} onChange={(e) => { void selectCustomer(e.target.value); }}>
                 <option value="">— New or walk-in customer —</option>
-                {customers.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>)}
+                {customerOptions.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>)}
               </Select>
             </Field>
             <Field label="Customer name" htmlFor="inv-name">

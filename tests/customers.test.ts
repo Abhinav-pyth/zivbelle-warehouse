@@ -57,9 +57,9 @@ describe('Customer 360', () => {
     expect(withNotes!.customer.notes).toBe('Prefers UK 6 next time.');
 
     const list = await listCustomers(product.variants[0].sku);
-    expect(list).toHaveLength(0);
+    expect(list.items).toHaveLength(0);
     const byPhone = await listCustomers(o1.customer.phone);
-    const row = byPhone.find((c) => c.id === o1.customerId);
+    const row = byPhone.items.find((c) => c.id === o1.customerId);
     expect(row).toBeDefined();
     expect(row!.orderCount).toBe(2);
     expect(row!.totalSpent).toBeCloseTo(Number(o1.totalAmount), 2);

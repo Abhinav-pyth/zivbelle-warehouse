@@ -17,7 +17,8 @@ export function parseDueDate(value: string): Date {
 
 /** Format a stored due date as YYYY-MM-DD for date inputs and comparisons. */
 export function dueDateInputValue(value: Date | string): string {
-  return new Date(value).toISOString().slice(0, 10);
+  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+  return new Date(new Date(value).getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 export function startOfTodayUtc(now = new Date()): Date {
@@ -41,52 +42,187 @@ export interface CustomerListRow {
   createdAt: Date;
 }
 
-/** Lists customers with order count, total spent (cancelled orders excluded) and last order date. */
-export async function listCustomers(search = ''): Promise<CustomerListRow[]> {
-  const q = search.trim();
-  const where = q
-    ? {
-        OR: [
-          { name: { contains: q, mode: 'insensitive' as const } },
-          { phone: { contains: q } },
-          { email: { contains: q, mode: 'insensitive' as const } },
-          { city: { contains: q, mode: 'insensitive' as const } },
-        ],
-      }
-    : {};
-  const customers = await prisma.customer.findMany({
-    where,
-    orderBy: { name: 'asc' },
-    take: 200,
-    include: { orders: { select: { status: true, totalAmount: true, orderDate: true } } },
+export interface CustomerListOptions {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CustomerListResult {
+  items: CustomerListRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+const ALLOWED_PAGE_SIZES = [25, 50, 100];
+
+export function normalizePhone(value: string | null | undefined): string {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (digits.length > 10) return digits.slice(-10);
+  return digits;
+}
+
+/** Lists customers with database-side counts, totals, last order date, search and pagination. */
+export async function listCustomers(
+  searchOrOptions: string | CustomerListOptions = '',
+  pageArg = 1,
+  pageSizeArg = 25,
+): Promise<CustomerListResult> {
+  let search = '';
+  let page = pageArg;
+  let pageSize = pageSizeArg;
+
+  if (typeof searchOrOptions === 'object' && searchOrOptions !== null) {
+    search = searchOrOptions.search ?? '';
+    page = searchOrOptions.page ?? page;
+    pageSize = searchOrOptions.pageSize ?? pageSize;
+  } else {
+    search = searchOrOptions;
+  }
+
+  search = String(search ?? '').trim();
+  page = Math.max(1, Number(page) || 1);
+  const requestedSize = Number(pageSize) || 25;
+  pageSize = ALLOWED_PAGE_SIZES.includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+
+  const pattern = `%${search}%`;
+
+  const [countRow] = await prisma.$queryRaw<Array<{ total: number }>>`
+    SELECT COUNT(*)::int AS total
+    FROM "Customer" c
+    WHERE (
+      ${search} = ''
+      OR c.name ILIKE ${pattern}
+      OR c.phone ILIKE ${pattern}
+      OR c.email ILIKE ${pattern}
+      OR c.city ILIKE ${pattern}
+    )
+  `;
+
+  const total = Number(countRow?.total ?? 0);
+  const offset = (page - 1) * pageSize;
+
+  const rows = await prisma.$queryRaw<Array<{
+    id: string;
+    name: string;
+    phone: string;
+    email: string | null;
+    city: string;
+    state: string;
+    createdAt: Date;
+    orderCount: number;
+    totalSpent: number;
+    lastOrderDate: Date | null;
+  }>>`
+    SELECT c.id, c.name, c.phone, c.email, c.city, c.state, c."createdAt",
+      COUNT(o.id)::int AS "orderCount",
+      COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status <> 'CANCELLED'), 0)::float8 AS "totalSpent",
+      MAX(o."orderDate") AS "lastOrderDate"
+    FROM "Customer" c
+    LEFT JOIN "Order" o ON o."customerId" = c.id
+    WHERE (
+      ${search} = ''
+      OR c.name ILIKE ${pattern}
+      OR c.phone ILIKE ${pattern}
+      OR c.email ILIKE ${pattern}
+      OR c.city ILIKE ${pattern}
+    )
+    GROUP BY c.id
+    ORDER BY c.name ASC
+    OFFSET ${offset} LIMIT ${pageSize}
+  `;
+
+  const items: CustomerListRow[] = rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    email: row.email,
+    city: row.city,
+    state: row.state,
+    orderCount: Number(row.orderCount ?? 0),
+    totalSpent: Math.round(Number(row.totalSpent ?? 0) * 100) / 100,
+    lastOrderDate: row.lastOrderDate ? new Date(row.lastOrderDate) : null,
+    createdAt: new Date(row.createdAt),
+  }));
+
+  const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+
+  return { items, total, page, pageSize, totalPages };
+}
+
+/** Finds customers that match the given phone or email. */
+export async function findDuplicateCustomers(
+  input: { name?: string | null; phone?: string | null; email?: string | null },
+  excludeId?: string,
+): Promise<CustomerListRow[]> {
+  const normalizedPhone = normalizePhone(input.phone);
+  const email = input.email?.trim().toLowerCase() || null;
+
+  if (!normalizedPhone && !email) return [];
+
+  const candidates = await prisma.customer.findMany({
+    where: {
+      ...(excludeId ? { NOT: { id: excludeId } } : {}),
+      OR: [
+        ...(normalizedPhone ? [{ phone: { contains: normalizedPhone.slice(-4) } }] : []),
+        ...(email ? [{ email: { equals: input.email?.trim() ?? '', mode: 'insensitive' as const } }] : []),
+      ],
+    },
+    take: 100,
   });
-  return customers.map((c) => {
-    const paid = c.orders.filter((o) => o.status !== 'CANCELLED');
-    const totalSpent = paid.reduce((sum, o) => sum + Number(o.totalAmount), 0);
-    const lastOrderDate = c.orders.reduce<Date | null>((last, o) => (!last || o.orderDate > last ? o.orderDate : last), null);
-    return {
+
+  return candidates
+    .filter((c) => {
+      const phoneMatch = normalizedPhone ? normalizePhone(c.phone) === normalizedPhone : false;
+      const emailMatch = email ? (c.email?.trim().toLowerCase() ?? null) === email : false;
+      return phoneMatch || emailMatch;
+    })
+    .map((c) => ({
       id: c.id,
       name: c.name,
       phone: c.phone,
       email: c.email,
       city: c.city,
       state: c.state,
-      orderCount: c.orders.length,
-      totalSpent: Math.round(totalSpent * 100) / 100,
-      lastOrderDate,
+      orderCount: 0,
+      totalSpent: 0,
+      lastOrderDate: null,
       createdAt: c.createdAt,
-    };
-  });
+    }));
 }
 
-/** Loads the Customer 360 view: profile, orders, returns, total spent, notes and follow-ups. */
 export async function getCustomer360(id: string) {
   const customer = await prisma.customer.findUnique({
     where: { id },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      email: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      state: true,
+      pincode: true,
+      country: true,
+      notes: true,
+      createdAt: true,
+      updatedAt: true,
       orders: {
         orderBy: { orderDate: 'desc' },
-        include: {
+        select: {
+          id: true,
+          orderNumber: true,
+          orderDate: true,
+          status: true,
+          paymentStatus: true,
+          paymentMethod: true,
+          subtotal: true,
+          shippingCharges: true,
+          discount: true,
+          totalAmount: true,
           channel: { select: { name: true, code: true } },
           _count: { select: { items: true } },
           returns: { select: { id: true, returnNumber: true, status: true, reason: true, createdAt: true } },
@@ -184,8 +320,10 @@ export async function deleteFollowUp(id: string) {
 
 /** Open follow-ups that are due today or overdue, oldest first, with the customer details. */
 export async function getDueFollowUps(limit = 20, now = new Date()) {
-  const end = endOfTodayUtc(now);
-  const start = startOfTodayUtc(now);
+  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+  const todayIst = new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+  const end = new Date(`${todayIst}T23:59:59.999+05:30`);
+  const start = new Date(`${todayIst}T00:00:00.000+05:30`);
   const [count, rows] = await Promise.all([
     prisma.customerFollowUp.count({ where: { status: 'OPEN', dueDate: { lte: end } } }),
     prisma.customerFollowUp.findMany({

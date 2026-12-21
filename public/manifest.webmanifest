@@ -1,0 +1,11 @@
+{
+  "name": "Zivbelle Inventory Manager",
+  "short_name": "Zivbelle",
+  "start_url": "/scanner",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    { "src": "/favicon.ico", "sizes": "48x48", "type": "image/x-icon" }
+  ]
+}

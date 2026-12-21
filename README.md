@@ -67,6 +67,17 @@ Demo seed data (`SEED_DEMO_DATA=true`, the default in `.env.example`) adds 4 dem
 | `MIGRATION_BACKUP_MAX_AGE_HOURS` | No | `db:deploy` stops when migrations are pending and no backup is newer than this many hours (default 24). |
 | `TEST_DATABASE_URL` | Tests only | Database used by `npm test`. Its name **must** end with `_test`. Defaults to `DATABASE_URL` with `_test` appended. |
 
+External credentials used by optional features:
+
+| Variable | Feature | Purpose |
+| --- | --- | --- |
+| `CRON_SECRET` | Cron jobs | Bearer secret checked by `/api/cron/backup` and `/api/cron/flipkart-sync`. Required when Vercel Cron or another scheduler calls those routes. |
+| `FLIPKART_APP_ID`, `FLIPKART_APP_SECRET` | Marketplace sync | Flipkart Seller API credentials. CSV import and manual entry work without them. |
+| `WEBSITE_WEBHOOK_SECRET` | Marketplace sync | Shared secret for the signed website order webhook. |
+| `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_CLIENT_SECRET` | Backups | Microsoft Entra app registration for OneDrive backup upload. A connected account refresh token is stored in the database. |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Backups | S3-compatible storage for backup upload. |
+| `PRODUCTION_RESTORE_SECRET` | Restore safety | Extra secret required only when restoring into a production database. |
+
 See `.env.example` for a complete template. Never commit `.env`.
 
 ## Scripts

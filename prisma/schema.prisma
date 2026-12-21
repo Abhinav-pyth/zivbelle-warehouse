@@ -230,6 +230,8 @@ model Product {
   @@index([categoryId])
   @@index([manufacturerId])
   @@index([isActive, deletedAt])
+  @@index([deletedAt])
+  @@index([categoryId, deletedAt])
 }
 
 model ProductVariant {
@@ -267,6 +269,10 @@ model ProductVariant {
   @@unique([productId, colourId, sizeId])
   @@index([productId])
   @@index([isActive, deletedAt])
+  @@index([deletedAt])
+  @@index([productId, isActive])
+  @@index([sku])
+  @@index([barcodeValue])
 }
 
 model Barcode {
@@ -284,6 +290,8 @@ model Barcode {
   @@unique([variantId, format])
   @@unique([value, format])
   @@index([generatedAt])
+  @@index([variantId])
+  @@index([value])
 }
 
 model Manufacturer {
@@ -308,6 +316,7 @@ model Manufacturer {
   expenses      Expense[]
 
   @@index([deletedAt])
+  @@index([name])
 }
 
 model Supplier {
@@ -325,6 +334,7 @@ model Supplier {
   purchases     Purchase[]
 
   @@index([name])
+  @@index([deletedAt])
 }
 
 model Warehouse {
@@ -378,6 +388,8 @@ model InventoryBalance {
 
   @@index([warehouseId])
   @@index([onHand, reserved])
+  @@index([warehouseId, variantId])
+  @@index([locationId])
 }
 
 /// Append-only stock ledger. Rows are never updated or deleted by the application.
@@ -410,6 +422,8 @@ model InventoryMovement {
   @@index([type, createdAt])
   @@index([referenceType, referenceId])
   @@index([createdAt])
+  @@index([warehouseId, createdAt])
+  @@index([createdById])
 }
 
 model StockCount {
@@ -430,6 +444,8 @@ model StockCount {
   items        StockCountItem[]
 
   @@index([status])
+  @@index([warehouseId])
+  @@index([createdAt])
 }
 
 model StockCountItem {
@@ -444,6 +460,7 @@ model StockCountItem {
   updatedAt   DateTime       @updatedAt
 
   @@unique([stockCountId, variantId])
+  @@index([variantId])
 }
 
 model Customer {
@@ -542,7 +559,13 @@ model Order {
   @@unique([channelId, externalOrderId])
   @@index([status, orderDate])
   @@index([orderDate])
+  @@index([dispatchedAt])
   @@index([awbNumber])
+  @@index([customerId])
+  @@index([channelId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([cancelledAt])
 }
 
 model OrderItem {
@@ -564,6 +587,8 @@ model OrderItem {
 
   @@unique([orderId, variantId])
   @@index([variantId])
+  @@index([variantId, orderId])
+  @@index([orderId])
 }
 
 model Shipment {
@@ -613,6 +638,8 @@ model Return {
   @@index([status])
   @@index([orderId])
   @@index([createdAt])
+  @@index([restockedAt])
+  @@index([receivedAt])
 }
 
 model ReturnItem {

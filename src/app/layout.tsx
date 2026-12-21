@@ -23,6 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s | ${appName}`,
     },
     description: `Barcode, warehouse, order, accounts and document management for ${companyName}.`,
+    manifest: '/manifest.webmanifest',
     robots: { index: false, follow: false },
   };
 }
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: "if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{});});}" }} />
       </head>
       <body>
         <ThemeProvider>

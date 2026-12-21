@@ -1,5 +1,6 @@
 import { Prisma, type OrderStatus } from '@prisma/client';
 import { prisma } from './db';
+import { normalizePhone } from './customers';
 import { ApiError } from './http';
 import { applyMovement, lockBalance, moveLockedBalance, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
@@ -140,8 +141,8 @@ export async function createOrder(input: CreateOrderInput) {
     const orderNumber = await nextDocumentNumber(tx, 'ORD');
     const customerData = {
       name: input.customer.name.trim(),
-      phone: input.customer.phone.trim(),
-      email: input.customer.email?.trim() || null,
+      phone: normalizePhone(input.customer.phone),
+      email: input.customer.email?.trim().toLowerCase() || null,
       addressLine1: input.customer.addressLine1.trim(),
       addressLine2: input.customer.addressLine2?.trim() || null,
       city: input.customer.city.trim(),

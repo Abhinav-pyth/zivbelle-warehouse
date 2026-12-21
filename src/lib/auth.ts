@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import type { RoleCode } from '@prisma/client';
 import { prisma } from './db';
 import { ApiError, assertSameOrigin } from './http';
+import { recordFailedAuth } from './monitoring';
 import { can, type PermissionCode } from './permissions';
 
 export const SESSION_COOKIE = 'ziv_session';
@@ -101,13 +102,9 @@ export interface ApiAuthOptions {
 export async function requireApiUser(request: Request, opts: ApiAuthOptions = {}): Promise<SessionUser> {
   assertSameOrigin(request);
   const user = await getCurrentUser();
-  if (!user) throw new ApiError(401, 'You must sign in to continue.', 'UNAUTHENTICATED');
-  if (opts.roles && !opts.roles.includes(user.role)) {
-    throw new ApiError(403, 'You do not have permission to perform this action.', 'FORBIDDEN');
-  }
-  if (opts.permission && !can(user.role, opts.permission)) {
-    throw new ApiError(403, 'You do not have permission to perform this action.', 'FORBIDDEN');
-  }
+  if (!user) { recordFailedAuth('unauthenticated'); throw new ApiError(401, 'You must sign in to continue.', 'UNAUTHENTICATED'); }
+  if (opts.roles && !opts.roles.includes(user.role)) { recordFailedAuth('forbidden_role'); throw new ApiError(403, 'You do not have permission to perform this action.', 'FORBIDDEN'); }
+  if (opts.permission && !can(user.role, opts.permission)) { recordFailedAuth('forbidden_permission'); throw new ApiError(403, 'You do not have permission to perform this action.', 'FORBIDDEN'); }
   return user;
 }
 
