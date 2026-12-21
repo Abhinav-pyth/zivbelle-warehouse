@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { unlink } from 'fs/promises';
 import path from 'path';
 import { prisma } from '@/lib/db';
-import { createBackup, readBackupFile, backupDir } from '@/lib/backup';
+import { createBackup, readBackupFile, restoreBackup, backupDir } from '@/lib/backup';
 import { createFileAsset, decodeFileData, deleteFileAsset } from '@/lib/file-assets';
 import { getDashboardData, parseDateRange } from '@/lib/dashboard';
 import { toCsv } from '@/lib/tabular';
@@ -50,6 +50,26 @@ describe('file storage', () => {
     expect(payload.tables.fileAsset[0].encoding).toBe('gzip');
     expect(typeof payload.tables.fileAsset[0].data.__bytes).toBe('string');
     await unlink(path.join(backupDir(), info.fileName));
+  });
+
+  it('includes customer follow-ups in a backup and restores them', async () => {
+    const customer = await prisma.customer.create({
+      data: { name: 'Follow-up Customer', phone: '9876543210', addressLine1: '1 Test Road', city: 'Indore', state: 'Madhya Pradesh', pincode: '452001' },
+    });
+    const followUp = await prisma.customerFollowUp.create({
+      data: { customerId: customer.id, title: 'Call about payment', dueDate: new Date(), createdById: fx.admin.id },
+    });
+    const info = await createBackup();
+    try {
+      const raw = await readBackupFile(info.fileName);
+      expect((JSON.parse(raw) as { tables: Record<string, unknown[]> }).tables.customerFollowUp).toHaveLength(1);
+      await prisma.customerFollowUp.deleteMany();
+      await restoreBackup(raw);
+      expect(await prisma.customerFollowUp.count()).toBe(1);
+      expect((await prisma.customerFollowUp.findUnique({ where: { id: followUp.id } }))?.title).toBe('Call about payment');
+    } finally {
+      await unlink(path.join(backupDir(), info.fileName)).catch(() => undefined);
+    }
   });
 });
 

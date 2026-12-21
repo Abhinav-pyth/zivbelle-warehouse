@@ -46,10 +46,11 @@ function fromBackupRow(row: Record<string, unknown>): Record<string, unknown> {
 /** Tables in an order that satisfies foreign keys when rows are inserted. */
 const BACKUP_MODELS = [
   'role', 'permission', 'rolePermission', 'user', 'category', 'colour', 'size', 'warehouse', 'warehouseLocation',
-  'manufacturer', 'supplier', 'customer', 'salesChannel', 'product', 'productVariant', 'inventoryBalance', 'barcode',
+  'manufacturer', 'supplier', 'customer', 'customerFollowUp', 'salesChannel', 'product', 'productVariant', 'inventoryBalance', 'barcode',
   'integrationConfig', 'setting', 'partner', 'bankAccount', 'order', 'orderItem', 'purchase', 'purchaseItem',
   'shipment', 'return', 'returnItem', 'inventoryMovement', 'stockCount', 'stockCountItem', 'auditLog', 'investment',
   'expense', 'bankTransfer', 'orderMoney', 'codSettlement', 'recurringExpense', 'importantContact', 'companyDocument', 'fileAsset',
+  'invoice', 'invoiceItem', 'invoicePayment',
 ];
 
 const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;

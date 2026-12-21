@@ -1,5 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { unlink } from 'fs/promises';
+import path from 'path';
 import { prisma } from '@/lib/db';
+import { backupDir, createBackup, readBackupFile, restoreBackup } from '@/lib/backup';
 import {
   cancelInvoice, createInvoice, deleteInvoice, deleteInvoicePayment, getInvoice, invoiceState,
   invoicesToCsv, listInvoices, recordInvoicePayment, sendInvoice, updateInvoice,
@@ -198,5 +201,28 @@ describe('invoices: payments and reconciliation', () => {
     expect(csv).toContain('"Old Customer, LLP"');
     expect(csv).toContain('Overdue');
     expect(csv).toContain('1000.00');
+  });
+
+  it('includes invoices, items and payments in a backup and restores them', async () => {
+    const invoice = await createInvoice(
+      { customerName: 'Backup Customer', invoiceDate: isoDays(0), dueDate: isoDays(10), items: baseItems },
+      fx.admin,
+    );
+    await sendInvoice(invoice.id, fx.admin);
+    await recordInvoicePayment(invoice.id, { amount: 100, method: 'Cash' }, fx.admin);
+
+    const info = await createBackup();
+    try {
+      await prisma.invoice.deleteMany();
+      expect(await prisma.invoice.count()).toBe(0);
+      const result = await restoreBackup(await readBackupFile(info.fileName));
+      expect(result.rows).toBe(info.rows);
+      const restored = await getInvoice(invoice.id);
+      expect(restored?.invoiceNumber).toBe(invoice.invoiceNumber);
+      expect(restored?.items).toHaveLength(baseItems.length);
+      expect(restored?.payments).toHaveLength(1);
+    } finally {
+      await unlink(path.join(backupDir(), info.fileName)).catch(() => undefined);
+    }
   });
 });

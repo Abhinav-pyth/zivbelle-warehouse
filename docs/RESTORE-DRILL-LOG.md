@@ -10,7 +10,7 @@ Rules:
 
 | Date | Backup file | Who ran it | Result | Problems found | Fixed on |
 | --- | --- | --- | --- | --- | --- |
-| 2026-12-18 | _First drill pending_ | — | Not run yet | — | — |
+| 2026-12-21 | backups/zivbelle_inventory_20261221_164326.dump | Freebuff agent | Passed | JSON backup missed Invoice, InvoiceItem, InvoicePayment and CustomerFollowUp tables | 2026-12-21 |
 
 ## First drill steps
 
