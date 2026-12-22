@@ -6,7 +6,7 @@ import { buildPayload, normalizeQrInput } from '@/lib/qr';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  await requireApiUser(request, { permission: 'qr.manage' });
+  const user = await requireApiUser(request, { permission: 'qr.manage' });
   const url = new URL(request.url);
   const search = (url.searchParams.get('search') ?? '').trim();
   const type = url.searchParams.get('type') ?? '';
@@ -14,21 +14,30 @@ export async function GET(request: Request) {
   const page = Math.max(1, Number(url.searchParams.get('page') || '1'));
   const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize') || '20')));
 
-  const where: Record<string, unknown> = {};
+  const conditions: Record<string, unknown>[] = [];
   if (search) {
-    where.OR = [
-      { title: { contains: search, mode: 'insensitive' } },
-      { category: { contains: search, mode: 'insensitive' } },
-      { payload: { contains: search, mode: 'insensitive' } },
-    ];
+    conditions.push({
+      OR: [
+        { title: { contains: search, mode: 'insensitive' } },
+        { category: { contains: search, mode: 'insensitive' } },
+        { payload: { contains: search, mode: 'insensitive' } },
+      ],
+    });
   }
-  if (type && type !== 'all') where.type = type;
-  if (status === 'active') where.isActive = true;
-  if (status === 'archived') where.isActive = false;
+  if (type && type !== 'all') conditions.push({ type });
+  if (status === 'active') conditions.push({ isActive: true });
+  if (status === 'archived') conditions.push({ isActive: false });
+  if (user.role !== 'ADMIN') {
+    conditions.push({ OR: [{ createdById: user.id }, { isShared: true }] });
+  }
+  const where = conditions.length ? { AND: conditions } : {};
+  const activeWhere = user.role === 'ADMIN'
+    ? { isActive: true }
+    : { isActive: true, OR: [{ createdById: user.id }, { isShared: true }] };
 
   const [total, active, items] = await Promise.all([
     prisma.qrCode.count({ where }),
-    prisma.qrCode.count({ where: { isActive: true } }),
+    prisma.qrCode.count({ where: activeWhere }),
     prisma.qrCode.findMany({
       where,
       orderBy: { createdAt: 'desc' },
@@ -66,6 +75,7 @@ export async function POST(request: Request) {
       logoEnabled: input.logoEnabled,
       isActive: true,
       isTracked: input.isTracked,
+      isShared: Boolean(body.isShared),
       trackingCode,
       createdById: user.id,
     },

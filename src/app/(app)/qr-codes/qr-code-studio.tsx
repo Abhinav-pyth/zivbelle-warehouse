@@ -28,6 +28,7 @@ interface QrItem {
   logoEnabled: boolean;
   isActive: boolean;
   isTracked: boolean;
+  isShared?: boolean;
   trackingCode: string | null;
   clickCount: number;
   createdAt: string;
@@ -66,6 +67,7 @@ function emptyForm(company?: CompanyInfo) {
   size: 512,
   logoEnabled: false,
   isTracked: false,
+  isShared: false,
   };
 }
 
@@ -90,6 +92,8 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   const [busy, setBusy] = React.useState(false);
   const [brandLogoUrl, setBrandLogoUrl] = React.useState<string | null>(null);
   const [analyticsId, setAnalyticsId] = React.useState<string | null>(null);
+  const [placementId, setPlacementId] = React.useState<string | null>(null);
+  const [placementTemplate, setPlacementTemplate] = React.useState<'label' | 'card' | 'flyer' | 'poster'>('label');
   const [analyticsData, setAnalyticsData] = React.useState<{ total: number; days: { date: string; count: number }[] } | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [previewError, setPreviewError] = React.useState('');
@@ -143,6 +147,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
           size: form.size,
           logoEnabled: form.logoEnabled,
           isTracked: form.isTracked,
+          isShared: form.isShared,
         };
         const res = await fetch('/api/qr-codes/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
         if (!res.ok) {
@@ -186,6 +191,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
         size: form.size,
         logoEnabled: form.logoEnabled,
         isTracked: form.isTracked,
+        isShared: form.isShared,
       };
       if (editingId) {
         await apiFetch(`/api/qr-codes/${editingId}`, { method: 'PATCH', json: body });
@@ -257,6 +263,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
       size: item.size,
       logoEnabled: item.logoEnabled,
       isTracked: item.isTracked,
+      isShared: item.isShared ?? false,
     });
   }
 
@@ -443,6 +450,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
               </div>
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isTracked} onChange={(e) => setField('isTracked', e.target.checked)} /> Track link visits</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!form.isShared} onChange={(e) => setField('isShared', e.target.checked)} /> Share with team</label>
 
             <div className="flex flex-wrap gap-2 pt-2">
               <Button loading={busy} onClick={save}><Save /> {editingId ? 'Update' : 'Save QR'}</Button>
@@ -504,6 +512,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                       <p className="text-xs text-neutral-500">{item.type.replace(/_/g, ' ')}{item.category ? ` · ${item.category}` : ''}</p>
                     </div>
                     <Badge variant={item.isActive ? 'success' : 'neutral'}>{item.isActive ? 'Active' : 'Archived'}</Badge>
+                    {item.isShared ? <Badge variant="neutral">Shared</Badge> : null}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!selected[item.id]} onChange={(e) => setSelected((s) => ({ ...s, [item.id]: e.target.checked }))} /> select</label>
@@ -512,6 +521,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'png')}><Download /> PNG</Button>
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'svg')}><Download /> SVG</Button>
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'pdf')}><FileDown /> PDF</Button>
+                    <Button size="sm" variant="secondary" onClick={() => setPlacementId(item.id)}>Preview</Button>
                     {item.isTracked ? <Button size="sm" variant="secondary" onClick={() => void openAnalytics(item.id)}>Stats ({item.clickCount})</Button> : null}
                     {item.isActive ? <Button size="sm" variant="ghost" onClick={() => archiveItem(item.id)}><Trash2 /></Button> : null}
                   </div>
@@ -532,6 +542,32 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
           </CardContent>
         </Card>
       </div>
+    <Dialog open={!!placementId} onClose={() => setPlacementId(null)} title="Print placement preview" description="See how the QR looks in common print sizes.">
+      <div className="space-y-3">
+        <Select value={placementTemplate} onChange={(e) => setPlacementTemplate(e.target.value as 'label' | 'card' | 'flyer' | 'poster')}>
+          <option value="label">Small label (40 x 20 mm)</option>
+          <option value="card">Business card (85 x 55 mm)</option>
+          <option value="flyer">A6 flyer (105 x 148 mm)</option>
+          <option value="poster">A4 poster (210 x 297 mm)</option>
+        </Select>
+        <div className="flex items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+          {placementId ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/qr-codes/${placementId}/download?format=png`}
+              alt="QR placement preview"
+              className={
+                placementTemplate === 'label' ? 'h-16 w-16' :
+                placementTemplate === 'card' ? 'h-24 w-24' :
+                placementTemplate === 'flyer' ? 'h-40 w-40' :
+                'h-64 w-64'
+              }
+            />
+          ) : null}
+        </div>
+        <p className="text-xs text-neutral-500">Use the printed sheet for multi-QR layouts.</p>
+      </div>
+    </Dialog>
     <Dialog open={!!analyticsId} onClose={() => setAnalyticsId(null)} title="QR scan analytics" description="Tracked visits over the last 14 days.">
       {analyticsData ? (
         <div className="space-y-3">

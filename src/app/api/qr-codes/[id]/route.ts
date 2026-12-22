@@ -97,6 +97,7 @@ export async function PATCH(request: Request, { params }: Params) {
       logoEnabled: input.logoEnabled,
       isActive: body.isActive ?? existing.isActive,
       isTracked: input.isTracked,
+      isShared: body.isShared ?? existing.isShared,
       trackingCode,
     },
   });

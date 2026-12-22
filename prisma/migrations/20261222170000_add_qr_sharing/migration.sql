@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "QrCode" ADD COLUMN "isShared" BOOLEAN NOT NULL DEFAULT false;

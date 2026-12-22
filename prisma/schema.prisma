@@ -1067,6 +1067,7 @@ model QrCode {
   size                  Int         @default(512)
   logoEnabled           Boolean     @default(false)
   isActive              Boolean     @default(true)
+  isShared              Boolean     @default(false)
   isTracked             Boolean     @default(false)
   trackingCode          String?     @unique
   clickCount            Int         @default(0)

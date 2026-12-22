@@ -81,6 +81,7 @@ const MANAGER: PermissionCode[] = [
   'returns.restock',
   'suppliers.write',
   'reports.financial',
+  'qr.manage',
 ];
 
 export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {

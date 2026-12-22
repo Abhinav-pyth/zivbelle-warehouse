@@ -9,11 +9,12 @@ export const metadata: Metadata = { title: 'QR Code Studio' };
 export const dynamic = 'force-dynamic';
 
 export default async function QrCodesPage() {
-  await requirePageUser('qr.manage');
+  const user = await requirePageUser('qr.manage');
+  const ownershipWhere = user.role === 'ADMIN' ? {} : { OR: [{ createdById: user.id }, { isShared: true }] };
   const [items, total, active, company] = await Promise.all([
-    prisma.qrCode.findMany({ orderBy: { createdAt: 'desc' }, take: 50, include: { createdBy: { select: { name: true, email: true } } } }),
-    prisma.qrCode.count(),
-    prisma.qrCode.count({ where: { isActive: true } }),
+    prisma.qrCode.findMany({ where: ownershipWhere, orderBy: { createdAt: 'desc' }, take: 50, include: { createdBy: { select: { name: true, email: true } } } }),
+    prisma.qrCode.count({ where: ownershipWhere }),
+    prisma.qrCode.count({ where: { isActive: true, ...ownershipWhere } }),
     getCompanyInfo(),
   ]);
   return <QrCodeStudio initialItems={serialize(items)} initialTotal={total} initialActive={active} company={company} />;

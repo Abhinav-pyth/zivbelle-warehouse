@@ -1,0 +1,28 @@
+name: Post-deploy health check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/30 * * * *'
+
+jobs:
+  health:
+    name: Check production health
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check /api/health
+        run: |
+          set -e
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/health.json -w "%{http_code}" https://ziv-crm.vercel.app/api/health)
+            if [ "$code" = "200" ] && grep -q '"status":"ok"' /tmp/health.json; then
+              echo "Health check passed."
+              cat /tmp/health.json
+              exit 0
+            fi
+            echo "Attempt $i failed (HTTP $code)."
+            cat /tmp/health.json || true
+            sleep 10
+          done
+          echo "Health check failed."
+          exit 1

@@ -31,6 +31,7 @@ export async function POST(request: Request, { params }: Params) {
       logoEnabled: existing.logoEnabled,
       isActive: true,
       isTracked: existing.isTracked,
+      isShared: false,
       trackingCode,
       createdById: user.id,
     },
