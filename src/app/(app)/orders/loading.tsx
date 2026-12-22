@@ -1,3 +1,5 @@
+'use client';
+
 export default function OrdersLoading() {
   return (
     <div className="animate-pulse space-y-5" role="status" aria-live="polite" aria-label="Loading orders">

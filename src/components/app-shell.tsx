@@ -1,6 +1,8 @@
 'use client';
 
 import * as React from 'react';
+import DashboardLoading from '@/app/(app)/dashboard/loading';
+import OrdersLoading from '@/app/(app)/orders/loading';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -93,6 +95,10 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [alertCount, setAlertCount] = React.useState(0);
   const [navigating, setNavigating] = React.useState(false);
+  const [navigatingTo, setNavigatingTo] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    setNavigatingTo(null);
+  }, [pathname]);
   const navTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const desktopSearchWrapRef = React.useRef<HTMLDivElement>(null);
   const desktopSearchInputRef = React.useRef<HTMLInputElement>(null);
@@ -130,8 +136,9 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
     });
   }, []);
 
-  const startNavigating = React.useCallback(() => {
+    const startNavigating = React.useCallback((href?: string) => {
     setNavigating(true);
+    if (href) setNavigatingTo(href);
     if (navTimer.current) clearTimeout(navTimer.current);
     navTimer.current = setTimeout(() => setNavigating(false), 8000);
   }, []);
@@ -316,7 +323,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const renderSidebar = React.useCallback((isCollapsed: boolean) => (
     <div className="app-sidebar flex h-full flex-col text-neutral-300">
       <div className={cn('flex h-16 items-center border-b border-white/10', isCollapsed ? 'justify-center px-2' : 'justify-between px-5')}>
-        <Link href="/dashboard" aria-label="Open dashboard" onClick={() => { setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }}>
+        <Link href="/dashboard" aria-label="Open dashboard" onClick={() => startNavigating('/dashboard')} >
           <BrandMark variant="light" compact={isCollapsed} word={config.brandWord} initials={config.brandInitials} tagline={config.brandTagline} />
         </Link>
         <button type="button" onClick={() => setMobileOpen(false)} className="rounded-lg p-1.5 text-neutral-400 hover:bg-white/10 lg:hidden" aria-label="Close menu">
@@ -346,7 +353,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                       data-tour={item.key === 'products' ? 'menu-products' : item.key === 'orders' ? 'menu-orders' : item.key === 'reports' ? 'menu-reports' : undefined}
                       href={item.href}
                       title={isCollapsed ? item.label : undefined}
-                      onClick={() => { setNavigating(true); if (navTimer.current) clearTimeout(navTimer.current); navTimer.current = setTimeout(() => setNavigating(false), 8000); }}
+                      onClick={() => startNavigating(item.href)}
                       className={cn(
                         'group flex items-center gap-3 rounded-lg py-2 text-[13.5px] font-medium transition-all motion-safe:hover:translate-x-0.5',
                         isCollapsed ? 'justify-center px-2' : 'px-3',
@@ -491,10 +498,10 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
 
               {canScan ? (
                 <>
-                  <Link href="/scanner" onClick={startNavigating} className="order-2 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-ink text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 sm:order-none lg:hidden" aria-label="Scan barcode" title="Scan barcode">
+                  <Link href="/scanner" onClick={() => startNavigating('/scanner')} className="order-2 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-ink text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 sm:order-none lg:hidden" aria-label="Scan barcode" title="Scan barcode">
                     <ScanLine className="h-[18px] w-[18px]" />
                   </Link>
-                  <Link href="/scanner" onClick={startNavigating} className="hidden h-10 items-center gap-2 rounded-lg bg-ink px-3.5 text-sm font-semibold text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 lg:inline-flex">
+                  <Link href="/scanner" onClick={() => startNavigating('/scanner')} className="hidden h-10 items-center gap-2 rounded-lg bg-ink px-3.5 text-sm font-semibold text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 lg:inline-flex">
                     <ScanLine className="h-4 w-4" />
                     <span>Scan Barcode</span>
                   </Link>
@@ -510,7 +517,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                     <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { setOpenMenu(null); tour.start(); }}>
                       <Compass className="h-4 w-4 text-neutral-500" />Product Tour
                     </button>
-                    <Link href="/tutorial" role="menuitem" className={MENU_ITEM} onClick={() => { setOpenMenu(null); startNavigating(); }}>
+                    <Link href="/tutorial" role="menuitem" className={MENU_ITEM} onClick={() => { setOpenMenu(null); startNavigating('/tutorial'); }}>
                       <BookOpen className="h-4 w-4 text-neutral-500" />Tutorial
                     </Link>
                   </div>
@@ -554,9 +561,15 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
               </ol>
             </nav>
           ) : null}
-          <div key={pathname} className="animate-fade-up">{children}</div>
+          {navigating && navigatingTo ? (
+            navigatingTo.startsWith('/dashboard') ? <DashboardLoading /> :
+            navigatingTo.startsWith('/orders') ? <OrdersLoading /> :
+            null
+          ) : (
+            <div className="animate-fade-up">{children}</div>
+          )}
         </main>
-        {navigating ? (
+        {false && navigating ? (
           <div className={cn('fixed bottom-0 right-0 top-16 z-20 flex items-center justify-center bg-white/70 backdrop-blur-sm', collapsed ? 'left-0 lg:left-16' : 'left-0 lg:left-64')} role="status" aria-live="polite" aria-label="Loading">
             <div className="flex flex-col items-center gap-4 rounded-2xl border border-neutral-200 bg-white px-8 py-7 shadow-[0_20px_60px_rgba(0,0,0,0.12)]">
               <div className="relative">
@@ -587,7 +600,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                 <ul className="space-y-1">
                   {group.items.map((item) => (
                     <li key={item.id}>
-                      <Link href={item.href} onClick={() => { setSearchDialogOpen(false); startNavigating(); }} className="block rounded-lg border border-neutral-200 bg-white px-3 py-2 hover:bg-neutral-50">
+                      <Link href={item.href} onClick={() => { setSearchDialogOpen(false); startNavigating(item.href); }} className="block rounded-lg border border-neutral-200 bg-white px-3 py-2 hover:bg-neutral-50">
                         <p className="text-sm font-semibold text-ink">{item.title}</p>
                         {item.subtitle ? <p className="text-xs text-neutral-500">{item.subtitle}</p> : null}
                       </Link>
