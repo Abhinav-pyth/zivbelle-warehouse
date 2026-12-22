@@ -1,0 +1,31 @@
+name: QR weekly report
+
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+jobs:
+  report:
+    name: Send QR report
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch QR report
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL || 'https://ziv-crm.vercel.app' }}
+        run: |
+          curl -s -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/qr-codes/report" -o report.json
+          cat report.json
+
+      - name: Send email
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_HOST }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: Weekly QR Code Report
+          to: ${{ secrets.REPORT_EMAIL_TO }}
+          from: ${{ secrets.REPORT_EMAIL_FROM }}
+          body: file://report.json

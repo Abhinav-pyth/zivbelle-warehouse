@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   const search = (url.searchParams.get('search') ?? '').trim();
   const type = url.searchParams.get('type') ?? '';
   const status = url.searchParams.get('status') ?? 'all';
+  const visibility = url.searchParams.get('visibility') ?? 'all';
   const page = Math.max(1, Number(url.searchParams.get('page') || '1'));
   const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize') || '20')));
 
@@ -27,6 +28,8 @@ export async function GET(request: Request) {
   if (type && type !== 'all') conditions.push({ type });
   if (status === 'active') conditions.push({ isActive: true });
   if (status === 'archived') conditions.push({ isActive: false });
+  if (visibility === 'mine') conditions.push({ createdById: user.id });
+  if (visibility === 'shared') conditions.push({ isShared: true });
   if (user.role !== 'ADMIN') {
     conditions.push({ OR: [{ createdById: user.id }, { isShared: true }] });
   }

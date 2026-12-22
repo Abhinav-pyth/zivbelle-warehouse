@@ -85,6 +85,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   }, []);
   const [typeFilter, setTypeFilter] = React.useState('all');
   const [statusFilter, setStatusFilter] = React.useState('all');
+  const [visibilityFilter, setVisibilityFilter] = React.useState('all');
   const [page, setPage] = React.useState(1);
   const [pageSize] = React.useState(20);
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -93,8 +94,8 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   const [brandLogoUrl, setBrandLogoUrl] = React.useState<string | null>(null);
   const [analyticsId, setAnalyticsId] = React.useState<string | null>(null);
   const [placementId, setPlacementId] = React.useState<string | null>(null);
-  const [placementTemplate, setPlacementTemplate] = React.useState<'label' | 'card' | 'flyer' | 'poster'>('label');
-  const [analyticsData, setAnalyticsData] = React.useState<{ total: number; days: { date: string; count: number }[] } | null>(null);
+  const [placementTemplate, setPlacementTemplate] = React.useState<'label' | 'card' | 'flyer' | 'poster' | 'product-tag' | 'shelf-label'>('label');
+  const [analyticsData, setAnalyticsData] = React.useState<{ total: number; days: { date: string; count: number }[]; sources: { name: string; count: number }[]; devices: { name: string; count: number }[] } | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [previewError, setPreviewError] = React.useState('');
   const [selected, setSelected] = React.useState<Record<string, boolean>>({});
@@ -106,6 +107,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
     if (search.trim()) params.set('search', search.trim());
     if (typeFilter !== 'all') params.set('type', typeFilter);
     if (statusFilter !== 'all') params.set('status', statusFilter);
+    if (visibilityFilter !== 'all') params.set('visibility', visibilityFilter);
     params.set('page', String(nextPage));
     params.set('pageSize', String(pageSize));
     try {
@@ -116,9 +118,9 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not load QR library.', 'error');
     }
-  }, [page, pageSize, search, typeFilter, statusFilter, toast]);
+  }, [page, pageSize, search, typeFilter, statusFilter, visibilityFilter, toast]);
 
-  React.useEffect(() => { void loadLibrary(page); }, [page, typeFilter, statusFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { void loadLibrary(page); }, [page, typeFilter, statusFilter, visibilityFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // debounce preview
   React.useEffect(() => {
@@ -330,7 +332,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
     setAnalyticsId(id);
     setAnalyticsData(null);
     try {
-      const data = await apiFetch<{ total: number; days: { date: string; count: number }[] }>(`/api/qr-codes/${id}/analytics`);
+      const data = await apiFetch<{ total: number; days: { date: string; count: number }[]; sources: { name: string; count: number }[]; devices: { name: string; count: number }[] }>(`/api/qr-codes/${id}/analytics`);
       setAnalyticsData(data);
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not load analytics.', 'error');
@@ -502,6 +504,11 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                 <option value="archived">Archived</option>
               </Select>
             </div>
+            <Select value={visibilityFilter} onChange={(e) => { setVisibilityFilter(e.target.value); setPage(1); }}>
+              <option value="all">All visibility</option>
+              <option value="mine">My codes</option>
+              <option value="shared">Shared</option>
+            </Select>
 
             <div className="max-h-[420px] space-y-2 overflow-auto">
               {items.length === 0 ? <EmptyState title="No QR codes saved" /> : items.map((item) => (
@@ -549,20 +556,34 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
           <option value="card">Business card (85 x 55 mm)</option>
           <option value="flyer">A6 flyer (105 x 148 mm)</option>
           <option value="poster">A4 poster (210 x 297 mm)</option>
+          <option value="product-tag">Product tag (60 x 30 mm)</option>
+          <option value="shelf-label">Shelf label (80 x 40 mm)</option>
         </Select>
         <div className="flex items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 p-4">
           {placementId ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={`/api/qr-codes/${placementId}/download?format=png`}
-              alt="QR placement preview"
-              className={
-                placementTemplate === 'label' ? 'h-16 w-16' :
-                placementTemplate === 'card' ? 'h-24 w-24' :
-                placementTemplate === 'flyer' ? 'h-40 w-40' :
-                'h-64 w-64'
-              }
-            />
+            placementTemplate === 'product-tag' || placementTemplate === 'shelf-label' ? (
+              <div className="flex items-center gap-3 rounded-md border border-neutral-300 bg-white p-2 shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/qr-codes/${placementId}/download?format=png`} alt="QR placement preview" className="h-16 w-16" />
+                <div className="text-left text-xs">
+                  <p className="font-semibold">Product name</p>
+                  <p className="text-neutral-500">SKU-0001</p>
+                  <p className="text-neutral-400">Scan for details</p>
+                </div>
+              </div>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={`/api/qr-codes/${placementId}/download?format=png`}
+                alt="QR placement preview"
+                className={
+                  placementTemplate === 'label' ? 'h-16 w-16' :
+                  placementTemplate === 'card' ? 'h-24 w-24' :
+                  placementTemplate === 'flyer' ? 'h-40 w-40' :
+                  'h-64 w-64'
+                }
+              />
+            )
           ) : null}
         </div>
         <p className="text-xs text-neutral-500">Use the printed sheet for multi-QR layouts.</p>
@@ -579,6 +600,16 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                 <span className="font-mono">{d.count}</span>
               </div>
             ))}
+          </div>
+          <div className="grid grid-cols-2 gap-3 pt-2">
+            <div>
+              <p className="text-xs font-semibold">Sources</p>
+              {analyticsData.sources.length === 0 ? <p className="text-xs text-neutral-500">No data</p> : analyticsData.sources.map((s) => <div key={s.name} className="flex justify-between text-xs"><span>{s.name}</span><span className="font-mono">{s.count}</span></div>)}
+            </div>
+            <div>
+              <p className="text-xs font-semibold">Devices</p>
+              {analyticsData.devices.length === 0 ? <p className="text-xs text-neutral-500">No data</p> : analyticsData.devices.map((d) => <div key={d.name} className="flex justify-between text-xs"><span>{d.name}</span><span className="font-mono">{d.count}</span></div>)}
+            </div>
           </div>
         </div>
       ) : (

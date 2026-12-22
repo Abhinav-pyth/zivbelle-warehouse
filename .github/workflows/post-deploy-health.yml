@@ -10,19 +10,40 @@ jobs:
     name: Check production health
     runs-on: ubuntu-latest
     steps:
-      - name: Check /api/health
+      - name: Check production endpoints
+        id: check
         run: |
           set -e
-          for i in 1 2 3; do
-            code=$(curl -s -o /tmp/health.json -w "%{http_code}" https://ziv-crm.vercel.app/api/health)
-            if [ "$code" = "200" ] && grep -q '"status":"ok"' /tmp/health.json; then
-              echo "Health check passed."
-              cat /tmp/health.json
-              exit 0
+          base="https://ziv-crm.vercel.app"
+          for path in "/api/health" "/login"; do
+            for i in 1 2 3; do
+              code=$(curl -s -o /tmp/response.json -w "%{http_code}" "$base$path")
+              if [ "$code" = "200" ]; then
+                echo "$path passed."
+                break
+              fi
+              echo "$path attempt $i failed (HTTP $code)."
+              sleep 10
+            done
+            if [ "$code" != "200" ]; then
+              echo "path=$path" >> "$GITHUB_OUTPUT"
+              echo "code=$code" >> "$GITHUB_OUTPUT"
+              exit 1
             fi
-            echo "Attempt $i failed (HTTP $code)."
-            cat /tmp/health.json || true
-            sleep 10
           done
-          echo "Health check failed."
-          exit 1
+          code=$(curl -s -o /tmp/health.json -w "%{http_code}" "$base/api/health")
+          grep -q '"status":"ok"' /tmp/health.json
+          echo "Health check passed."
+          cat /tmp/health.json
+
+      - name: Open issue on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: 'Production health check failed',
+              body: 'The scheduled post-deploy health check failed. Review the workflow run and roll back if needed.',
+            });

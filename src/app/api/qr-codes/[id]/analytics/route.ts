@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: Params) {
     const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
     const scans = await prisma.qrCodeScan.findMany({
       where: { qrCodeId: id, scannedAt: { gte: since } },
-      select: { scannedAt: true },
+      select: { scannedAt: true, source: true, device: true },
       orderBy: { scannedAt: 'asc' },
     });
 
@@ -25,14 +25,25 @@ export async function GET(request: Request, { params }: Params) {
       const d = new Date(Date.now() - (13 - i) * 24 * 60 * 60 * 1000);
       byDay.set(d.toISOString().slice(0, 10), 0);
     }
+    const sourceCounts = new Map<string, number>();
+    const deviceCounts = new Map<string, number>();
     for (const scan of scans) {
       const key = scan.scannedAt.toISOString().slice(0, 10);
       if (byDay.has(key)) byDay.set(key, (byDay.get(key) || 0) + 1);
+      const source = scan.source || 'direct';
+      sourceCounts.set(source, (sourceCounts.get(source) || 0) + 1);
+      const device = scan.device || 'unknown';
+      deviceCounts.set(device, (deviceCounts.get(device) || 0) + 1);
     }
+
+    const top = (map: Map<string, number>) =>
+      [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, count]) => ({ name, count }));
 
     return NextResponse.json({
       total,
       days: [...byDay.entries()].map(([date, count]) => ({ date, count })),
+      sources: top(sourceCounts),
+      devices: top(deviceCounts),
     });
   } catch (error) {
     return jsonError(error);
