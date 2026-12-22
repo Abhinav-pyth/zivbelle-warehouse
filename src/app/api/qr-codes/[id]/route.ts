@@ -98,6 +98,10 @@ export async function PATCH(request: Request, { params }: Params) {
       isActive: body.isActive ?? existing.isActive,
       isTracked: input.isTracked,
       isShared: body.isShared ?? existing.isShared,
+      approvalStatus: body.approvalStatus ?? existing.approvalStatus,
+      variantBUrl: body.variantBUrl ?? existing.variantBUrl,
+      variantBWeight: body.variantBWeight ?? existing.variantBWeight,
+      language: body.language ?? existing.language,
       trackingCode,
     },
   });

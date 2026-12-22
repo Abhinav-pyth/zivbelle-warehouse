@@ -51,6 +51,9 @@ export const EXPECTED_MIGRATIONS: string[] = [
   '20261222160000_simplify_qr_scans',
   '20261222170000_add_qr_sharing',
   '20261222180000_add_qr_scan_sources',
+  '20261222190000_add_qr_approval',
+  '20261222200000_add_qr_ab_variants',
+  '20261222210000_add_qr_language',
 ];
 
 export interface CheckResult {

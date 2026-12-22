@@ -2,6 +2,7 @@ import bwipjs from 'bwip-js/node';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { BarcodeFormat } from '@prisma/client';
 import { validateBarcodeValue, isValidEan13 } from './sku';
+import { getQrLogoBuffer } from './qr';
 
 export type Symbology = 'code128' | 'ean13' | 'qrcode';
 
@@ -111,6 +112,8 @@ export async function generateProductLabelsPdf(labels: ProductLabelData[]): Prom
   const margin = 3 * MM_TO_PT;
   const maxWidth = w - margin * 2;
 
+  const logoBuffer = await getQrLogoBuffer();
+  const logoImage = logoBuffer ? await pdf.embedPng(logoBuffer).catch(() => null) : null;
   const images = new Map<string, Awaited<ReturnType<typeof pdf.embedPng>>>();
   for (const label of labels) {
     const page = pdf.addPage([w, h]);
@@ -121,9 +124,14 @@ export async function generateProductLabelsPdf(labels: ProductLabelData[]): Prom
       images.set(label.sku, image);
     }
 
-    page.drawText(fitText('ZIVBELLE', bold, 5.6, maxWidth), {
-      x: margin, y: h - margin - 4.6, size: 5.6, font: bold, color: rgb(0, 0, 0),
-    });
+    if (logoImage) {
+      const ratio = Math.min(maxWidth / logoImage.width, 10 / logoImage.height);
+      page.drawImage(logoImage, { x: margin, y: h - margin - 4.6 - 10, width: logoImage.width * ratio, height: logoImage.height * ratio });
+    } else {
+      page.drawText(fitText('ZIVBELLE', bold, 5.6, maxWidth), {
+        x: margin, y: h - margin - 4.6, size: 5.6, font: bold, color: rgb(0, 0, 0),
+      });
+    }
     page.drawText(fitText(label.productName, font, 5, maxWidth), {
       x: margin, y: h - margin - 10.6, size: 5, font, color: rgb(0.1, 0.1, 0.1),
     });
@@ -179,6 +187,8 @@ export async function generateShippingLabelPdf(data: ShippingLabelPdfData): Prom
   const w = SHIPPING_LABEL_MM.width * MM_TO_PT;
   const h = SHIPPING_LABEL_MM.height * MM_TO_PT;
   const page = pdf.addPage([w, h]);
+  const logoBuffer = await getQrLogoBuffer();
+  const logoImage = logoBuffer ? await pdf.embedPng(logoBuffer).catch(() => null) : null;
   const m = 7 * MM_TO_PT;
   const line = (y: number, thickness = 0.8) =>
     page.drawLine({ start: { x: m, y }, end: { x: w - m, y }, thickness, color: rgb(0, 0, 0) });
@@ -187,7 +197,12 @@ export async function generateShippingLabelPdf(data: ShippingLabelPdfData): Prom
     page.drawText(String(t ?? '').replace(/[^\x20-\x7E]/g, '?'), { x, y, size, font: f, color: black });
 
   let y = h - m;
-  text('ZIVBELLE LIFESTYLE PRIVATE LIMITED', m, y - 8, 7.5, bold);
+  if (logoImage) {
+    const ratio = Math.min(40 / logoImage.width, 12 / logoImage.height);
+    page.drawImage(logoImage, { x: m, y: y - 12, width: logoImage.width * ratio, height: logoImage.height * ratio });
+  } else {
+    text('ZIVBELLE LIFESTYLE PRIVATE LIMITED', m, y - 8, 7.5, bold);
+  }
   y -= 16;
   text(`${data.courier.toUpperCase()}  |  AWB: ${data.awbNumber}`, m, y - 9, 9, bold);
   y -= 16;

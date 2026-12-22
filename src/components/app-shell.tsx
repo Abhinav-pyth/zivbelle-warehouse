@@ -41,6 +41,7 @@ const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> =
   variants: Tags,
   barcodes: Barcode,
   'qr-codes': QrCode,
+  'assets': Package,
   scanner: ScanLine,
   inventory: Warehouse,
   'stock-in': PackagePlus,

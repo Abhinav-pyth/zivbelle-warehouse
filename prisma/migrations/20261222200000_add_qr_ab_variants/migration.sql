@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "QrCode" ADD COLUMN "variantBUrl" TEXT;
+ALTER TABLE "QrCode" ADD COLUMN "variantBWeight" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "QrCodeScan" ADD COLUMN "variant" TEXT;

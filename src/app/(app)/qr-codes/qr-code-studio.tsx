@@ -29,6 +29,10 @@ interface QrItem {
   isActive: boolean;
   isTracked: boolean;
   isShared?: boolean;
+  approvalStatus?: string;
+  variantBUrl?: string | null;
+  variantBWeight?: number;
+  language?: string;
   trackingCode: string | null;
   clickCount: number;
   createdAt: string;
@@ -68,6 +72,9 @@ function emptyForm(company?: CompanyInfo) {
   logoEnabled: false,
   isTracked: false,
   isShared: false,
+  variantBUrl: '',
+  variantBWeight: 0,
+  language: 'en',
   };
 }
 
@@ -86,6 +93,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   const [typeFilter, setTypeFilter] = React.useState('all');
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [visibilityFilter, setVisibilityFilter] = React.useState('all');
+  const [approvalFilter, setApprovalFilter] = React.useState('all');
   const [page, setPage] = React.useState(1);
   const [pageSize] = React.useState(20);
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -95,7 +103,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   const [analyticsId, setAnalyticsId] = React.useState<string | null>(null);
   const [placementId, setPlacementId] = React.useState<string | null>(null);
   const [placementTemplate, setPlacementTemplate] = React.useState<'label' | 'card' | 'flyer' | 'poster' | 'product-tag' | 'shelf-label'>('label');
-  const [analyticsData, setAnalyticsData] = React.useState<{ total: number; days: { date: string; count: number }[]; sources: { name: string; count: number }[]; devices: { name: string; count: number }[] } | null>(null);
+  const [analyticsData, setAnalyticsData] = React.useState<{ total: number; days: { date: string; count: number }[]; sources: { name: string; count: number }[]; devices: { name: string; count: number }[]; variants: { name: string; count: number }[] } | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [previewError, setPreviewError] = React.useState('');
   const [selected, setSelected] = React.useState<Record<string, boolean>>({});
@@ -108,6 +116,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
     if (typeFilter !== 'all') params.set('type', typeFilter);
     if (statusFilter !== 'all') params.set('status', statusFilter);
     if (visibilityFilter !== 'all') params.set('visibility', visibilityFilter);
+    if (approvalFilter !== 'all') params.set('approval', approvalFilter);
     params.set('page', String(nextPage));
     params.set('pageSize', String(pageSize));
     try {
@@ -118,9 +127,9 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not load QR library.', 'error');
     }
-  }, [page, pageSize, search, typeFilter, statusFilter, visibilityFilter, toast]);
+  }, [page, pageSize, search, typeFilter, statusFilter, visibilityFilter, approvalFilter, toast]);
 
-  React.useEffect(() => { void loadLibrary(page); }, [page, typeFilter, statusFilter, visibilityFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { void loadLibrary(page); }, [page, typeFilter, statusFilter, visibilityFilter, approvalFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // debounce preview
   React.useEffect(() => {
@@ -150,6 +159,9 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
           logoEnabled: form.logoEnabled,
           isTracked: form.isTracked,
           isShared: form.isShared,
+          variantBUrl: form.variantBUrl || null,
+          variantBWeight: Number(form.variantBWeight) || 0,
+          language: form.language || 'en',
         };
         const res = await fetch('/api/qr-codes/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
         if (!res.ok) {
@@ -266,6 +278,9 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
       logoEnabled: item.logoEnabled,
       isTracked: item.isTracked,
       isShared: item.isShared ?? false,
+      variantBUrl: item.variantBUrl ?? '',
+      variantBWeight: item.variantBWeight ?? 0,
+      language: item.language ?? 'en',
     });
   }
 
@@ -328,11 +343,21 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
     }
   }
 
+  async function approveItem(id: string) {
+    try {
+      await apiFetch(`/api/qr-codes/${id}`, { method: 'PATCH', json: { approvalStatus: 'APPROVED' } });
+      toast('QR code approved.', 'success');
+      await loadLibrary(page);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not approve QR code.', 'error');
+    }
+  }
+
   async function openAnalytics(id: string) {
     setAnalyticsId(id);
     setAnalyticsData(null);
     try {
-      const data = await apiFetch<{ total: number; days: { date: string; count: number }[]; sources: { name: string; count: number }[]; devices: { name: string; count: number }[] }>(`/api/qr-codes/${id}/analytics`);
+      const data = await apiFetch<{ total: number; days: { date: string; count: number }[]; sources: { name: string; count: number }[]; devices: { name: string; count: number }[]; variants: { name: string; count: number }[] }>(`/api/qr-codes/${id}/analytics`);
       setAnalyticsData(data);
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not load analytics.', 'error');
@@ -453,6 +478,19 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isTracked} onChange={(e) => setField('isTracked', e.target.checked)} /> Track link visits</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!form.isShared} onChange={(e) => setField('isShared', e.target.checked)} /> Share with team</label>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">A/B variant B URL (optional)</label>
+              <Input value={form.variantBUrl ?? ''} onChange={(e) => setField('variantBUrl', e.target.value)} placeholder="https://example.com/b" />
+              <label className="text-xs font-medium">Variant B weight (0-100)</label>
+              <Input type="number" min={0} max={100} value={form.variantBWeight ?? 0} onChange={(e) => setField('variantBWeight', Number(e.target.value))} />
+              <label className="text-xs font-medium">Language</label>
+              <Select value={form.language ?? 'en'} onChange={(e) => setField('language', e.target.value)}>
+                <option value="en">English</option>
+                <option value="hi">Hindi</option>
+                <option value="es">Spanish</option>
+                <option value="fr">French</option>
+              </Select>
+            </div>
 
             <div className="flex flex-wrap gap-2 pt-2">
               <Button loading={busy} onClick={save}><Save /> {editingId ? 'Update' : 'Save QR'}</Button>
@@ -509,6 +547,12 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
               <option value="mine">My codes</option>
               <option value="shared">Shared</option>
             </Select>
+            <Select value={approvalFilter} onChange={(e) => { setApprovalFilter(e.target.value); setPage(1); }}>
+              <option value="all">All approval</option>
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+            </Select>
 
             <div className="max-h-[420px] space-y-2 overflow-auto">
               {items.length === 0 ? <EmptyState title="No QR codes saved" /> : items.map((item) => (
@@ -520,6 +564,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                     </div>
                     <Badge variant={item.isActive ? 'success' : 'neutral'}>{item.isActive ? 'Active' : 'Archived'}</Badge>
                     {item.isShared ? <Badge variant="neutral">Shared</Badge> : null}
+                    {item.approvalStatus && item.approvalStatus !== 'APPROVED' ? <Badge variant="warning">{item.approvalStatus}</Badge> : null}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!selected[item.id]} onChange={(e) => setSelected((s) => ({ ...s, [item.id]: e.target.checked }))} /> select</label>
@@ -529,6 +574,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'svg')}><Download /> SVG</Button>
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'pdf')}><FileDown /> PDF</Button>
                     <Button size="sm" variant="secondary" onClick={() => setPlacementId(item.id)}>Preview</Button>
+                    {item.approvalStatus === 'PENDING' ? <Button size="sm" variant="secondary" onClick={() => void approveItem(item.id)}>Approve</Button> : null}
                     {item.isTracked ? <Button size="sm" variant="secondary" onClick={() => void openAnalytics(item.id)}>Stats ({item.clickCount})</Button> : null}
                     {item.isActive ? <Button size="sm" variant="ghost" onClick={() => archiveItem(item.id)}><Trash2 /></Button> : null}
                   </div>
@@ -610,6 +656,10 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
               <p className="text-xs font-semibold">Devices</p>
               {analyticsData.devices.length === 0 ? <p className="text-xs text-neutral-500">No data</p> : analyticsData.devices.map((d) => <div key={d.name} className="flex justify-between text-xs"><span>{d.name}</span><span className="font-mono">{d.count}</span></div>)}
             </div>
+          </div>
+          <div>
+            <p className="text-xs font-semibold">A/B variants</p>
+            {analyticsData.variants.length === 0 ? <p className="text-xs text-neutral-500">No data</p> : analyticsData.variants.map((v) => <div key={v.name} className="flex justify-between text-xs"><span>Variant {v.name}</span><span className="font-mono">{v.count}</span></div>)}
           </div>
         </div>
       ) : (

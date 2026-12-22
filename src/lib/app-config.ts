@@ -15,7 +15,7 @@ export type GroupKey = (typeof MENU_GROUPS)[number]['key'];
 export const MENU_KEYS = [
   'dashboard', 'overview', 'contacts', 'documents', 'gst-invoices', 'invoices',
   'products', 'manufacturers', 'variants', 'barcodes', 'scanner', 'inventory', 'stock-in',
-  'qr-codes',
+  'qr-codes', 'assets',
   'orders', 'customers', 'picking', 'returns', 'shipping',
   'suppliers', 'accounts', 'reports',
   'printer', 'audit', 'settings', 'tutorial', 'system-health',
@@ -39,6 +39,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { key: 'variants', group: 'catalog', label: 'Product Variants', href: '/variants', permission: 'products.read' },
   { key: 'barcodes', group: 'catalog', label: 'Barcode Generator', href: '/barcodes', permission: 'barcodes.generate' },
   { key: 'qr-codes', group: 'marketing', label: 'QR Code Studio', href: '/qr-codes', permission: 'qr.manage', adminOnly: true },
+  { key: 'assets', group: 'marketing', label: 'Asset Library', href: '/assets', permission: 'qr.manage', adminOnly: true },
   { key: 'scanner', group: 'catalog', label: 'Barcode Scanner', href: '/scanner', permission: 'products.read' },
   { key: 'inventory', group: 'catalog', label: 'Inventory', href: '/inventory', permission: 'inventory.read' },
   { key: 'stock-in', group: 'catalog', label: 'Purchase / Stock In', href: '/stock-in', permission: 'inventory.receive' },

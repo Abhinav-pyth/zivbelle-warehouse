@@ -1,0 +1,18 @@
+name: QR scan pruning
+
+on:
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+
+jobs:
+  prune:
+    name: Prune old QR scans
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prune scans older than 90 days
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL || 'https://ziv-crm.vercel.app' }}
+        run: |
+          curl -s -X POST -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/qr-codes/prune"

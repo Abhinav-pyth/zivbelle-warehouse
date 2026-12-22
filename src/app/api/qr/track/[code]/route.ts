@@ -16,12 +16,15 @@ export async function GET(request: Request, { params }: Params) {
   if (referer) {
     try { source = new URL(referer).hostname || 'direct'; } catch { source = 'direct'; }
   }
+  const useVariantB = !!record.variantBUrl && record.variantBUrl.startsWith('http') && Math.random() * 100 < (record.variantBWeight || 0);
+  const destination = useVariantB ? record.variantBUrl! : record.destinationUrl;
+  const variant = useVariantB ? 'B' : 'A';
   await prisma.$transaction([
     prisma.qrCode.update({
       where: { id: record.id },
       data: { clickCount: { increment: 1 }, lastUsedAt: new Date() },
     }),
-    prisma.qrCodeScan.create({ data: { qrCodeId: record.id, source, device } }),
+    prisma.qrCodeScan.create({ data: { qrCodeId: record.id, source, device, variant } }),
   ]);
-  return NextResponse.redirect(record.destinationUrl, 302);
+  return NextResponse.redirect(destination, 302);
 }

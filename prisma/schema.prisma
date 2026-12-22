@@ -1053,6 +1053,13 @@ enum QrCodeType {
   CUSTOM
 }
 
+enum QrApprovalStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model QrCode {
   id                    String      @id @default(cuid())
   title                 String
@@ -1068,6 +1075,10 @@ model QrCode {
   logoEnabled           Boolean     @default(false)
   isActive              Boolean     @default(true)
   isShared              Boolean     @default(false)
+  approvalStatus        QrApprovalStatus @default(APPROVED)
+  variantBUrl           String?
+  variantBWeight        Int             @default(0)
+  language              String          @default("en")
   isTracked             Boolean     @default(false)
   trackingCode          String?     @unique
   clickCount            Int         @default(0)
@@ -1091,6 +1102,7 @@ model QrCodeScan {
   scannedAt   DateTime @default(now())
   source      String?
   device      String?
+  variant     String?
 
   @@index([qrCodeId])
   @@index([scannedAt])
