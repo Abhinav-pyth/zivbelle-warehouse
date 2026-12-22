@@ -4,6 +4,7 @@ import { normalizePhone } from './customers';
 import { ApiError } from './http';
 import { applyMovement, lockBalance, moveLockedBalance, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
+import { claimScanKey } from './scan-idempotency';
 import type { SessionUser } from './auth';
 
 export const ORDER_STATUSES: OrderStatus[] = [
@@ -224,10 +225,17 @@ function isSkuMatch(sku: string, item: { skuSnapshot: string; variant: { sku: st
   return [item.variant.sku, item.variant.barcodeValue, item.skuSnapshot].some((x) => x === s);
 }
 
-export async function pickOrderItem(orderId: string, sku: string, user: SessionUser, quantity = 1) {
+export async function pickOrderItem(orderId: string, sku: string, user: SessionUser, quantity = 1, idempotencyKey?: string | null) {
   const qty = Math.trunc(Number(quantity));
   if (!Number.isInteger(qty) || qty < 1) throw new ApiError(422, 'Quantity must be a whole number of at least 1.', 'INVALID_QUANTITY');
   return prisma.$transaction(async (tx) => {
+    if (idempotencyKey) {
+      const claimed = await claimScanKey(tx, `pick:${idempotencyKey}`, 'pick');
+      if (!claimed) {
+        const existing = await tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
+        if (existing) return existing;
+      }
+    }
     const order = await tx.order.findUnique({
       where: { id: orderId },
       include: { items: { include: { variant: { select: { sku: true, barcodeValue: true } } } } },
@@ -257,10 +265,17 @@ export async function pickOrderItem(orderId: string, sku: string, user: SessionU
   }, TX_OPTIONS);
 }
 
-export async function packOrderItem(orderId: string, sku: string, user: SessionUser, quantity = 1) {
+export async function packOrderItem(orderId: string, sku: string, user: SessionUser, quantity = 1, idempotencyKey?: string | null) {
   const qty = Math.trunc(Number(quantity));
   if (!Number.isInteger(qty) || qty < 1) throw new ApiError(422, 'Quantity must be a whole number of at least 1.', 'INVALID_QUANTITY');
   return prisma.$transaction(async (tx) => {
+    if (idempotencyKey) {
+      const claimed = await claimScanKey(tx, `pack:${idempotencyKey}`, 'pack');
+      if (!claimed) {
+        const existing = await tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
+        if (existing) return existing;
+      }
+    }
     const order = await tx.order.findUnique({
       where: { id: orderId },
       include: { items: { include: { variant: { select: { sku: true, barcodeValue: true } } } } },

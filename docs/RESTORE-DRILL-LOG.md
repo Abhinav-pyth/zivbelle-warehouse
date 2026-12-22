@@ -11,6 +11,7 @@ Rules:
 | Date | Backup file | Who ran it | Result | Problems found | Fixed on |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-21 | backups/zivbelle_inventory_20261221_164326.dump | Freebuff agent | Passed | JSON backup missed Invoice, InvoiceItem, InvoicePayment and CustomerFollowUp tables | 2026-12-21 |
+| 2026-12-22 | backup-2026-12-22T08-08-10-085Z.json | Freebuff agent | Passed | Development database lacked the scan_idempotency migration, so the backup step failed until the migration was applied | 2026-12-22 |
 
 ## First drill steps
 

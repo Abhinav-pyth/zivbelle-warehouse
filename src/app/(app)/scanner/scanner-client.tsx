@@ -48,6 +48,7 @@ interface QueueReturn {
 }
 interface CountSummary { id: string; countNumber: string; warehouse: { name: string }; _count: { items: number } }
 interface Feedback { tone: 'success' | 'error' | 'info'; title: string; message: string; code?: string }
+interface QueuedScan { id: string; key: string; mode: Mode; endpoint: string; body: unknown; createdAt: number }
 
 export function ScannerClient({ suppliers, draftCounts, permissions }: { suppliers: { id: string; name: string }[]; draftCounts: CountSummary[]; permissions: string[] }) {
   const { toast } = useToast();
@@ -59,6 +60,10 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
   const [variant, setVariant] = React.useState<ScanVariant | null>(null);
   const [lastScanned, setLastScanned] = React.useState('');
   const [scanCount, setScanCount] = React.useState(0);
+  const [queuedScans, setQueuedScans] = React.useState<QueuedScan[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try { return JSON.parse(window.localStorage.getItem('ziv-scan-queue') ?? '[]') as QueuedScan[]; } catch { return []; }
+  });
 
   // Mode options
   const [qtyIn, setQtyIn] = React.useState('1');
@@ -80,6 +85,35 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
 
   const inputRef = React.useRef<HTMLInputElement>(null);
   const busyRef = React.useRef(false);
+  const pendingRequestRef = React.useRef<{ endpoint: string; body: unknown; key: string } | null>(null);
+
+  React.useEffect(() => {
+    try { window.localStorage.setItem('ziv-scan-queue', JSON.stringify(queuedScans)); } catch { /* ignore */ }
+  }, [queuedScans]);
+
+  const flushQueuedScans = React.useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    let remaining = [...queuedScans];
+    for (const item of queuedScans) {
+      try {
+        await apiFetch(item.endpoint, { method: 'POST', json: item.body });
+        remaining = remaining.filter((x) => x.id !== item.id);
+        setQueuedScans(remaining);
+      } catch (err) {
+        const rawMessage = err instanceof Error ? err.message : 'The queued scan could not be sent.';
+        const networkFailure = rawMessage.toLowerCase().includes('fetch') || (typeof navigator !== 'undefined' && !navigator.onLine);
+        if (networkFailure) break;
+        remaining = remaining.filter((x) => x.id !== item.id);
+        setQueuedScans(remaining);
+      }
+    }
+  }, [queuedScans]);
+
+  React.useEffect(() => {
+    const handler = () => { void flushQueuedScans(); };
+    window.addEventListener('online', handler);
+    return () => window.removeEventListener('online', handler);
+  }, [flushQueuedScans]);
   const lastScanRef = React.useRef<{ code: string; at: number } | null>(null);
   const cameraOpenRef = React.useRef(false);
   const modeRef = React.useRef<Mode>('LOOKUP');
@@ -144,6 +178,9 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
     const scan = raw.trim();
     if (!scan) return;
     const now = Date.now();
+    const mutating = modeRef.current !== 'LOOKUP';
+    const scanKey = mutating ? `${Date.now()}-${Math.random().toString(36).slice(2)}` : undefined;
+    pendingRequestRef.current = null;
     const prev = lastScanRef.current;
     if (prev && prev.code === scan && now - prev.at < 900) { setCode(''); refocus(); return; }
     if (busyRef.current) return;
@@ -160,8 +197,10 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
       } else if (m === 'STOCK_IN') {
         const quantity = Math.trunc(Number(sel.qtyIn));
         if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a received quantity of at least 1 before scanning.');
+        const stockInBody = { sku: scan, quantity, supplierId: sel.supplierId || null, purchaseReference: sel.purchaseRef.trim() || null, date: sel.date || null, idempotencyKey: scanKey };
+        pendingRequestRef.current = { endpoint: '/api/inventory/stock-in', body: stockInBody, key: scanKey! };
         const res = await apiFetch<{ message: string; variant: ScanVariant }>('/api/inventory/stock-in', {
-          method: 'POST', json: { sku: scan, quantity, supplierId: sel.supplierId || null, purchaseReference: sel.purchaseRef.trim() || null, date: sel.date || null },
+          method: 'POST', json: stockInBody,
         });
         nextVariant = res.variant;
         fb = { tone: 'success', title: 'Stock received', message: res.message };
@@ -169,25 +208,36 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
         const quantity = Math.trunc(Number(sel.qtyOut));
         if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a stock-out quantity of at least 1 before scanning.');
         if (sel.reason.trim().length < 3) throw new Error('Enter a reason for stock out before scanning.');
+        const stockOutBody = { sku: scan, quantity, reason: sel.reason.trim(), reference: sel.ref.trim() || null, idempotencyKey: scanKey };
+        pendingRequestRef.current = { endpoint: '/api/inventory/stock-out', body: stockOutBody, key: scanKey! };
         const res = await apiFetch<{ message: string; variant: ScanVariant }>('/api/inventory/stock-out', {
-          method: 'POST', json: { sku: scan, quantity, reason: sel.reason.trim(), reference: sel.ref.trim() || null },
+          method: 'POST', json: stockOutBody,
         });
         nextVariant = res.variant;
         fb = { tone: 'success', title: 'Stock out recorded', message: res.message };
       } else if (m === 'PICKING' || m === 'PACKING') {
         if (!sel.orderId) throw new Error(m === 'PICKING' ? 'Select an order to pick before scanning.' : 'Select an order to pack before scanning.');
-        const res = await apiFetch<{ order: QueueOrder; message: string }>(`/api/orders/${sel.orderId}/${m === 'PICKING' ? 'pick' : 'pack'}`, { method: 'POST', json: { sku: scan, quantity: 1 } });
+        const orderEndpoint = `/api/orders/${sel.orderId}/${m === 'PICKING' ? 'pick' : 'pack'}`;
+        const orderBody = { sku: scan, quantity: 1, idempotencyKey: scanKey };
+        pendingRequestRef.current = { endpoint: orderEndpoint, body: orderBody, key: scanKey! };
+        const res = await apiFetch<{ order: QueueOrder; message: string }>(orderEndpoint, { method: 'POST', json: orderBody });
         setOrders((prevOrders) => prevOrders.map((o) => (o.id === res.order.id ? res.order : o)));
         try { nextVariant = await lookup(scan); } catch { nextVariant = null; }
         fb = { tone: 'success', title: m === 'PICKING' ? (res.order.status === 'PICKED' ? 'Order fully picked' : 'Pick verified') : (res.order.status === 'PACKED' ? 'Packing complete' : 'Pack verified'), message: res.message };
       } else if (m === 'STOCK_COUNT') {
         if (!sel.countId) throw new Error('Select or create a stock count session before scanning.');
-        const res = await apiFetch<{ message: string }>(`/api/inventory/stock-count/${sel.countId}/scan`, { method: 'POST', json: { sku: scan, quantity: 1 } });
+        const countEndpoint = `/api/inventory/stock-count/${sel.countId}/scan`;
+        const countBody = { sku: scan, quantity: 1, idempotencyKey: scanKey };
+        pendingRequestRef.current = { endpoint: countEndpoint, body: countBody, key: scanKey! };
+        const res = await apiFetch<{ message: string }>(countEndpoint, { method: 'POST', json: countBody });
         try { nextVariant = await lookup(scan); } catch { nextVariant = null; }
         fb = { tone: 'success', title: 'Count recorded', message: res.message };
       } else if (m === 'RETURNS') {
         if (!sel.returnId) throw new Error('Select a return request before scanning.');
-        const res = await apiFetch<{ return: QueueReturn; message: string }>(`/api/returns/${sel.returnId}/receive`, { method: 'POST', json: { sku: scan, quantity: 1 } });
+        const returnEndpoint = `/api/returns/${sel.returnId}/receive`;
+        const returnBody = { sku: scan, quantity: 1, idempotencyKey: scanKey };
+        pendingRequestRef.current = { endpoint: returnEndpoint, body: returnBody, key: scanKey! };
+        const res = await apiFetch<{ return: QueueReturn; message: string }>(returnEndpoint, { method: 'POST', json: returnBody });
         setReturns((prevReturns) => prevReturns.map((r) => (r.id === res.return.id ? res.return : r)));
         try { nextVariant = await lookup(scan); } catch { nextVariant = null; }
         fb = { tone: 'success', title: res.return.status === 'RECEIVED' ? 'All return items received' : 'Return item received', message: res.message };
@@ -200,13 +250,31 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
       const isWrongSku = apiCode === 'WRONG_SKU';
       const rawMessage = err instanceof Error ? err.message : 'The scan could not be processed.';
       const networkFailure = rawMessage.toLowerCase().includes('fetch') || (typeof navigator !== 'undefined' && !navigator.onLine);
-      fb = {
-        tone: 'error',
-        code: apiCode || undefined,
-        title: networkFailure ? 'Network error' : (isWrongSku ? 'WRONG PRODUCT SCANNED' : apiCode === 'INSUFFICIENT_STOCK' ? 'Not enough stock' : 'Scan not accepted'),
-        message: networkFailure ? 'The scan was not recorded. Check the connection and retry.' : rawMessage,
-      };
-      nextVariant = null;
+      const pending = pendingRequestRef.current;
+      if (networkFailure && pending) {
+        setQueuedScans((prev) => [...prev, {
+          id: `${pending.key}-${Date.now()}`,
+          key: pending.key,
+          mode: modeRef.current,
+          endpoint: pending.endpoint,
+          body: pending.body,
+          createdAt: Date.now(),
+        }]);
+        fb = {
+          tone: 'info',
+          title: 'Scan queued',
+          message: 'No connection. The scan was saved and will be sent when the network returns.',
+        };
+        nextVariant = null;
+      } else {
+        fb = {
+          tone: 'error',
+          code: apiCode || undefined,
+          title: networkFailure ? 'Network error' : (isWrongSku ? 'WRONG PRODUCT SCANNED' : apiCode === 'INSUFFICIENT_STOCK' ? 'Not enough stock' : 'Scan not accepted'),
+          message: networkFailure ? 'The scan was not recorded. Check the connection and retry.' : rawMessage,
+        };
+        nextVariant = null;
+      }
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) { try { navigator.vibrate(isWrongSku ? [120, 60, 120] : 160); } catch { /* not supported */ } }
     } finally {
       setVariant(nextVariant);
@@ -372,6 +440,11 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                 <span className="inline-flex items-center gap-1.5">{busy ? <Spinner className="h-3.5 w-3.5" /> : <span className="h-2 w-2 rounded-full bg-emerald-500" />}{busy ? 'Processing scan…' : 'Ready for next scan'}</span>
                 {lastScanned ? <span>Last scanned: <span className="font-mono font-semibold text-neutral-700">{lastScanned}</span></span> : null}
                 <span>{scanCount} processed this session</span>
+                {queuedScans.length > 0 ? (
+                  <button type="button" onClick={() => void flushQueuedScans()} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100">
+                    {queuedScans.length} queued scan{queuedScans.length === 1 ? '' : 's'} · retry now
+                  </button>
+                ) : null}
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-neutral-500">USB scanner tip: keep this box focused. A scanner sends the code and Enter automatically. Duplicate scans of the same code within 0.9 seconds are ignored.</p>
             </CardContent>

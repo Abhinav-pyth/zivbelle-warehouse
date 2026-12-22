@@ -53,7 +53,7 @@ export const BACKUP_MODELS = [
   'integrationConfig', 'setting', 'partner', 'bankAccount', 'order', 'orderItem', 'purchase', 'purchaseItem',
   'shipment', 'return', 'returnItem', 'inventoryMovement', 'stockCount', 'stockCountItem', 'auditLog', 'investment',
   'expense', 'bankTransfer', 'orderMoney', 'codSettlement', 'recurringExpense', 'importantContact', 'companyDocument', 'fileAsset',
-  'invoice', 'invoiceItem', 'invoicePayment',
+  'invoice', 'invoiceItem', 'invoicePayment', 'scanIdempotency',
 ];
 
 export const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;
@@ -67,10 +67,6 @@ export function backupDir() {
     return path.join(os.tmpdir(), 'zivbelle-backups');
   }
   return path.join(process.cwd(), 'storage', 'backups');
-}
-
-function db() {
-  return prisma as unknown as Record<string, { findMany: (args?: unknown) => Promise<Record<string, unknown>[]>; createMany: (args: unknown) => Promise<unknown> }>;
 }
 
 export interface BackupManifest {
@@ -209,14 +205,15 @@ export function verifyBackupChecksum(raw: string): boolean {
 }
 
 /** Write a full backup of the database and bill files to storage/backups. */
-export async function createBackup() {
+export async function createBackup(client: unknown = prisma) {
+  const dbClient = client as typeof prisma;
   const dir = backupDir();
   await mkdir(dir, { recursive: true });
   const tables: Record<string, Record<string, unknown>[]> = {};
   const modelCounts: Record<string, number> = {};
   let totalRows = 0;
   for (const model of BACKUP_MODELS) {
-    const rows = await db()[model].findMany();
+    const rows = await (dbClient as unknown as Record<string, { findMany: (args?: unknown) => Promise<Record<string, unknown>[]> }>)[model].findMany();
     const mapped = rows.map((row) => toBackupRow(row));
     tables[model] = mapped;
     modelCounts[model] = mapped.length;
@@ -323,7 +320,8 @@ export function previewBackup(raw: string): BackupPreview {
 }
 
 /** Replace all data with the contents of a backup. Bill files are restored too. */
-export async function restoreBackup(raw: string) {
+export async function restoreBackup(raw: string, client: unknown = prisma) {
+  const dbClient = client as typeof prisma;
   let payload: unknown;
   try {
     payload = JSON.parse(raw);
@@ -331,11 +329,11 @@ export async function restoreBackup(raw: string) {
     throw new ApiError(422, 'The backup file is not valid JSON.', 'INVALID_BACKUP');
   }
   validateBackupPayload(payload);
-  const tables = await prisma.$queryRaw<{ tablename: string }[]>`
+  const tables = await dbClient.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   const list = tables.map((t) => `"${t.tablename.replace(/"/g, '""')}"`).join(', ');
   let restored = 0;
-  await prisma.$transaction(async (tx) => {
+  await dbClient.$transaction(async (tx) => {
     if (list) await tx.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
     for (const model of BACKUP_MODELS) {
       const rows = (payload.tables[model] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));

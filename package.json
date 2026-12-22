@@ -16,6 +16,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "db:backup": "tsx scripts/backup.ts",
+    "db:restore-drill": "tsx scripts/backup-restore-drill.ts",
     "files:check": "tsx scripts/check-file-assets.ts"
   },
   "prisma": {

@@ -82,6 +82,14 @@ enum ReturnCondition {
   REJECTED
 }
 
+model ScanIdempotency {
+  id        String   @id
+  scope     String
+  createdAt DateTime @default(now())
+
+  @@index([scope, createdAt])
+}
+
 model RateLimitBucket {
   key       String   @id
   count     Int      @default(0)

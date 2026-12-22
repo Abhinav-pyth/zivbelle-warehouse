@@ -3,6 +3,7 @@ import { prisma } from './db';
 import { ApiError } from './http';
 import { applyMovement, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
+import { claimScanKey } from './scan-idempotency';
 import type { SessionUser } from './auth';
 
 // ---------------------------------------------------------------------------
@@ -83,7 +84,7 @@ export async function createReturn(
   }, TX_OPTIONS);
 }
 
-export async function receiveReturnScan(returnId: string, sku: string, user: SessionUser, quantity = 1) {
+export async function receiveReturnScan(returnId: string, sku: string, user: SessionUser, quantity = 1, idempotencyKey?: string | null) {
   const qty = Math.trunc(Number(quantity));
   if (!Number.isInteger(qty) || qty < 1) throw new ApiError(422, 'Quantity must be a whole number of at least 1.', 'INVALID_QUANTITY');
   return prisma.$transaction(async (tx) => {
@@ -92,6 +93,10 @@ export async function receiveReturnScan(returnId: string, sku: string, user: Ses
       include: { items: { include: { variant: { select: { sku: true, barcodeValue: true } }, orderItem: { select: { skuSnapshot: true } } } } },
     });
     if (!ret) throw new ApiError(404, 'Return not found.', 'RETURN_NOT_FOUND');
+    if (idempotencyKey) {
+      const claimed = await claimScanKey(tx, `return-receive:${idempotencyKey}`, 'return_receive');
+      if (!claimed) return tx.return.findUniqueOrThrow({ where: { id: returnId }, include: returnInclude });
+    }
     if (!['REQUESTED', 'RECEIVED'].includes(ret.status)) {
       throw new ApiError(409, `Return ${ret.returnNumber} is ${ret.status}. Products can be scanned only before inspection.`, 'INVALID_RETURN_STATUS');
     }
@@ -261,12 +266,13 @@ async function lockCount(tx: Prisma.TransactionClient, countId: string) {
 }
 
 /** Scanner stock counting: each scan adds one (or quantity) to the counted quantity. */
-export async function scanStockCount(countId: string, sku: string, user: SessionUser, quantity = 1) {
+export async function scanStockCount(countId: string, sku: string, user: SessionUser, quantity = 1, idempotencyKey?: string | null) {
   const qty = Math.trunc(Number(quantity));
   if (!Number.isInteger(qty) || qty < 1) throw new ApiError(422, 'Quantity must be a whole number of at least 1.', 'INVALID_QUANTITY');
   return prisma.$transaction(async (tx) => {
     const count = await lockCount(tx, countId);
-    if (count.status !== 'DRAFT') throw new ApiError(409, `Stock count ${count.countNumber} is ${count.status} and cannot be changed.`, 'INVALID_COUNT_STATUS');
+    const duplicate = idempotencyKey ? !(await claimScanKey(tx, `stock-count:${idempotencyKey}`, 'stock_count')) : false;
+    if (!duplicate && count.status !== 'DRAFT') throw new ApiError(409, `Stock count ${count.countNumber} is ${count.status} and cannot be changed.`, 'INVALID_COUNT_STATUS');
     const s = sku.trim();
     const variant = await tx.productVariant.findFirst({
       where: { OR: [{ sku: s.toUpperCase() }, { barcodeValue: s }], deletedAt: null },
@@ -274,6 +280,10 @@ export async function scanStockCount(countId: string, sku: string, user: Session
     });
     if (!variant) throw new ApiError(404, `No product found for SKU or barcode "${sku}".`, 'VARIANT_NOT_FOUND');
     let item = count.items.find((i) => i.variantId === variant.id);
+    if (duplicate) {
+      if (!item) throw new ApiError(409, 'This scan idempotency key was already used for a different item.', 'DUPLICATE_SCAN');
+      return { item, variant: { id: variant.id, sku: variant.sku, name: variant.product.name, colour: variant.colour.name, size: variant.size.label }, systemQty: item.systemQty, duplicate: true };
+    }
     if (!item) {
       const balance = await tx.inventoryBalance.findUnique({ where: { variantId: variant.id } });
       item = await tx.stockCountItem.create({ data: { stockCountId: count.id, variantId: variant.id, systemQty: balance?.onHand ?? 0 } });
