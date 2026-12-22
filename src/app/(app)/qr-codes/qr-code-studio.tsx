@@ -9,6 +9,7 @@ import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, downloadFrom } from '@/lib/client';
+import type { CompanyInfo } from '@/lib/app-config-server';
 
 interface QrItem {
   id: string;
@@ -42,14 +43,15 @@ const TYPES = [
   { value: 'CUSTOM', label: 'Custom URL' },
 ];
 
-const emptyForm = {
+function emptyForm(company?: CompanyInfo) {
+  return {
   title: '',
   type: 'WEBSITE',
   category: '',
   description: '',
   destinationUrl: '',
-  whatsappPhone: '',
-  whatsappMessage: 'Hello Zivbelle! I am interested in your footwear collection.',
+  whatsappPhone: company?.whatsappPhone ?? '',
+  whatsappMessage: company?.whatsappMessage ?? 'Hello Zivbelle! I am interested in your footwear collection.',
   vcardFirst: '',
   vcardLast: '',
   vcardPhone: '',
@@ -62,9 +64,10 @@ const emptyForm = {
   size: 512,
   logoEnabled: false,
   isTracked: false,
-};
+  };
+}
 
-export function QrCodeStudio({ initialItems, initialTotal, initialActive }: { initialItems: QrItem[]; initialTotal: number; initialActive: number }) {
+export function QrCodeStudio({ initialItems, initialTotal, initialActive, company }: { initialItems: QrItem[]; initialTotal: number; initialActive: number; company?: CompanyInfo }) {
   const { toast } = useToast();
   const [items, setItems] = React.useState<QrItem[]>(initialItems);
   const [total, setTotal] = React.useState(initialTotal);
@@ -75,7 +78,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive }: { in
   const [page, setPage] = React.useState(1);
   const [pageSize] = React.useState(20);
   const [editingId, setEditingId] = React.useState<string | null>(null);
-  const [form, setForm] = React.useState({ ...emptyForm });
+  const [form, setForm] = React.useState(() => emptyForm(company));
   const [busy, setBusy] = React.useState(false);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [previewError, setPreviewError] = React.useState('');
@@ -181,7 +184,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive }: { in
         toast('QR code saved.', 'success');
       }
       setEditingId(null);
-      setForm({ ...emptyForm });
+      setForm(emptyForm(company));
       await loadLibrary(1);
       setPage(1);
     } catch (err) {
@@ -223,7 +226,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive }: { in
     }
     setEditingId(item.id);
     setForm({
-      ...emptyForm,
+      ...emptyForm(company),
       title: item.title,
       type: item.type,
       category: item.category ?? '',
@@ -319,7 +322,20 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive }: { in
           <CardContent className="space-y-3">
             <Field label="QR title" htmlFor="qr-title"><Input id="qr-title" value={form.title} onChange={(e) => setField('title', e.target.value)} placeholder="Instagram profile" /></Field>
             <Field label="QR type" htmlFor="qr-type">
-              <Select id="qr-type" value={form.type} onChange={(e) => setField('type', e.target.value)}>
+              <Select id="qr-type" value={form.type} onChange={(e) => {
+                const nextType = e.target.value;
+                setForm((prev) => {
+                  const next = { ...prev, type: nextType };
+                  if (nextType === 'INSTAGRAM' && !next.destinationUrl) next.destinationUrl = company?.instagramUrl ?? '';
+                  if (nextType === 'FACEBOOK' && !next.destinationUrl) next.destinationUrl = company?.facebookUrl ?? '';
+                  if (nextType === 'YOUTUBE' && !next.destinationUrl) next.destinationUrl = company?.youtubeUrl ?? '';
+                  if (nextType === 'WHATSAPP') {
+                    if (!next.whatsappPhone) next.whatsappPhone = company?.whatsappPhone ?? '';
+                    if (!next.whatsappMessage) next.whatsappMessage = company?.whatsappMessage ?? 'Hello Zivbelle! I am interested in your footwear collection.';
+                  }
+                  return next;
+                });
+              }}>
                 {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </Select>
             </Field>
@@ -365,7 +381,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive }: { in
 
             <div className="flex flex-wrap gap-2 pt-2">
               <Button loading={busy} onClick={save}><Save /> {editingId ? 'Update' : 'Save QR'}</Button>
-              {editingId ? <Button variant="secondary" onClick={() => { setEditingId(null); setForm({ ...emptyForm }); }}>Cancel</Button> : null}
+              {editingId ? <Button variant="secondary" onClick={() => { setEditingId(null); setForm(emptyForm(company)); }}>Cancel</Button> : null}
             </div>
           </CardContent>
         </Card>

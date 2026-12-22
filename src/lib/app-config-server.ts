@@ -13,6 +13,11 @@ export interface CompanyInfo {
   gstin: string;
   phone: string;
   email: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  youtubeUrl?: string;
+  whatsappPhone?: string;
+  whatsappMessage?: string;
 }
 
 function envFlag(name: string): boolean | undefined {
@@ -118,6 +123,11 @@ const loadCompanyInfo = cachedRead('company-info', [CACHE_TAGS.companyInfo], asy
     gstin: pick('gstin', process.env.COMPANY_GSTIN?.trim() || ''),
     phone: pick('phone', process.env.COMPANY_PHONE?.trim() || ''),
     email: pick('email', process.env.COMPANY_EMAIL?.trim() || ''),
+    instagramUrl: pick('instagramUrl', process.env.COMPANY_INSTAGRAM_URL?.trim() || ''),
+    facebookUrl: pick('facebookUrl', process.env.COMPANY_FACEBOOK_URL?.trim() || ''),
+    youtubeUrl: pick('youtubeUrl', process.env.COMPANY_YOUTUBE_URL?.trim() || ''),
+    whatsappPhone: pick('whatsappPhone', process.env.COMPANY_WHATSAPP_PHONE?.trim() || ''),
+    whatsappMessage: pick('whatsappMessage', process.env.COMPANY_WHATSAPP_MESSAGE?.trim() || 'Hello Zivbelle! I am interested in your footwear collection.'),
   };
 }, 300);
 

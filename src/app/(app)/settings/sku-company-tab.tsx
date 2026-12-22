@@ -70,6 +70,11 @@ export function SkuCompanyTab({ initial }: { initial: InitialData }) {
             <Field label="Regd. address" htmlFor="co-address" className="sm:col-span-2"><Textarea id="co-address" rows={2} value={company.address} onChange={(e) => setCompany({ ...company, address: e.target.value })} /></Field>
             <Field label="Phone" htmlFor="co-phone"><Input id="co-phone" value={company.phone} onChange={(e) => setCompany({ ...company, phone: e.target.value })} /></Field>
             <Field label="Email" htmlFor="co-email"><Input id="co-email" type="email" value={company.email} onChange={(e) => setCompany({ ...company, email: e.target.value })} /></Field>
+            <Field label="Instagram URL" htmlFor="co-instagram"><Input id="co-instagram" value={company.instagramUrl ?? ''} onChange={(e) => setCompany({ ...company, instagramUrl: e.target.value })} placeholder="https://instagram.com/..." /></Field>
+            <Field label="Facebook URL" htmlFor="co-facebook"><Input id="co-facebook" value={company.facebookUrl ?? ''} onChange={(e) => setCompany({ ...company, facebookUrl: e.target.value })} placeholder="https://facebook.com/..." /></Field>
+            <Field label="YouTube URL" htmlFor="co-youtube"><Input id="co-youtube" value={company.youtubeUrl ?? ''} onChange={(e) => setCompany({ ...company, youtubeUrl: e.target.value })} placeholder="https://youtube.com/..." /></Field>
+            <Field label="WhatsApp phone (international)" htmlFor="co-whatsapp-phone"><Input id="co-whatsapp-phone" value={company.whatsappPhone ?? ''} onChange={(e) => setCompany({ ...company, whatsappPhone: e.target.value })} placeholder="919876543210" /></Field>
+            <Field label="WhatsApp prefilled message" htmlFor="co-whatsapp-message" className="sm:col-span-2"><Input id="co-whatsapp-message" value={company.whatsappMessage ?? ''} onChange={(e) => setCompany({ ...company, whatsappMessage: e.target.value })} /></Field>
           </div>
         </CardContent>
       </Card>

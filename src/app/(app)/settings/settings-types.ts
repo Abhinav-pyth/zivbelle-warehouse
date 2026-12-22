@@ -2,7 +2,7 @@ export type Tab = 'users' | 'appearance' | 'config' | 'sku' | 'integrations' | '
 
 export interface FlipkartLog { id: string; action: string; details: unknown; createdAt: string }
 export interface UserRow { id: string; name: string; email: string; isActive: boolean; lastLoginAt: string | null; createdAt: string; role: { code: string; name: string } }
-export interface CompanyInfo { name: string; address: string; gstin: string; phone: string; email: string }
+export interface CompanyInfo { name: string; address: string; gstin: string; phone: string; email: string; instagramUrl?: string; facebookUrl?: string; youtubeUrl?: string; whatsappPhone?: string; whatsappMessage?: string }
 export interface OnedriveStatus { configured: boolean; missing: string[]; connected: boolean; viaEnvToken: boolean; accountName: string | null; accountEmail: string | null; connectedAt: string | null; folder: string; redirectUri: string }
 export interface LastUpload { fileName: string; webUrl: string | null; at: string }
 export interface BackupNotice { kind: 'success' | 'error'; text: string }

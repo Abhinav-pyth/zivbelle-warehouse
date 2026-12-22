@@ -24,6 +24,11 @@ const companySchema = z.object({
   gstin: z.string().trim().max(20),
   phone: z.string().trim().max(30),
   email: z.string().trim().max(200),
+  instagramUrl: z.string().trim().max(500).optional().or(z.literal('')),
+  facebookUrl: z.string().trim().max(500).optional().or(z.literal('')),
+  youtubeUrl: z.string().trim().max(500).optional().or(z.literal('')),
+  whatsappPhone: z.string().trim().max(30).optional().or(z.literal('')),
+  whatsappMessage: z.string().trim().max(500).optional().or(z.literal('')),
 }).partial();
 
 const schema = z.object({ skuRules: skuSchema.optional(), companyInfo: companySchema.optional() }).refine((d) => d.skuRules || d.companyInfo, { message: 'Nothing to update.' });
@@ -37,6 +42,11 @@ async function loadCompany() {
     gstin: raw.gstin ?? '',
     phone: raw.phone ?? '',
     email: raw.email ?? '',
+    instagramUrl: raw.instagramUrl ?? '',
+    facebookUrl: raw.facebookUrl ?? '',
+    youtubeUrl: raw.youtubeUrl ?? '',
+    whatsappPhone: raw.whatsappPhone ?? '',
+    whatsappMessage: raw.whatsappMessage ?? 'Hello Zivbelle! I am interested in your footwear collection.',
   };
 }
 
