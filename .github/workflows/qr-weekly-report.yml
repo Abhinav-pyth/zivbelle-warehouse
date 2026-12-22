@@ -10,10 +10,35 @@ jobs:
     name: Send QR report
     runs-on: ubuntu-latest
     steps:
+      - name: Validate required secrets
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          REPORT_EMAIL_TO: ${{ secrets.REPORT_EMAIL_TO }}
+          REPORT_EMAIL_FROM: ${{ secrets.REPORT_EMAIL_FROM }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          set -e
+          missing=""
+          for name in SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD REPORT_EMAIL_TO REPORT_EMAIL_FROM CRON_SECRET APP_URL; do
+            value="${!name}"
+            if [ -z "$value" ]; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "Missing required secrets:$missing"
+            exit 1
+          fi
+          echo "All required secrets are present."
+
       - name: Fetch QR report
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          APP_URL: ${{ secrets.APP_URL || 'https://ziv-crm.vercel.app' }}
+          APP_URL: ${{ secrets.APP_URL }}
         run: |
           curl -s -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/qr-codes/report" -o report.json
           cat report.json
