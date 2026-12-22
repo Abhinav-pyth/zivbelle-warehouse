@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "QrCodeScan" DROP COLUMN IF EXISTS "userAgent";
+ALTER TABLE "QrCodeScan" DROP COLUMN IF EXISTS "referer";
+ALTER TABLE "QrCodeScan" DROP COLUMN IF EXISTS "ipHash";

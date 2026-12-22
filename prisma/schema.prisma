@@ -1088,9 +1088,6 @@ model QrCodeScan {
   qrCodeId    String
   qrCode      QrCode   @relation(fields: [qrCodeId], references: [id], onDelete: Cascade)
   scannedAt   DateTime @default(now())
-  userAgent   String?
-  referer     String?
-  ipHash      String?
 
   @@index([qrCodeId])
   @@index([scannedAt])

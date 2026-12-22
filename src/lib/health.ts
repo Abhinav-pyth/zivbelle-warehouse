@@ -48,6 +48,7 @@ export const EXPECTED_MIGRATIONS: string[] = [
   '20261222135500_add_qr_destination_url',
   '20261222140000_drop_qr_logo_url',
   '20261222150000_add_qr_code_scans',
+  '20261222160000_simplify_qr_scans',
 ];
 
 export interface CheckResult {
