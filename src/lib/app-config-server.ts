@@ -2,6 +2,7 @@ import { readFile } from 'fs/promises';
 import path from 'path';
 import { cache } from 'react';
 import { prisma } from './db';
+import { DEFAULT_WHATSAPP_MESSAGE } from './qr-defaults';
 import { CACHE_TAGS, cachedRead, dropCache } from './server-cache';
 import { defaultAppConfig, mergeAppConfig, type AppConfig } from './app-config';
 
@@ -127,7 +128,7 @@ const loadCompanyInfo = cachedRead('company-info', [CACHE_TAGS.companyInfo], asy
     facebookUrl: pick('facebookUrl', process.env.COMPANY_FACEBOOK_URL?.trim() || ''),
     youtubeUrl: pick('youtubeUrl', process.env.COMPANY_YOUTUBE_URL?.trim() || ''),
     whatsappPhone: pick('whatsappPhone', process.env.COMPANY_WHATSAPP_PHONE?.trim() || ''),
-    whatsappMessage: pick('whatsappMessage', process.env.COMPANY_WHATSAPP_MESSAGE?.trim() || 'Hello Zivbelle! I am interested in your footwear collection.'),
+    whatsappMessage: pick('whatsappMessage', process.env.COMPANY_WHATSAPP_MESSAGE?.trim() || DEFAULT_WHATSAPP_MESSAGE),
   };
 }, 300);
 

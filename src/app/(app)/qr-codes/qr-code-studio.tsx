@@ -10,6 +10,7 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, downloadFrom } from '@/lib/client';
 import type { CompanyInfo } from '@/lib/app-config-server';
+import { DEFAULT_WHATSAPP_MESSAGE } from '@/lib/qr-defaults';
 
 interface QrItem {
   id: string;
@@ -51,7 +52,7 @@ function emptyForm(company?: CompanyInfo) {
   description: '',
   destinationUrl: '',
   whatsappPhone: company?.whatsappPhone ?? '',
-  whatsappMessage: company?.whatsappMessage ?? 'Hello Zivbelle! I am interested in your footwear collection.',
+  whatsappMessage: company?.whatsappMessage ?? DEFAULT_WHATSAPP_MESSAGE,
   vcardFirst: '',
   vcardLast: '',
   vcardPhone: '',
@@ -326,12 +327,14 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                 const nextType = e.target.value;
                 setForm((prev) => {
                   const next = { ...prev, type: nextType };
-                  if (nextType === 'INSTAGRAM' && !next.destinationUrl) next.destinationUrl = company?.instagramUrl ?? '';
-                  if (nextType === 'FACEBOOK' && !next.destinationUrl) next.destinationUrl = company?.facebookUrl ?? '';
-                  if (nextType === 'YOUTUBE' && !next.destinationUrl) next.destinationUrl = company?.youtubeUrl ?? '';
+                  const companyUrl = nextType === 'INSTAGRAM' ? company?.instagramUrl
+                    : nextType === 'FACEBOOK' ? company?.facebookUrl
+                    : nextType === 'YOUTUBE' ? company?.youtubeUrl
+                    : '';
+                  if (companyUrl && !next.destinationUrl) next.destinationUrl = companyUrl;
                   if (nextType === 'WHATSAPP') {
                     if (!next.whatsappPhone) next.whatsappPhone = company?.whatsappPhone ?? '';
-                    if (!next.whatsappMessage) next.whatsappMessage = company?.whatsappMessage ?? 'Hello Zivbelle! I am interested in your footwear collection.';
+                    if (!next.whatsappMessage) next.whatsappMessage = company?.whatsappMessage ?? DEFAULT_WHATSAPP_MESSAGE;
                   }
                   return next;
                 });

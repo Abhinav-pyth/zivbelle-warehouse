@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
 import { ApiError, jsonError, readJson } from '@/lib/http';
 import { getSkuSettings } from '@/lib/products';
+import { DEFAULT_WHATSAPP_MESSAGE } from '@/lib/qr-defaults';
 import { DEFAULT_SKU_SETTINGS, mergeSkuSettings, type SkuSettings } from '@/lib/sku';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
@@ -24,11 +25,11 @@ const companySchema = z.object({
   gstin: z.string().trim().max(20),
   phone: z.string().trim().max(30),
   email: z.string().trim().max(200),
-  instagramUrl: z.string().trim().max(500).optional().or(z.literal('')),
-  facebookUrl: z.string().trim().max(500).optional().or(z.literal('')),
-  youtubeUrl: z.string().trim().max(500).optional().or(z.literal('')),
-  whatsappPhone: z.string().trim().max(30).optional().or(z.literal('')),
-  whatsappMessage: z.string().trim().max(500).optional().or(z.literal('')),
+  instagramUrl: z.string().trim().max(500).optional(),
+  facebookUrl: z.string().trim().max(500).optional(),
+  youtubeUrl: z.string().trim().max(500).optional(),
+  whatsappPhone: z.string().trim().max(30).optional(),
+  whatsappMessage: z.string().trim().max(500).optional(),
 }).partial();
 
 const schema = z.object({ skuRules: skuSchema.optional(), companyInfo: companySchema.optional() }).refine((d) => d.skuRules || d.companyInfo, { message: 'Nothing to update.' });
@@ -46,7 +47,7 @@ async function loadCompany() {
     facebookUrl: raw.facebookUrl ?? '',
     youtubeUrl: raw.youtubeUrl ?? '',
     whatsappPhone: raw.whatsappPhone ?? '',
-    whatsappMessage: raw.whatsappMessage ?? 'Hello Zivbelle! I am interested in your footwear collection.',
+    whatsappMessage: raw.whatsappMessage ?? DEFAULT_WHATSAPP_MESSAGE,
   };
 }
 
