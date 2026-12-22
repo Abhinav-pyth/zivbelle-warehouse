@@ -19,11 +19,10 @@ jobs:
           REPORT_EMAIL_TO: ${{ secrets.REPORT_EMAIL_TO }}
           REPORT_EMAIL_FROM: ${{ secrets.REPORT_EMAIL_FROM }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          APP_URL: ${{ secrets.APP_URL }}
         run: |
           set -e
           missing=""
-          for name in SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD REPORT_EMAIL_TO REPORT_EMAIL_FROM CRON_SECRET APP_URL; do
+          for name in SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD REPORT_EMAIL_TO REPORT_EMAIL_FROM CRON_SECRET; do
             value="${!name}"
             if [ -z "$value" ]; then
               missing="$missing $name"
@@ -38,7 +37,7 @@ jobs:
       - name: Fetch QR report
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          APP_URL: ${{ secrets.APP_URL }}
+          APP_URL: ${{ secrets.APP_URL || 'https://ziv-crm.vercel.app' }}
         run: |
           curl -s -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/qr-codes/report" -o report.json
           cat report.json
