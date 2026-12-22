@@ -18,6 +18,7 @@ export const REQUIRED_TABLES_AND_COLUMNS: Array<{ table: string; column: string 
   { table: 'Session', column: 'id' },
   { table: 'Role', column: 'id' },
   { table: 'Setting', column: 'key' },
+  { table: 'QrCode', column: 'id' },
 ];
 
 export const EXPECTED_MIGRATIONS: string[] = [
