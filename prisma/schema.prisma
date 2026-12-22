@@ -1073,6 +1073,7 @@ model QrCode {
   lastUsedAt            DateTime?
   createdById           String?
   createdBy             User?       @relation("QrCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  scans                 QrCodeScan[]
   createdAt             DateTime    @default(now())
   updatedAt             DateTime    @updatedAt
 
@@ -1080,4 +1081,17 @@ model QrCode {
   @@index([isActive])
   @@index([createdAt])
   @@index([createdById])
+}
+
+model QrCodeScan {
+  id          String   @id @default(cuid())
+  qrCodeId    String
+  qrCode      QrCode   @relation(fields: [qrCodeId], references: [id], onDelete: Cascade)
+  scannedAt   DateTime @default(now())
+  userAgent   String?
+  referer     String?
+  ipHash      String?
+
+  @@index([qrCodeId])
+  @@index([scannedAt])
 }

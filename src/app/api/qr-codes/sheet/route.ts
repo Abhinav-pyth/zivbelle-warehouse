@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
-import { generateQrPng } from '@/lib/qr';
+import { generateQrPng, getQrLogoBuffer } from '@/lib/qr';
 
 export async function POST(request: Request) {
   await requireApiUser(request, { permission: 'qr.manage' });
@@ -13,6 +13,7 @@ export async function POST(request: Request) {
   const records = await prisma.qrCode.findMany({ where: { id: { in: ids }, isActive: true } });
   if (records.length === 0) return NextResponse.json({ error: 'No QR codes found.' }, { status: 404 });
 
+  const logo = records.some((r) => r.logoEnabled) ? await getQrLogoBuffer() : null;
   const pdfDoc = await PDFDocument.create();
   const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const pageWidth = 595.28; // A4
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
       errorCorrectionLevel: record.errorCorrectionLevel as 'L' | 'M' | 'Q' | 'H',
       size: record.size,
       logoEnabled: record.logoEnabled,
-    });
+    }, logo);
     const image = await pdfDoc.embedPng(png);
     const pos = i % perPage;
     const col = pos % cols;

@@ -1,6 +1,8 @@
 import QRCode from 'qrcode';
 import sharp from 'sharp';
 import { z } from 'zod';
+import { prisma } from './db';
+import { decodeFileData } from './file-assets';
 
 export type QrType = 'INSTAGRAM' | 'FACEBOOK' | 'YOUTUBE' | 'WHATSAPP' | 'WEBSITE' | 'GOOGLE_MAPS' | 'VCARD' | 'CUSTOM';
 
@@ -132,13 +134,27 @@ export function normalizeQrInput(raw: unknown): QrInput {
   return input;
 }
 
-async function logoBuffer(size: number) {
+export async function getQrLogoBuffer(): Promise<Buffer | null> {
+  try {
+    const row = await prisma.setting.findUnique({ where: { key: 'qr_logo_file_id' } });
+    const id = (row?.value as { id?: string } | null)?.id;
+    if (!id) return null;
+    const asset = await prisma.fileAsset.findUnique({ where: { id }, select: { data: true, encoding: true } });
+    if (!asset) return null;
+    return Buffer.from(decodeFileData(asset.data, asset.encoding));
+  } catch {
+    return null;
+  }
+}
+
+async function logoBuffer(size: number, logo?: Buffer | null) {
   const logoSize = Math.max(24, Math.round(size * 0.18));
+  if (logo) return sharp(logo).resize(logoSize, logoSize, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${logoSize}" height="${logoSize}"><rect width="100%" height="100%" rx="6" fill="#ffffff"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="${Math.round(logoSize * 0.42)}" font-weight="700" fill="#111111">ZB</text></svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
-export async function generateQrPng(payload: string, input: Pick<QrInput, 'foregroundColor' | 'backgroundColor' | 'errorCorrectionLevel' | 'size' | 'logoEnabled'>) {
+export async function generateQrPng(payload: string, input: Pick<QrInput, 'foregroundColor' | 'backgroundColor' | 'errorCorrectionLevel' | 'size' | 'logoEnabled'>, logo?: Buffer | null) {
   const qrBuffer = await QRCode.toBuffer(payload, {
     type: 'png',
     width: input.size,
@@ -147,11 +163,11 @@ export async function generateQrPng(payload: string, input: Pick<QrInput, 'foreg
     color: { dark: input.foregroundColor, light: input.backgroundColor },
   });
   if (!input.logoEnabled) return qrBuffer;
-  const logo = await logoBuffer(input.size);
-  return sharp(qrBuffer).composite([{ input: logo, gravity: 'center' }]).png().toBuffer();
+  const logoBufferResolved = await logoBuffer(input.size, logo ?? await getQrLogoBuffer());
+  return sharp(qrBuffer).composite([{ input: logoBufferResolved, gravity: 'center' }]).png().toBuffer();
 }
 
-export async function generateQrSvg(payload: string, input: Pick<QrInput, 'foregroundColor' | 'backgroundColor' | 'errorCorrectionLevel' | 'size' | 'logoEnabled'>) {
+export async function generateQrSvg(payload: string, input: Pick<QrInput, 'foregroundColor' | 'backgroundColor' | 'errorCorrectionLevel' | 'size' | 'logoEnabled'>, logo?: Buffer | null) {
   let svg = await QRCode.toString(payload, {
     type: 'svg',
     width: input.size,
@@ -163,9 +179,15 @@ export async function generateQrSvg(payload: string, input: Pick<QrInput, 'foreg
     const logoSize = Math.max(24, Math.round(input.size * 0.18));
     const x = (input.size - logoSize) / 2;
     const y = x;
-    const fontSize = Math.round(logoSize * 0.42);
-    const overlay = `<rect x="${x}" y="${y}" width="${logoSize}" height="${logoSize}" rx="6" fill="#ffffff"/><text x="${input.size / 2}" y="${input.size / 2 + fontSize * 0.1}" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="${fontSize}" font-weight="700" fill="#111111">ZB</text>`;
-    svg = svg.replace('</svg>', `${overlay}</svg>`);
+    const resolved = logo ?? await getQrLogoBuffer();
+    if (resolved) {
+      const overlay = `<image x="${x}" y="${y}" width="${logoSize}" height="${logoSize}" href="data:image/png;base64,${resolved.toString('base64')}" />`;
+      svg = svg.replace('</svg>', `${overlay}</svg>`);
+    } else {
+      const fontSize = Math.round(logoSize * 0.42);
+      const overlay = `<rect x="${x}" y="${y}" width="${logoSize}" height="${logoSize}" rx="6" fill="#ffffff"/><text x="${input.size / 2}" y="${input.size / 2 + fontSize * 0.1}" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="${fontSize}" font-weight="700" fill="#111111">ZB</text>`;
+      svg = svg.replace('</svg>', `${overlay}</svg>`);
+    }
   }
   return svg;
 }

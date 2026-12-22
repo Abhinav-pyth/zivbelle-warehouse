@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
-import { generateQrPng, generateQrSvg } from '@/lib/qr';
+import { generateQrPng, generateQrSvg, getQrLogoBuffer } from '@/lib/qr';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -24,8 +24,9 @@ export async function GET(request: Request, { params }: Params) {
 
   await prisma.qrCode.update({ where: { id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
 
+  const logo = record.logoEnabled ? await getQrLogoBuffer() : null;
   if (format === 'svg') {
-    const svg = await generateQrSvg(record.payload, input);
+    const svg = await generateQrSvg(record.payload, input, logo);
     return new NextResponse(svg, {
       headers: {
         'Content-Type': 'image/svg+xml',
@@ -34,7 +35,7 @@ export async function GET(request: Request, { params }: Params) {
     });
   }
 
-  const png = await generateQrPng(record.payload, input);
+  const png = await generateQrPng(record.payload, input, logo);
 
   if (format === 'pdf') {
     const pdfDoc = await PDFDocument.create();

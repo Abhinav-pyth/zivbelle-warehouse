@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { Dialog } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, downloadFrom } from '@/lib/client';
 import type { CompanyInfo } from '@/lib/app-config-server';
@@ -74,6 +75,12 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   const [total, setTotal] = React.useState(initialTotal);
   const [activeCount, setActiveCount] = React.useState(initialActive);
   const [search, setSearch] = React.useState('');
+  React.useEffect(() => {
+    fetch('/api/qr/logo', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (data?.url) setBrandLogoUrl(data.url); })
+      .catch(() => undefined);
+  }, []);
   const [typeFilter, setTypeFilter] = React.useState('all');
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [page, setPage] = React.useState(1);
@@ -81,6 +88,9 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [form, setForm] = React.useState(() => emptyForm(company));
   const [busy, setBusy] = React.useState(false);
+  const [brandLogoUrl, setBrandLogoUrl] = React.useState<string | null>(null);
+  const [analyticsId, setAnalyticsId] = React.useState<string | null>(null);
+  const [analyticsData, setAnalyticsData] = React.useState<{ total: number; days: { date: string; count: number }[] } | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [previewError, setPreviewError] = React.useState('');
   const [selected, setSelected] = React.useState<Record<string, boolean>>({});
@@ -285,6 +295,42 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
     }
   }
 
+  async function uploadBrandLogo(file: File) {
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      const res = await fetch('/api/qr/logo', { method: 'POST', body: form, credentials: 'same-origin' });
+      if (!res.ok) throw new Error((await res.json()).error || 'Upload failed.');
+      const data = await res.json();
+      setBrandLogoUrl(data.url);
+      toast('Brand logo uploaded.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Upload failed.', 'error');
+    }
+  }
+
+  async function removeBrandLogo() {
+    try {
+      await fetch('/api/qr/logo', { method: 'DELETE', credentials: 'same-origin' });
+      setBrandLogoUrl(null);
+      toast('Brand logo removed.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Remove failed.', 'error');
+    }
+  }
+
+  async function openAnalytics(id: string) {
+    setAnalyticsId(id);
+    setAnalyticsData(null);
+    try {
+      const data = await apiFetch<{ total: number; days: { date: string; count: number }[] }>(`/api/qr-codes/${id}/analytics`);
+      setAnalyticsData(data);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not load analytics.', 'error');
+      setAnalyticsId(null);
+    }
+  }
+
   async function printSheet() {
     const ids = Object.keys(selected).filter((k) => selected[k]);
     if (ids.length === 0) { toast('Select at least one QR code.', 'warning'); return; }
@@ -380,6 +426,22 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
               </Field>
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.logoEnabled} onChange={(e) => setField('logoEnabled', e.target.checked)} /> Include Zivbelle logo</label>
+            <div className="space-y-2 rounded-lg border border-neutral-200 p-2">
+              <p className="text-xs font-medium text-neutral-600">Brand logo (used when enabled)</p>
+              {brandLogoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={brandLogoUrl} alt="Brand logo" className="h-12 w-12 rounded border border-neutral-200 object-contain" />
+              ) : (
+                <p className="text-xs text-neutral-500">No logo uploaded. Upload a PNG/JPEG/WebP/GIF up to 2 MB.</p>
+              )}
+              <div className="flex gap-2">
+                <label className="cursor-pointer rounded-md border border-neutral-200 px-2 py-1 text-xs hover:bg-neutral-50">
+                  Upload logo
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadBrandLogo(f); e.target.value = ''; }} />
+                </label>
+                {brandLogoUrl ? <Button size="sm" variant="ghost" onClick={() => void removeBrandLogo()}>Remove</Button> : null}
+              </div>
+            </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isTracked} onChange={(e) => setField('isTracked', e.target.checked)} /> Track link visits</label>
 
             <div className="flex flex-wrap gap-2 pt-2">
@@ -450,6 +512,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'png')}><Download /> PNG</Button>
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'svg')}><Download /> SVG</Button>
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'pdf')}><FileDown /> PDF</Button>
+                    {item.isTracked ? <Button size="sm" variant="secondary" onClick={() => void openAnalytics(item.id)}>Stats ({item.clickCount})</Button> : null}
                     {item.isActive ? <Button size="sm" variant="ghost" onClick={() => archiveItem(item.id)}><Trash2 /></Button> : null}
                   </div>
                 </div>
@@ -469,6 +532,23 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
           </CardContent>
         </Card>
       </div>
+    <Dialog open={!!analyticsId} onClose={() => setAnalyticsId(null)} title="QR scan analytics" description="Tracked visits over the last 14 days.">
+      {analyticsData ? (
+        <div className="space-y-3">
+          <p className="text-sm"><span className="font-semibold">Total scans:</span> {analyticsData.total}</p>
+          <div className="space-y-1">
+            {analyticsData.days.map((d) => (
+              <div key={d.date} className="flex items-center justify-between text-xs">
+                <span>{d.date}</span>
+                <span className="font-mono">{d.count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="text-sm text-neutral-500">Loading…</p>
+      )}
+    </Dialog>
     </div>
   );
 }
