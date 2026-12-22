@@ -45,7 +45,7 @@ export function CameraScannerDialog({ open, onClose, onDetected }: { open: boole
         const { BrowserMultiFormatReader } = await import('@zxing/browser');
         const reader = new BrowserMultiFormatReader();
         if (!videoRef.current) return;
-        const controls = await reader.decodeFromVideoDevice(undefined, videoRef.current, (result) => {
+        const controls = await reader.decodeFromConstraints({ video: { facingMode: { ideal: 'environment' } } }, videoRef.current, (result) => {
           if (!result || cancelled) return;
           const text = result.getText();
           if (!text || handledRef.current) return;
@@ -109,7 +109,7 @@ export function CameraScannerDialog({ open, onClose, onDetected }: { open: boole
       onClose={handleClose}
       title="Camera scanner"
       description="Point the rear camera at a Code 128, QR or EAN barcode. Hold steady inside the frame."
-      size="md"
+      size="lg"
       footer={
         <>
           {torchSupported ? (

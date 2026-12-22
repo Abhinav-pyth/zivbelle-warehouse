@@ -56,6 +56,14 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
   const [code, setCode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [cameraOpen, setCameraOpen] = React.useState(false);
+  const autoOpenedCameraRef = React.useRef(false);
+  React.useEffect(() => {
+    if (autoOpenedCameraRef.current) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      autoOpenedCameraRef.current = true;
+      setCameraOpen(true);
+    }
+  }, []);
   const [feedback, setFeedback] = React.useState<Feedback | null>(null);
   const [variant, setVariant] = React.useState<ScanVariant | null>(null);
   const [lastScanned, setLastScanned] = React.useState('');
@@ -310,13 +318,13 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
         <p className="mt-1 max-w-3xl text-sm text-neutral-500">Use a USB keyboard-wedge scanner (including 2D scanners) or the camera. The scan box stays ready for the next scan — no clicking needed between scans.</p>
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7" role="tablist" aria-label="Scan mode">
+      <div className="mb-4 flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-4 sm:overflow-visible xl:grid-cols-7" role="tablist" aria-label="Scan mode">
         {MODES.map((m) => {
           const allowed = !m.permission || permissions.includes(m.permission);
           const active = mode === m.value;
           return (
             <button key={m.value} type="button" role="tab" aria-selected={active} disabled={!allowed} title={!allowed ? 'Your role does not allow this mode' : m.label} onClick={() => chooseMode(m.value)}
-              className={cn('flex items-center gap-2.5 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition-colors', active ? 'border-ink bg-ink text-white' : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400', !allowed && 'cursor-not-allowed opacity-40')}>
+              className={cn('flex shrink-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition-colors sm:shrink sm:px-3 sm:py-3', active ? 'border-ink bg-ink text-white' : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400', !allowed && 'cursor-not-allowed opacity-40')}>
               <m.icon className={cn('h-5 w-5 shrink-0', active ? 'text-white' : 'text-neutral-500')} />
               <span className="leading-tight">{m.short}<span className="block text-[10px] font-medium opacity-70">{m.value === 'LOOKUP' ? 'Check stock' : m.value === 'STOCK_IN' ? 'Receive goods' : m.value === 'STOCK_OUT' ? 'Remove stock' : m.value === 'PICKING' ? 'Verify items' : m.value === 'PACKING' ? 'Re-scan items' : m.value === 'STOCK_COUNT' ? 'Count stock' : 'Receive returns'}</span></span>
             </button>
@@ -439,11 +447,11 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
               <form onSubmit={(e) => { e.preventDefault(); void processCode(code); }} className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
                   <ScanLine className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-500" />
-                  <Input ref={inputRef} id="scan-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Scanner ready — scan now or type SKU / barcode and press Enter" className="h-14 pl-11 font-mono text-[15px] font-semibold uppercase placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:normal-case" autoComplete="off" autoCapitalize="characters" spellCheck={false} enterKeyHint="search" />
+                  <Input ref={inputRef} id="scan-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Scanner ready — scan now or type SKU / barcode and press Enter" className="h-12 pl-11 font-mono text-[15px] font-semibold uppercase placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:normal-case sm:h-14" autoComplete="off" autoCapitalize="characters" spellCheck={false} enterKeyHint="search" />
                 </div>
                 <div className="flex gap-2">
-                  <Button type="submit" size="lg" loading={busy} className="h-14 flex-1 sm:flex-none"><ScanLine /> {busy ? 'Processing' : 'Submit scan'}</Button>
-                  <Button type="button" size="lg" variant="secondary" className="h-14" onClick={() => { setCameraOpen(true); }}><Camera /> <span className="hidden sm:inline">Camera</span></Button>
+                  <Button type="submit" size="lg" loading={busy} className="h-12 flex-1 sm:h-14 sm:flex-none"><ScanLine /> {busy ? 'Processing' : 'Submit scan'}</Button>
+                  <Button type="button" size="lg" variant="secondary" className="h-12 w-12 shrink-0 px-0 sm:h-14 sm:w-auto sm:px-4" onClick={() => { setCameraOpen(true); }} aria-label="Open camera scanner"><Camera /></Button>
                 </div>
               </form>
               <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
