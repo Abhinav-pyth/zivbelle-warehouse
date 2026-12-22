@@ -85,6 +85,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
 
   const inputRef = React.useRef<HTMLInputElement>(null);
   const busyRef = React.useRef(false);
+  const scanQueueRef = React.useRef<string[]>([]);
   const pendingRequestRef = React.useRef<{ endpoint: string; body: unknown; key: string } | null>(null);
 
   React.useEffect(() => {
@@ -182,8 +183,13 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
     const scanKey = mutating ? `${Date.now()}-${Math.random().toString(36).slice(2)}` : undefined;
     pendingRequestRef.current = null;
     const prev = lastScanRef.current;
-    if (prev && prev.code === scan && now - prev.at < 900) { setCode(''); refocus(); return; }
-    if (busyRef.current) return;
+    if (prev && prev.code === scan && now - prev.at < 250) { setCode(''); refocus(); return; }
+    if (busyRef.current) {
+      scanQueueRef.current.push(scan);
+      setCode('');
+      if (!cameraOpenRef.current) refocus();
+      return;
+    }
     busyRef.current = true; lastScanRef.current = { code: scan, at: now };
     setBusy(true); setLastScanned(scan); setCode('');
     const m = modeRef.current;
@@ -281,6 +287,10 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
       setFeedback(fb);
       busyRef.current = false; setBusy(false);
       if (!cameraOpenRef.current) refocus();
+      const nextQueued = scanQueueRef.current.shift();
+      if (nextQueued) {
+        window.setTimeout(() => { void processCode(nextQueued); }, 0);
+      }
     }
   }
 
@@ -429,7 +439,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
               <form onSubmit={(e) => { e.preventDefault(); void processCode(code); }} className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
                   <ScanLine className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-500" />
-                  <Input ref={inputRef} id="scan-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Scanner ready — scan now or type SKU / barcode and press Enter" className="h-14 pl-11 font-mono text-[15px] font-semibold uppercase placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:normal-case" autoComplete="off" autoCapitalize="characters" spellCheck={false} enterKeyHint="search" disabled={busy} />
+                  <Input ref={inputRef} id="scan-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Scanner ready — scan now or type SKU / barcode and press Enter" className="h-14 pl-11 font-mono text-[15px] font-semibold uppercase placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:normal-case" autoComplete="off" autoCapitalize="characters" spellCheck={false} enterKeyHint="search" />
                 </div>
                 <div className="flex gap-2">
                   <Button type="submit" size="lg" loading={busy} className="h-14 flex-1 sm:flex-none"><ScanLine /> {busy ? 'Processing' : 'Submit scan'}</Button>
@@ -446,7 +456,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                   </button>
                 ) : null}
               </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-neutral-500">USB scanner tip: keep this box focused. A scanner sends the code and Enter automatically. Duplicate scans of the same code within 0.9 seconds are ignored.</p>
+              <p className="mt-2 text-[11px] leading-relaxed text-neutral-500">USB scanner tip: keep this box focused. A scanner sends the code and Enter automatically. Duplicate scans of the same code within 0.25 seconds are ignored.</p>
             </CardContent>
           </Card>
         </div>

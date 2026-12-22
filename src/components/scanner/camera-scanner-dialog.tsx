@@ -52,6 +52,7 @@ export function CameraScannerDialog({ open, onClose, onDetected }: { open: boole
           handledRef.current = true;
           setCaptured(text);
           onDetected(text);
+          window.setTimeout(() => { handledRef.current = false; setCaptured(''); }, 1000);
         });
         if (cancelled) { controls.stop(); return; }
         controlsRef.current = controls;
