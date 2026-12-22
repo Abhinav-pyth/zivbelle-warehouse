@@ -540,7 +540,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
         </div>
       </div>
 
-      {cameraOpen ? <CameraScannerDialog open onClose={() => { setCameraOpen(false); cameraOpenRef.current = false; refocus(); }} onDetected={onCameraDetected} /> : null}
+      {cameraOpen ? <CameraScannerDialog open onClose={() => { setCameraOpen(false); cameraOpenRef.current = false; refocus(); }} onDetected={onCameraDetected} busy={busy} /> : null}
     </div>
   );
 }

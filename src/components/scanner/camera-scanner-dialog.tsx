@@ -11,7 +11,7 @@ import { Alert, Spinner } from '@/components/ui/feedback';
  * Mobile / webcam scanner powered by @zxing/browser.
  * Decodes Code 128, QR, EAN and other formats supported by ZXing.
  */
-export function CameraScannerDialog({ open, onClose, onDetected }: { open: boolean; onClose: () => void; onDetected: (text: string) => void }) {
+export function CameraScannerDialog({ open, onClose, onDetected, busy = false }: { open: boolean; onClose: () => void; onDetected: (text: string) => void; busy?: boolean }) {
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const controlsRef = React.useRef<IScannerControls | null>(null);
   const handledRef = React.useRef(false);
@@ -21,6 +21,15 @@ export function CameraScannerDialog({ open, onClose, onDetected }: { open: boole
   const [torchSupported, setTorchSupported] = React.useState(false);
   const [torchOn, setTorchOn] = React.useState(false);
   const [captured, setCaptured] = React.useState('');
+  const prevBusyRef = React.useRef(busy);
+  React.useEffect(() => {
+    const wasBusy = prevBusyRef.current;
+    prevBusyRef.current = busy;
+    if (wasBusy && !busy && handledRef.current) {
+      const timer = window.setTimeout(() => { handledRef.current = false; setCaptured(''); }, 500);
+      return () => window.clearTimeout(timer);
+    }
+  }, [busy]);
 
   function stop() {
     try { controlsRef.current?.stop(); } catch { /* already stopped */ }
@@ -52,7 +61,6 @@ export function CameraScannerDialog({ open, onClose, onDetected }: { open: boole
           handledRef.current = true;
           setCaptured(text);
           onDetected(text);
-          window.setTimeout(() => { handledRef.current = false; setCaptured(''); }, 1000);
         });
         if (cancelled) { controls.stop(); return; }
         controlsRef.current = controls;
