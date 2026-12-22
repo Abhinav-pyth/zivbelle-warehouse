@@ -109,8 +109,6 @@ describe('scan idempotency: same key sent twice', () => {
       { orderId: shipped.id, reason: 'Size too small', items: [{ orderItemId: shipped.items[0].id, quantity: 2 }] },
       fx.manager,
     );
-    const before = await prisma.returnItem.findFirstOrThrow({ where: { returnId: ret.id } });
-
     const first = await receiveReturnScan(ret.id, v.sku, fx.staff, 1, 'return-key-1');
     expect(first.status).toBe('REQUESTED');
     expect(first.items[0].receivedQty).toBe(1);

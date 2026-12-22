@@ -89,50 +89,58 @@ export async function listCustomers(
 
   const pattern = `%${search}%`;
 
-  const [countRow] = await prisma.$queryRaw<Array<{ total: number }>>`
-    SELECT COUNT(*)::int AS total
-    FROM "Customer" c
-    WHERE (
-      ${search} = ''
-      OR c.name ILIKE ${pattern}
-      OR c.phone ILIKE ${pattern}
-      OR c.email ILIKE ${pattern}
-      OR c.city ILIKE ${pattern}
-    )
-  `;
-
-  const total = Number(countRow?.total ?? 0);
   const offset = (page - 1) * pageSize;
 
-  const rows = await prisma.$queryRaw<Array<{
-    id: string;
-    name: string;
-    phone: string;
-    email: string | null;
-    city: string;
-    state: string;
-    createdAt: Date;
-    orderCount: number;
-    totalSpent: number;
-    lastOrderDate: Date | null;
-  }>>`
-    SELECT c.id, c.name, c.phone, c.email, c.city, c.state, c."createdAt",
-      COUNT(o.id)::int AS "orderCount",
-      COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status <> 'CANCELLED'), 0)::float8 AS "totalSpent",
-      MAX(o."orderDate") AS "lastOrderDate"
-    FROM "Customer" c
-    LEFT JOIN "Order" o ON o."customerId" = c.id
-    WHERE (
-      ${search} = ''
-      OR c.name ILIKE ${pattern}
-      OR c.phone ILIKE ${pattern}
-      OR c.email ILIKE ${pattern}
-      OR c.city ILIKE ${pattern}
-    )
-    GROUP BY c.id
-    ORDER BY c.name ASC
-    OFFSET ${offset} LIMIT ${pageSize}
-  `;
+  // Count and page run together. Order aggregates join only the customers on the page.
+  const [countRows, rows] = await Promise.all([
+    prisma.$queryRaw<Array<{ total: number }>>`
+      SELECT COUNT(*)::int AS total
+      FROM "Customer" c
+      WHERE (
+        ${search} = ''
+        OR c.name ILIKE ${pattern}
+        OR c.phone ILIKE ${pattern}
+        OR c.email ILIKE ${pattern}
+        OR c.city ILIKE ${pattern}
+      )
+    `,
+    prisma.$queryRaw<Array<{
+      id: string;
+      name: string;
+      phone: string;
+      email: string | null;
+      city: string;
+      state: string;
+      createdAt: Date;
+      orderCount: number;
+      totalSpent: number;
+      lastOrderDate: Date | null;
+    }>>`
+      WITH page AS (
+        SELECT c.id, c.name, c.phone, c.email, c.city, c.state, c."createdAt"
+        FROM "Customer" c
+        WHERE (
+          ${search} = ''
+          OR c.name ILIKE ${pattern}
+          OR c.phone ILIKE ${pattern}
+          OR c.email ILIKE ${pattern}
+          OR c.city ILIKE ${pattern}
+        )
+        ORDER BY c.name ASC, c.id ASC
+        OFFSET ${offset} LIMIT ${pageSize}
+      )
+      SELECT page.id, page.name, page.phone, page.email, page.city, page.state, page."createdAt",
+        COUNT(o.id)::int AS "orderCount",
+        COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status <> 'CANCELLED'), 0)::float8 AS "totalSpent",
+        MAX(o."orderDate") AS "lastOrderDate"
+      FROM page
+      LEFT JOIN "Order" o ON o."customerId" = page.id
+      GROUP BY page.id, page.name, page.phone, page.email, page.city, page.state, page."createdAt"
+      ORDER BY page.name ASC, page.id ASC
+    `,
+  ]);
+
+  const total = Number(countRows[0]?.total ?? 0);
 
   const items: CustomerListRow[] = rows.map((row) => ({
     id: row.id,

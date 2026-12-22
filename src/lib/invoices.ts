@@ -5,6 +5,7 @@ import { auditSafe } from './audit';
 import { nextDocumentNumber } from './numbering';
 import type { SessionUser } from './auth';
 import { startOfTodayUtc } from './customers';
+import { utcTimestamp } from './sql-utils';
 
 /** State shown to the user: stored status plus payment and due-date facts. */
 export type InvoiceDisplayState = 'DRAFT' | 'CANCELLED' | 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERDUE';
@@ -464,8 +465,6 @@ export async function listInvoices(filters: { search?: string | null; state?: st
 
   const now = new Date();
   const todayStart = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
   const conditions: string[] = [];
   const params: unknown[] = [];
@@ -493,13 +492,13 @@ export async function listInvoices(filters: { search?: string | null; state?: st
         conditions.push(`i.status = 'SENT' AND ${paidSubquery} > 0.004 AND ${paidSubquery} < i."totalAmount" - 0.004`);
         break;
       case 'UNPAID':
-        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" >= $${paramIndex}`);
-        params.push(todayStart);
+        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" >= $${paramIndex}::timestamp`);
+        params.push(utcTimestamp(todayStart));
         paramIndex += 1;
         break;
       case 'OVERDUE':
-        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" < $${paramIndex}`);
-        params.push(todayStart);
+        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" < $${paramIndex}::timestamp`);
+        params.push(utcTimestamp(todayStart));
         paramIndex += 1;
         break;
       default:
@@ -509,43 +508,46 @@ export async function listInvoices(filters: { search?: string | null; state?: st
 
   const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  const countRows = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
-    `SELECT COUNT(*)::int AS total FROM "Invoice" i ${whereSql}`,
-    ...params,
-  );
-  const total = Number(countRows[0]?.total ?? 0);
-
   const offset = (page - 1) * pageSize;
   const offsetParam = paramIndex;
   const limitParam = paramIndex + 1;
-  params.push(offset, pageSize);
+  const pageParams = [...params, offset, pageSize];
 
-  const itemRows = await prisma.$queryRawUnsafe<Array<{
-    id: string;
-    invoiceNumber: string;
-    customerId: string | null;
-    customerName: string;
-    customerPhone: string | null;
-    customerGstin: string | null;
-    invoiceDate: Date;
-    dueDate: Date;
-    status: InvoiceStatus;
-    subtotal: number;
-    gstAmount: number;
-    totalAmount: number;
-    paidAmount: number;
-    paymentCount: number;
-  }>>(
-    `SELECT i.id, i."invoiceNumber", i."customerId", i."customerName", i."customerPhone", i."customerGstin",
-      i."invoiceDate", i."dueDate", i.status, i.subtotal, i."gstAmount", i."totalAmount",
-      COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0)::float8 AS "paidAmount",
-      (SELECT COUNT(*)::int FROM "InvoicePayment" p WHERE p."invoiceId" = i.id) AS "paymentCount"
-    FROM "Invoice" i
-    ${whereSql}
-    ORDER BY i."invoiceDate" DESC, i."createdAt" DESC
-    OFFSET $${offsetParam} LIMIT $${limitParam}`,
-    ...params,
-  );
+  // Count, page rows and global summary are independent, so they run together.
+  const [countRows, itemRows, summary] = await Promise.all([
+    prisma.$queryRawUnsafe<Array<{ total: number }>>(
+      `SELECT COUNT(*)::int AS total FROM "Invoice" i ${whereSql}`,
+      ...params,
+    ),
+    prisma.$queryRawUnsafe<Array<{
+      id: string;
+      invoiceNumber: string;
+      customerId: string | null;
+      customerName: string;
+      customerPhone: string | null;
+      customerGstin: string | null;
+      invoiceDate: Date;
+      dueDate: Date;
+      status: InvoiceStatus;
+      subtotal: number;
+      gstAmount: number;
+      totalAmount: number;
+      paidAmount: number;
+      paymentCount: number;
+    }>>(
+      `SELECT i.id, i."invoiceNumber", i."customerId", i."customerName", i."customerPhone", i."customerGstin",
+        i."invoiceDate", i."dueDate", i.status, i.subtotal, i."gstAmount", i."totalAmount",
+        COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0)::float8 AS "paidAmount",
+        (SELECT COUNT(*)::int FROM "InvoicePayment" p WHERE p."invoiceId" = i.id) AS "paymentCount"
+      FROM "Invoice" i
+      ${whereSql}
+      ORDER BY i."invoiceDate" DESC, i."createdAt" DESC
+      OFFSET $${offsetParam} LIMIT $${limitParam}`,
+      ...pageParams,
+    ),
+    getInvoiceSummary(now),
+  ]);
+  const total = Number(countRows[0]?.total ?? 0);
 
   const items: InvoiceListRow[] = itemRows.map((row) => {
     const totalAmount = Number(row.totalAmount);
@@ -583,33 +585,39 @@ export async function listInvoices(filters: { search?: string | null; state?: st
     };
   });
 
-  // Summary over all invoices using database aggregation.
-  const summaryRows = await prisma.$queryRawUnsafe<Array<{
+  const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+  return { items, summary, total, page, pageSize, totalPages };
+}
+
+/** Summary over all invoices in one aggregate round trip. Uses a grouped payment CTE instead of a correlated subquery per invoice. */
+export async function getInvoiceSummary(now = new Date()): Promise<InvoiceSummary> {
+  const todayStart = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const summaryRows = await prisma.$queryRaw<Array<{
     outstanding: number;
     overdue: number;
     paidThisMonth: number;
     draftCount: number;
-  }>>(
-    `SELECT
-      COALESCE(SUM(CASE WHEN i.status = 'SENT' THEN GREATEST(0::numeric, i."totalAmount" - COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0)) ELSE 0 END), 0)::float8 AS outstanding,
-      COALESCE(SUM(CASE WHEN i.status = 'SENT' AND COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0) <= 0.004 AND i."dueDate" < $1 THEN i."totalAmount" - COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0) ELSE 0 END), 0)::float8 AS overdue,
-      COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."paidOn" >= $2 AND p."paidOn" < $3), 0)::float8 AS "paidThisMonth",
+  }>>`
+    WITH paid AS (
+      SELECT "invoiceId", SUM(amount) AS amount FROM "InvoicePayment" GROUP BY "invoiceId"
+    )
+    SELECT
+      COALESCE(SUM(CASE WHEN i.status = 'SENT' THEN GREATEST(0::numeric, i."totalAmount" - COALESCE(paid.amount, 0)) ELSE 0 END), 0)::float8 AS outstanding,
+      COALESCE(SUM(CASE WHEN i.status = 'SENT' AND COALESCE(paid.amount, 0) <= 0.004 AND i."dueDate" < ${utcTimestamp(todayStart)}::timestamp THEN i."totalAmount" - COALESCE(paid.amount, 0) ELSE 0 END), 0)::float8 AS overdue,
+      COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."paidOn" >= ${utcTimestamp(monthStart)}::timestamp AND p."paidOn" < ${utcTimestamp(nextMonthStart)}::timestamp), 0)::float8 AS "paidThisMonth",
       COUNT(*) FILTER (WHERE i.status = 'DRAFT')::int AS "draftCount"
-    FROM "Invoice" i`,
-    todayStart,
-    monthStart,
-    nextMonthStart,
-  );
+    FROM "Invoice" i
+    LEFT JOIN paid ON paid."invoiceId" = i.id
+  `;
   const summaryRow = summaryRows[0] ?? { outstanding: 0, overdue: 0, paidThisMonth: 0, draftCount: 0 };
-  const summary: InvoiceSummary = {
+  return {
     outstanding: round2(Number(summaryRow.outstanding ?? 0)),
     overdue: round2(Number(summaryRow.overdue ?? 0)),
     paidThisMonth: round2(Number(summaryRow.paidThisMonth ?? 0)),
     draftCount: Number(summaryRow.draftCount ?? 0),
   };
-
-  const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
-  return { items, summary, total, page, pageSize, totalPages };
 }
 
 function csvCell(value: string | number | null | undefined): string {

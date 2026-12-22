@@ -42,27 +42,19 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   };
 
   const canMoney = can(user.role, 'reports.financial');
-  const [total, orders, channels, variants, bankAccounts] = await Promise.all([
+  const [total, orders, channels, bankAccounts] = await Promise.all([
     prisma.order.count({ where }),
     prisma.order.findMany({ where, orderBy: { orderDate: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, include: orderInclude }),
     getSalesChannels(),
-    prisma.productVariant.findMany({
-      where: { deletedAt: null, isActive: true, product: { deletedAt: null, isActive: true } },
-      orderBy: { sku: 'asc' }, take: 1000,
-      select: { id: true, sku: true, sellingPrice: true, product: { select: { name: true } }, colour: { select: { name: true } }, size: { select: { label: true } }, balance: { select: { onHand: true, reserved: true } } },
-    }),
     canMoney
       ? prisma.bankAccount.findMany({ orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], select: { id: true, bankName: true, accountNumber: true, isPrimary: true } })
       : Promise.resolve([]),
   ]);
 
-  const variantOptions = variants.map((v) => ({ id: v.id, sku: v.sku, sellingPrice: Number(v.sellingPrice), available: (v.balance?.onHand ?? 0) - (v.balance?.reserved ?? 0), label: `${v.product.name} · ${v.colour.name} / ${v.size.label}` }));
-
   return (
     <OrdersClient
       initial={serialize({ items: orders, total, page, pageSize, filters: { search, status, channelId, from, to } })}
       channels={channels}
-      variants={variantOptions}
       bankAccounts={bankAccounts}
       perms={{ write: can(user.role, 'orders.write'), reserve: can(user.role, 'orders.pick'), pick: can(user.role, 'orders.pick'), pack: can(user.role, 'orders.pack'), dispatch: can(user.role, 'orders.dispatch'), cancel: can(user.role, 'orders.cancel'), money: canMoney }}
     />

@@ -40,7 +40,7 @@ const OrdersImportDialog = dynamic(() => import('./orders-import-dialog').then((
 const STATUSES = ['NEW', 'CONFIRMED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
 const FLOW = ['NEW', 'CONFIRMED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'SHIPPED', 'DELIVERED'];
 
-export function OrdersClient({ initial, channels, variants, bankAccounts, perms }: { initial: ListData; channels: ChannelOpt[]; variants: VariantOpt[]; bankAccounts: BankOpt[]; perms: Perms }) {
+export function OrdersClient({ initial, channels, bankAccounts, perms }: { initial: ListData; channels: ChannelOpt[]; bankAccounts: BankOpt[]; perms: Perms }) {
   const router = useRouter();
   const { toast } = useToast();
   const [filters, setFilters] = React.useState<Filters>(initial.filters);
@@ -155,7 +155,7 @@ export function OrdersClient({ initial, channels, variants, bankAccounts, perms 
           onUpdated={(order, message) => { setDetail(order); if (message) toast(message, 'success'); router.refresh(); }}
         />
       ) : null}
-      {newOpen ? <NewOrderDialog channels={channels} variants={variants} onClose={() => setNewOpen(false)} onCreated={(msg) => { toast(msg, 'success'); setNewOpen(false); router.refresh(); }} /> : null}
+      {newOpen ? <NewOrderDialog channels={channels} onClose={() => setNewOpen(false)} onCreated={(msg) => { toast(msg, 'success'); setNewOpen(false); router.refresh(); }} /> : null}
       <OrdersImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImported={() => router.refresh()} />
     </div>
   );
@@ -434,7 +434,7 @@ let orderLineKey = 0;
 interface OrderLine { key: number; sku: string; quantity: string; unitPrice: string }
 const newOrderLine = (): OrderLine => ({ key: ++orderLineKey, sku: '', quantity: '1', unitPrice: '' });
 
-function NewOrderDialog({ channels, variants, onClose, onCreated }: { channels: ChannelOpt[]; variants: VariantOpt[]; onClose: () => void; onCreated: (message: string) => void }) {
+function NewOrderDialog({ channels, onClose, onCreated }: { channels: ChannelOpt[]; onClose: () => void; onCreated: (message: string) => void }) {
   const [channelCode, setChannelCode] = React.useState('WEBSITE');
   const [externalOrderId, setExternalOrderId] = React.useState('');
   const [orderDate, setOrderDate] = React.useState(() => new Date().toISOString().slice(0, 10));
@@ -447,8 +447,54 @@ function NewOrderDialog({ channels, variants, onClose, onCreated }: { channels: 
   const [notes, setNotes] = React.useState('');
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [knownVariants, setKnownVariants] = React.useState<Record<string, VariantOpt>>({});
+  const [suggestions, setSuggestions] = React.useState<VariantOpt[]>([]);
+  const [skuQuery, setSkuQuery] = React.useState('');
+  const [skuLoading, setSkuLoading] = React.useState(false);
   const channel = channels.find((c) => c.code === channelCode);
-  const variantBySku = React.useMemo(() => new Map(variants.map((v) => [v.sku, v])), [variants]);
+  const variantBySku = React.useMemo(() => {
+    const map = new Map(Object.entries(knownVariants));
+    for (const v of suggestions) map.set(v.sku, v);
+    return map;
+  }, [knownVariants, suggestions]);
+
+  // Debounced SKU autocomplete. Outdated requests are cancelled, and selected variants stay in memory.
+  React.useEffect(() => {
+    const q = skuQuery.trim();
+    if (!q) {
+      setSuggestions([]);
+      setSkuLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setSkuLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await apiFetch<{ items: VariantOpt[] }>(`/api/variants/search?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setSuggestions(res.items);
+        if (res.items.length > 0) {
+          setKnownVariants((prev) => {
+            const next = { ...prev };
+            for (const item of res.items) next[item.sku] = item;
+            return next;
+          });
+          setLines((prev) => prev.map((l) => {
+            const match = res.items.find((item) => item.sku === l.sku.trim().toUpperCase());
+            return match && l.unitPrice.trim() === '' ? { ...l, unitPrice: String(match.sellingPrice) } : l;
+          }));
+        }
+      } catch {
+        // Cancelled or offline; keep the last known variants.
+      } finally {
+        if (!controller.signal.aborted) setSkuLoading(false);
+      }
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [skuQuery]);
 
   const subtotal = lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0);
   const total = subtotal + (Number(shipping) || 0) - (Number(discount) || 0);
@@ -465,6 +511,15 @@ function NewOrderDialog({ channels, variants, onClose, onCreated }: { channels: 
     }));
   }
 
+  async function resolveVariant(sku: string): Promise<VariantOpt | null> {
+    try {
+      const res = await apiFetch<{ items: VariantOpt[] }>(`/api/variants/search?q=${encodeURIComponent(sku)}`);
+      return res.items.find((item) => item.sku === sku) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError('');
     if (channel?.requiresExternalId && !externalOrderId.trim()) { setError(`${channel.name} orders need an external marketplace order ID.`); return; }
@@ -472,9 +527,27 @@ function NewOrderDialog({ channels, variants, onClose, onCreated }: { channels: 
     if (lines.some((l) => !l.sku.trim())) { setError('Enter a SKU on every item line.'); return; }
     if (items.some((i) => !i.sku || !Number.isInteger(i.quantity) || i.quantity < 1)) { setError('Each item needs a SKU and a whole-number quantity of at least 1.'); return; }
     if (items.some((i) => !Number.isFinite(i.unitPrice) || i.unitPrice < 0)) { setError('Item prices must be zero or more.'); return; }
-    if (items.some((i) => !variantBySku.has(i.sku))) { setError('One or more SKUs are not active variants. Pick a SKU from the suggestions.'); return; }
     setBusy(true);
     try {
+      // Typed or scanned SKUs that were never suggested are verified on the server before submit.
+      const lookup = new Map(variantBySku);
+      const unknownSkus = [...new Set(items.map((i) => i.sku).filter((sku) => !lookup.has(sku)))];
+      if (unknownSkus.length > 0) {
+        const found = await Promise.all(unknownSkus.map(resolveVariant));
+        const resolved = found.filter((v): v is VariantOpt => Boolean(v));
+        if (resolved.length > 0) {
+          setKnownVariants((prev) => {
+            const next = { ...prev };
+            for (const v of resolved) next[v.sku] = v;
+            return next;
+          });
+          for (const v of resolved) lookup.set(v.sku, v);
+        }
+        if (unknownSkus.some((sku) => !lookup.has(sku))) {
+          setError('One or more SKUs are not active variants. Pick a SKU from the suggestions.');
+          return;
+        }
+      }
       const res = await apiFetch<{ order: OrderRow }>('/api/orders', {
         method: 'POST',
         json: {
@@ -514,18 +587,18 @@ function NewOrderDialog({ channels, variants, onClose, onCreated }: { channels: 
         </fieldset>
 
         <div>
-          <div className="mb-2 flex items-center justify-between"><p className="field-label mb-0">Order items</p><Button type="button" size="sm" variant="secondary" onClick={() => setLines((p) => [...p, newOrderLine()])}><Plus /> Add item</Button></div>
-          <datalist id="order-sku-options">{variants.map((v) => <option key={v.id} value={v.sku}>{v.label} · {v.available} available</option>)}</datalist>
+          <div className="mb-2 flex items-center justify-between"><p className="field-label mb-0">Order items{skuLoading ? <span className="ml-2 font-normal normal-case tracking-normal text-neutral-500">Searching SKUs…</span> : null}</p><Button type="button" size="sm" variant="secondary" onClick={() => setLines((p) => [...p, newOrderLine()])}><Plus /> Add item</Button></div>
+          <datalist id="order-sku-options">{suggestions.map((v) => <option key={v.id} value={v.sku}>{v.label} · {v.available} available</option>)}</datalist>
           <div className="space-y-2">
             {lines.map((l, idx) => {
               const known = variantBySku.get(l.sku.trim().toUpperCase());
               return (
                 <div key={l.key} className="grid gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/50 p-3 sm:grid-cols-[minmax(0,1fr)_92px_130px_auto] sm:items-end">
-                  <Field label={`SKU (line ${idx + 1})`} htmlFor={`ol-sku-${l.key}`}><Input id={`ol-sku-${l.key}`} list="order-sku-options" required value={l.sku} onChange={(e) => updateLine(l.key, { sku: e.target.value.toUpperCase() })} placeholder="Type or scan SKU" className="font-mono text-xs font-semibold" autoComplete="off" /></Field>
+                  <Field label={`SKU (line ${idx + 1})`} htmlFor={`ol-sku-${l.key}`}><Input id={`ol-sku-${l.key}`} list="order-sku-options" required value={l.sku} onChange={(e) => { const sku = e.target.value.toUpperCase(); setSkuQuery(sku); updateLine(l.key, { sku }); }} onFocus={() => setSkuQuery(l.sku)} placeholder="Type SKU, barcode or product name" className="font-mono text-xs font-semibold" autoComplete="off" /></Field>
                   <Field label="Quantity" htmlFor={`ol-qty-${l.key}`}><Input id={`ol-qty-${l.key}`} type="number" min={1} step={1} required value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} /></Field>
                   <Field label="Unit price ₹" htmlFor={`ol-price-${l.key}`}><Input id={`ol-price-${l.key}`} type="number" min={0} step="0.01" required value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} /></Field>
                   <Button type="button" size="icon" variant="ghost" onClick={() => setLines((prev) => prev.length === 1 ? [newOrderLine()] : prev.filter((x) => x.key !== l.key))} aria-label="Remove item"><Ban className="text-red-600" /></Button>
-                  {l.sku.trim() ? <p className="text-xs text-neutral-500 sm:col-span-4">{known ? `${known.label} · ${known.available} available · selling price ${formatCurrency(known.sellingPrice)}` : 'SKU is not an active variant.'}</p> : null}
+                  {l.sku.trim() ? <p className="text-xs text-neutral-500 sm:col-span-4">{known ? `${known.label} · ${known.available} available · selling price ${formatCurrency(known.sellingPrice)}` : skuLoading ? 'Searching SKUs…' : 'SKU is not an active variant.'}</p> : null}
                 </div>
               );
             })}

@@ -28,6 +28,10 @@ const dashboardModels = new Set([
   'Customer',
   'Purchase',
   'PurchaseItem',
+  'InventoryMovement',
+  'Invoice',
+  'InvoicePayment',
+  'Expense',
 ]);
 
 function invalidate(action: string, model: string | undefined) {

@@ -1,8 +1,12 @@
 import { prisma } from './db';
 import { getDueFollowUps } from './customers';
+import { getInvoiceSummary } from './invoices';
+import { stuckOrderCutoffs } from './alerts';
 import { cachedRead, CACHE_TAGS } from './server-cache';
+import { utcTimestamp } from './sql-utils';
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function istDateStr(d: Date): string {
   return new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
@@ -64,11 +68,14 @@ export function parseDateRange(fromRaw?: string | null, toRaw?: string | null, d
 
 async function loadDashboardData(range: DateRange, includeFinancial = true) {
   const { from, to, fromParam, toParam } = range;
+  const now = new Date();
 
-  const todayIst = istDateStr(new Date());
+  const todayIst = istDateStr(now);
   const startToday = istStartUtc(todayIst);
   const endToday = istStartUtc(addDays(todayIst, 1));
+  const { oneDayAgo, twoDaysAgo, sevenDaysAgo } = stuckOrderCutoffs(now);
 
+  // All independent reads run together. Expensive groupings happen inside PostgreSQL.
   const [
     activeProducts,
     totalVariants,
@@ -80,6 +87,15 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
     pendingInspection,
     stockAgg,
     stockStatusRows,
+    orderDayRows,
+    catRows,
+    movingRows,
+    inventoryRows,
+    lowStockRows,
+    stuckRows,
+    dueFollowUps,
+    invoiceSummary,
+    expenseAgg,
   ] = await Promise.all([
     prisma.product.count({ where: { deletedAt: null, isActive: true } }),
     prisma.productVariant.count({ where: { deletedAt: null, isActive: true, product: { deletedAt: null } } }),
@@ -104,6 +120,120 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
       JOIN "Product" p ON p.id = v."productId"
       WHERE v."deletedAt" IS NULL AND p."deletedAt" IS NULL
     `,
+    prisma.$queryRaw<Array<{ day: Date; orders: number; value: number }>>`
+      SELECT (o."orderDate" + INTERVAL '5 hours 30 minutes')::date AS day,
+             COUNT(*)::int AS orders,
+             COALESCE(SUM(o."totalAmount"), 0)::float8 AS value
+      FROM "Order" o
+      WHERE o."orderDate" >= ${utcTimestamp(from)}::timestamp AND o."orderDate" <= ${utcTimestamp(to)}::timestamp AND o.status <> 'CANCELLED'
+      GROUP BY (o."orderDate" + INTERVAL '5 hours 30 minutes')::date
+    `,
+    includeFinancial
+      ? prisma.$queryRaw<Array<{ category: string; units: number; revenue: number }>>`
+          SELECT c.name AS category,
+                 COALESCE(SUM(oi.quantity), 0)::int AS units,
+                 COALESCE(SUM(oi."lineTotal"), 0)::float8 AS revenue
+          FROM "OrderItem" oi
+          JOIN "Order" o ON o.id = oi."orderId"
+          JOIN "ProductVariant" v ON v.id = oi."variantId"
+          JOIN "Product" p ON p.id = v."productId"
+          JOIN "Category" c ON c.id = p."categoryId"
+          WHERE o."orderDate" >= ${utcTimestamp(from)}::timestamp AND o."orderDate" <= ${utcTimestamp(to)}::timestamp AND o.status <> 'CANCELLED'
+          GROUP BY c.name
+        `
+      : Promise.resolve([] as Array<{ category: string; units: number; revenue: number }>),
+    prisma.$queryRaw<Array<{ productId: string; name: string; unitsSold: number; kind: string }>>`
+      WITH sales AS (
+        SELECT v."productId", COALESCE(SUM(oi.quantity), 0)::int AS units
+        FROM "OrderItem" oi
+        JOIN "Order" o ON o.id = oi."orderId"
+        JOIN "ProductVariant" v ON v.id = oi."variantId"
+        WHERE o."orderDate" >= ${utcTimestamp(from)}::timestamp AND o."orderDate" <= ${utcTimestamp(to)}::timestamp AND o.status <> 'CANCELLED'
+        GROUP BY v."productId"
+      ),
+      products AS (
+        SELECT DISTINCT p.id, p.name
+        FROM "Product" p
+        JOIN "ProductVariant" v ON v."productId" = p.id
+        WHERE p."deletedAt" IS NULL AND v."deletedAt" IS NULL
+      ),
+      ranked AS (
+        SELECT products.id AS "productId", products.name, COALESCE(sales.units, 0)::int AS "unitsSold"
+        FROM products LEFT JOIN sales ON sales."productId" = products.id
+      )
+      SELECT "productId", name, "unitsSold", kind FROM (
+        (SELECT "productId", name, "unitsSold", 'fast'::text AS kind FROM ranked ORDER BY "unitsSold" DESC, name ASC LIMIT 5)
+        UNION ALL
+        (SELECT "productId", name, "unitsSold", 'slow'::text AS kind FROM ranked ORDER BY "unitsSold" ASC, name ASC LIMIT 5)
+      ) moving
+    `,
+    prisma.$queryRaw<Array<{ category: string; onHand: number; reserved: number; available: number }>>`
+      SELECT cat.name AS category,
+             COALESCE(SUM(COALESCE(b."onHand", 0)), 0)::int AS "onHand",
+             COALESCE(SUM(COALESCE(b."reserved", 0)), 0)::int AS reserved,
+             COALESCE(SUM(COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0)), 0)::int AS available
+      FROM "ProductVariant" v
+      JOIN "Product" p ON p.id = v."productId"
+      JOIN "Category" cat ON cat.id = p."categoryId"
+      LEFT JOIN "InventoryBalance" b ON b."variantId" = v.id
+      WHERE v."deletedAt" IS NULL AND p."deletedAt" IS NULL
+      GROUP BY cat.name
+      ORDER BY "onHand" DESC
+    `,
+    prisma.$queryRaw<Array<{
+      variantId: string;
+      productId: string;
+      sku: string;
+      productName: string;
+      colour: string;
+      size: string;
+      onHand: number;
+      reserved: number;
+      available: number;
+      reorderLevel: number;
+    }>>`
+      SELECT v.id AS "variantId", p.id AS "productId", v.sku, p.name AS "productName",
+             col.name AS colour, sz.label AS size,
+             COALESCE(b."onHand", 0)::int AS "onHand",
+             COALESCE(b."reserved", 0)::int AS reserved,
+             (COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0))::int AS available,
+             v."reorderLevel"::int AS "reorderLevel"
+      FROM "ProductVariant" v
+      JOIN "Product" p ON p.id = v."productId"
+      JOIN "Colour" col ON col.id = v."colourId"
+      JOIN "Size" sz ON sz.id = v."sizeId"
+      LEFT JOIN "InventoryBalance" b ON b."variantId" = v.id
+      WHERE v."deletedAt" IS NULL AND p."deletedAt" IS NULL
+        AND v."isActive" = true AND p."isActive" = true
+        AND (COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0)) <= v."reorderLevel"
+      ORDER BY available ASC, v.sku ASC
+      LIMIT 20
+    `,
+    prisma.$queryRaw<Array<{
+      id: string;
+      orderNumber: string;
+      status: string;
+      orderDate: Date;
+      totalAmount: number;
+      customerName: string;
+      total_stuck: number;
+    }>>`
+      SELECT o.id, o."orderNumber", o.status::text AS status, o."orderDate",
+             o."totalAmount"::float8 AS "totalAmount", c.name AS "customerName",
+             COUNT(*) OVER()::int AS total_stuck
+      FROM "Order" o
+      JOIN "Customer" c ON c.id = o."customerId"
+      WHERE (o.status IN ('NEW', 'CONFIRMED', 'PICKING', 'PICKED') AND o."orderDate" <= ${utcTimestamp(oneDayAgo)}::timestamp)
+         OR (o.status = 'PACKED' AND o."orderDate" <= ${utcTimestamp(twoDaysAgo)}::timestamp)
+         OR (o.status = 'SHIPPED' AND o."orderDate" <= ${utcTimestamp(sevenDaysAgo)}::timestamp)
+      ORDER BY o."orderDate" ASC, o.id ASC
+      LIMIT 20
+    `,
+    getDueFollowUps(20, now),
+    includeFinancial ? getInvoiceSummary(now) : Promise.resolve(null),
+    includeFinancial
+      ? prisma.expense.aggregate({ where: { spentOn: { gte: from, lte: to } }, _sum: { amount: true } })
+      : Promise.resolve(null),
   ]);
 
   const physicalStock = stockAgg._sum.onHand ?? 0;
@@ -118,15 +248,6 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
   const reorderRequiredSkus = lowStockSkus + outOfStockSkus;
 
   // Orders by day, grouped in PostgreSQL using the Asia/Kolkata business date.
-  const orderDayRows = await prisma.$queryRaw<Array<{ day: Date; orders: number; value: number }>>`
-    SELECT (o."orderDate" + INTERVAL '5 hours 30 minutes')::date AS day,
-           COUNT(*)::int AS orders,
-           COALESCE(SUM(o."totalAmount"), 0)::float8 AS value
-    FROM "Order" o
-    WHERE o."orderDate" >= ${from} AND o."orderDate" <= ${to} AND o.status <> 'CANCELLED'
-    GROUP BY (o."orderDate" + INTERVAL '5 hours 30 minutes')::date
-  `;
-
   const dayMap = new Map<string, { date: string; orders: number; value: number }>();
   let cursor = fromParam;
   while (cursor <= toParam) {
@@ -147,52 +268,10 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
   }
   const ordersByDay = [...dayMap.values()].map((r) => ({ ...r, value: Math.round(r.value * 100) / 100 }));
 
-  // Sales by category and product, grouped in PostgreSQL.
-  const itemRows = await prisma.$queryRaw<Array<{ category: string; productId: string; productName: string; units: number; revenue: number }>>`
-    SELECT c.name AS category, p.id AS "productId", p.name AS "productName",
-           COALESCE(SUM(oi.quantity), 0)::int AS units,
-           COALESCE(SUM(oi."lineTotal"), 0)::float8 AS revenue
-    FROM "OrderItem" oi
-    JOIN "Order" o ON o.id = oi."orderId"
-    JOIN "ProductVariant" v ON v.id = oi."variantId"
-    JOIN "Product" p ON p.id = v."productId"
-    JOIN "Category" c ON c.id = p."categoryId"
-    WHERE o."orderDate" >= ${from} AND o."orderDate" <= ${to} AND o.status <> 'CANCELLED'
-    GROUP BY c.name, p.id, p.name
-  `;
+  const salesByCategory = catRows
+    .map((row) => ({ category: row.category, revenue: Math.round(Number(row.revenue) * 100) / 100, units: Number(row.units) }))
+    .sort((a, b) => b.revenue - a.revenue);
 
-  const catSales = new Map<string, { category: string; revenue: number; units: number }>();
-  const salesByProductMap = new Map<string, { productId: string; name: string; unitsSold: number }>();
-  for (const row of itemRows) {
-    const cat = row.category;
-    const catRow = catSales.get(cat) ?? { category: cat, revenue: 0, units: 0 };
-    catRow.revenue += Number(row.revenue);
-    catRow.units += Number(row.units);
-    catSales.set(cat, catRow);
-
-    const existing = salesByProductMap.get(row.productId);
-    if (existing) {
-      existing.unitsSold += Number(row.units);
-    } else {
-      salesByProductMap.set(row.productId, { productId: row.productId, name: row.productName, unitsSold: Number(row.units) });
-    }
-  }
-  const salesByCategory = [...catSales.values()].map((r) => ({ ...r, revenue: Math.round(r.revenue * 100) / 100 })).sort((a, b) => b.revenue - a.revenue);
-
-  // Inventory by category, grouped in PostgreSQL.
-  const inventoryRows = await prisma.$queryRaw<Array<{ category: string; onHand: number; reserved: number; available: number }>>`
-    SELECT cat.name AS category,
-           COALESCE(SUM(COALESCE(b."onHand", 0)), 0)::int AS "onHand",
-           COALESCE(SUM(COALESCE(b."reserved", 0)), 0)::int AS reserved,
-           COALESCE(SUM(COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0)), 0)::int AS available
-    FROM "ProductVariant" v
-    JOIN "Product" p ON p.id = v."productId"
-    JOIN "Category" cat ON cat.id = p."categoryId"
-    LEFT JOIN "InventoryBalance" b ON b."variantId" = v.id
-    WHERE v."deletedAt" IS NULL AND p."deletedAt" IS NULL
-    GROUP BY cat.name
-    ORDER BY "onHand" DESC
-  `;
   const inventoryByCategory = inventoryRows.map((r) => ({
     category: r.category,
     onHand: Number(r.onHand),
@@ -200,51 +279,13 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
     available: Number(r.available),
   }));
 
-  // Distinct products that have variants, for fast/slow moving lists.
-  const productRows = await prisma.$queryRaw<Array<{ productId: string; name: string }>>`
-    SELECT DISTINCT p.id AS "productId", p.name
-    FROM "Product" p
-    JOIN "ProductVariant" v ON v."productId" = p.id
-    WHERE p."deletedAt" IS NULL AND v."deletedAt" IS NULL
-  `;
-  const productSales = productRows.map((row) => ({
-    productId: row.productId,
-    name: row.name,
-    unitsSold: salesByProductMap.get(row.productId)?.unitsSold ?? 0,
-  }));
-  const fastMoving = [...productSales].sort((a, b) => b.unitsSold - a.unitsSold || a.name.localeCompare(b.name)).slice(0, 5);
-  const slowMoving = [...productSales].sort((a, b) => a.unitsSold - b.unitsSold || a.name.localeCompare(b.name)).slice(0, 5);
+  const fastMoving = movingRows
+    .filter((r) => r.kind === 'fast')
+    .map((r) => ({ productId: r.productId, name: r.name, unitsSold: Number(r.unitsSold) }));
+  const slowMoving = movingRows
+    .filter((r) => r.kind === 'slow')
+    .map((r) => ({ productId: r.productId, name: r.name, unitsSold: Number(r.unitsSold) }));
 
-  // Low-stock variants, filtered and sorted in PostgreSQL.
-  const lowStockRows = await prisma.$queryRaw<Array<{
-    variantId: string;
-    productId: string;
-    sku: string;
-    productName: string;
-    colour: string;
-    size: string;
-    onHand: number;
-    reserved: number;
-    available: number;
-    reorderLevel: number;
-  }>>`
-    SELECT v.id AS "variantId", p.id AS "productId", v.sku, p.name AS "productName",
-           col.name AS colour, sz.label AS size,
-           COALESCE(b."onHand", 0)::int AS "onHand",
-           COALESCE(b."reserved", 0)::int AS reserved,
-           (COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0))::int AS available,
-           v."reorderLevel"::int AS "reorderLevel"
-    FROM "ProductVariant" v
-    JOIN "Product" p ON p.id = v."productId"
-    JOIN "Colour" col ON col.id = v."colourId"
-    JOIN "Size" sz ON sz.id = v."sizeId"
-    LEFT JOIN "InventoryBalance" b ON b."variantId" = v.id
-    WHERE v."deletedAt" IS NULL AND p."deletedAt" IS NULL
-      AND v."isActive" = true AND p."isActive" = true
-      AND (COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0)) <= v."reorderLevel"
-    ORDER BY available ASC, v.sku ASC
-    LIMIT 20
-  `;
   const lowStockItems = lowStockRows.map((row) => ({
     variantId: row.variantId,
     productId: row.productId,
@@ -259,68 +300,16 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
     suggestedReorder: Math.max(0, Number(row.reorderLevel) - Number(row.available)),
   }));
 
-  // Stuck orders.
-  const now = new Date();
-  const candidateStuckOrders = await prisma.order.findMany({
-    where: {
-      status: { in: ['NEW', 'CONFIRMED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'SHIPPED'] },
-      orderDate: { lt: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
-    },
-    select: {
-      id: true,
-      orderNumber: true,
-      status: true,
-      orderDate: true,
-      totalAmount: true,
-      customer: { select: { name: true } },
-    },
-    orderBy: { orderDate: 'asc' },
-    take: 50,
-  });
-
-  const filteredStuckOrders = candidateStuckOrders
-    .map((order) => {
-      const ageDays = Math.floor((now.getTime() - new Date(order.orderDate).getTime()) / (24 * 60 * 60 * 1000));
-      return { ...order, ageDays };
-    })
-    .filter((order) => {
-      if (order.status === 'SHIPPED') return order.ageDays >= 7;
-      if (order.status === 'PACKED') return order.ageDays >= 2;
-      return order.ageDays >= 1;
-    });
-  const stuckOrdersTotal = filteredStuckOrders.length;
-  const stuckOrders = filteredStuckOrders
-    .slice(0, 20)
-    .map((order) => ({
-      id: order.id,
-      orderNumber: order.orderNumber,
-      status: order.status,
-      orderDate: new Date(order.orderDate).toISOString(),
-      totalAmount: Number(order.totalAmount),
-      customerName: order.customer.name,
-      ageDays: order.ageDays,
-    }));
-
-  let outstandingInvoices = 0;
-  let overdueInvoices = 0;
-  let paidThisMonthInvoices = 0;
-  let draftInvoices = 0;
-  let totalExpenses = 0;
-  if (includeFinancial) {
-    const { listInvoices } = await import('./invoices');
-    const invoiceSummary = await listInvoices({ page: 1, pageSize: 1 });
-    outstandingInvoices = invoiceSummary.summary.outstanding;
-    overdueInvoices = invoiceSummary.summary.overdue;
-    paidThisMonthInvoices = invoiceSummary.summary.paidThisMonth;
-    draftInvoices = invoiceSummary.summary.draftCount;
-    const expenseAgg = await prisma.expense.aggregate({
-      where: { spentOn: { gte: from, lte: to } },
-      _sum: { amount: true },
-    });
-    totalExpenses = Number(expenseAgg._sum.amount ?? 0);
-  }
-
-  const dueFollowUps = await getDueFollowUps();
+  const stuckOrdersTotal = Number(stuckRows[0]?.total_stuck ?? 0);
+  const stuckOrders = stuckRows.slice(0, 20).map((order) => ({
+    id: order.id,
+    orderNumber: order.orderNumber,
+    status: order.status,
+    orderDate: new Date(order.orderDate).toISOString(),
+    totalAmount: Number(order.totalAmount),
+    customerName: order.customerName,
+    ageDays: Math.floor((now.getTime() - new Date(order.orderDate).getTime()) / DAY_MS),
+  }));
 
   return {
     range: { from: fromParam, to: toParam },
@@ -344,11 +333,11 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
       pendingInspection,
       openReturns,
       followUpsDueToday: dueFollowUps.count,
-      outstandingInvoices,
-      overdueInvoices,
-      paidThisMonthInvoices,
-      draftInvoices,
-      totalExpenses: Math.round(totalExpenses * 100) / 100,
+      outstandingInvoices: invoiceSummary?.outstanding ?? 0,
+      overdueInvoices: invoiceSummary?.overdue ?? 0,
+      paidThisMonthInvoices: invoiceSummary?.paidThisMonth ?? 0,
+      draftInvoices: invoiceSummary?.draftCount ?? 0,
+      totalExpenses: Math.round(Number(expenseAgg?._sum.amount ?? 0) * 100) / 100,
       rangeOrderCount,
       rangeOrderValue: includeFinancial ? Math.round(rangeOrderValue * 100) / 100 : 0,
     },
