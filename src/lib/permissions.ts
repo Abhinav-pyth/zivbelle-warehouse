@@ -6,6 +6,7 @@ export const PERMISSIONS = [
   'products.delete',
   'variants.write',
   'barcodes.generate',
+  'qr.manage',
   'inventory.read',
   'inventory.receive',
   'inventory.stockout',

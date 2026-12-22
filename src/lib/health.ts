@@ -40,6 +40,12 @@ export const EXPECTED_MIGRATIONS: string[] = [
   '20261220000000_add_inventory_location_transfer',
   '20261221000000_add_customers_followups',
   '20261221100000_add_sales_invoices',
+  '20261221152449_dashboard_indexes',
+  '20261221200000_db_perf_indexes',
+  '20261222100000_scan_idempotency',
+  '20261222135218_add_qr_codes',
+  '20261222135500_add_qr_destination_url',
+  '20261222140000_drop_qr_logo_url',
 ];
 
 export interface CheckResult {

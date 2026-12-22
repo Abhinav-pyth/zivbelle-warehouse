@@ -134,6 +134,7 @@ model User {
   companyDocuments    CompanyDocument[]    @relation("DocumentUploadedBy")
   integrationsUpdated IntegrationConfig[]   @relation("IntegrationUpdatedBy")
   settingsUpdated     Setting[]            @relation("SettingUpdatedBy")
+  qrCodesCreated      QrCode[]             @relation("QrCodeCreatedBy")
   followUpsCreated    CustomerFollowUp[]   @relation("FollowUpCreatedBy")
   invoicesCreated     Invoice[]            @relation("InvoiceCreatedBy")
   invoicePaymentsCreated InvoicePayment[]   @relation("InvoicePaymentCreatedBy")
@@ -1039,4 +1040,44 @@ model RecurringExpense {
   updatedAt     DateTime  @updatedAt
 
   @@index([isActive, nextRunOn])
+}
+
+enum QrCodeType {
+  INSTAGRAM
+  FACEBOOK
+  YOUTUBE
+  WHATSAPP
+  WEBSITE
+  GOOGLE_MAPS
+  VCARD
+  CUSTOM
+}
+
+model QrCode {
+  id                    String      @id @default(cuid())
+  title                 String
+  type                  QrCodeType
+  category              String?
+  payload               String
+  destinationUrl        String?
+  description           String?
+  foregroundColor       String      @default("#000000")
+  backgroundColor       String      @default("#FFFFFF")
+  errorCorrectionLevel  String      @default("M")
+  size                  Int         @default(512)
+  logoEnabled           Boolean     @default(false)
+  isActive              Boolean     @default(true)
+  isTracked             Boolean     @default(false)
+  trackingCode          String?     @unique
+  clickCount            Int         @default(0)
+  lastUsedAt            DateTime?
+  createdById           String?
+  createdBy             User?       @relation("QrCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([type])
+  @@index([isActive])
+  @@index([createdAt])
+  @@index([createdById])
 }

@@ -1,0 +1,171 @@
+import QRCode from 'qrcode';
+import sharp from 'sharp';
+import { z } from 'zod';
+
+export type QrType = 'INSTAGRAM' | 'FACEBOOK' | 'YOUTUBE' | 'WHATSAPP' | 'WEBSITE' | 'GOOGLE_MAPS' | 'VCARD' | 'CUSTOM';
+
+export interface QrInput {
+  title: string;
+  type: QrType;
+  category?: string;
+  description?: string;
+  destinationUrl?: string;
+  whatsappPhone?: string;
+  whatsappMessage?: string;
+  vcard?: {
+    firstName: string;
+    lastName?: string;
+    phone?: string;
+    email?: string;
+    organization?: string;
+    website?: string;
+  };
+  foregroundColor: string;
+  backgroundColor: string;
+  errorCorrectionLevel: 'L' | 'M' | 'Q' | 'H';
+  size: number;
+  logoEnabled: boolean;
+  isTracked: boolean;
+}
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+export const qrInputSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  type: z.enum(['INSTAGRAM', 'FACEBOOK', 'YOUTUBE', 'WHATSAPP', 'WEBSITE', 'GOOGLE_MAPS', 'VCARD', 'CUSTOM']),
+  category: z.string().trim().max(60).optional().or(z.literal('')),
+  description: z.string().trim().max(500).optional().or(z.literal('')),
+  destinationUrl: z.string().trim().max(2000).optional().or(z.literal('')),
+  whatsappPhone: z.string().trim().max(30).optional().or(z.literal('')),
+  whatsappMessage: z.string().trim().max(500).optional().or(z.literal('')),
+  vcard: z.object({
+    firstName: z.string().trim().min(1).max(80),
+    lastName: z.string().trim().max(80).optional().or(z.literal('')),
+    phone: z.string().trim().max(30).optional().or(z.literal('')),
+    email: z.string().trim().max(120).optional().or(z.literal('')),
+    organization: z.string().trim().max(120).optional().or(z.literal('')),
+    website: z.string().trim().max(500).optional().or(z.literal('')),
+  }).optional(),
+  foregroundColor: hexColor.default('#000000'),
+  backgroundColor: hexColor.default('#FFFFFF'),
+  errorCorrectionLevel: z.enum(['L', 'M', 'Q', 'H']).default('M'),
+  size: z.number().int().min(128).max(1024).default(512),
+  logoEnabled: z.boolean().default(false),
+  isTracked: z.boolean().default(false),
+});
+
+function ensureHttpsUrl(value: string, allowedHosts?: string[]): string {
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error('Enter a valid URL.'); }
+  if (url.protocol !== 'https:') throw new Error('Only HTTPS URLs are allowed.');
+  if (allowedHosts && !allowedHosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))) {
+    throw new Error(`URL must point to ${allowedHosts.join(' or ')}.`);
+  }
+  return url.toString();
+}
+
+export function buildPayload(input: QrInput): string {
+  switch (input.type) {
+    case 'INSTAGRAM':
+      return ensureHttpsUrl(input.destinationUrl || '', ['instagram.com']);
+    case 'FACEBOOK':
+      return ensureHttpsUrl(input.destinationUrl || '', ['facebook.com', 'fb.com']);
+    case 'YOUTUBE':
+      return ensureHttpsUrl(input.destinationUrl || '', ['youtube.com', 'youtu.be']);
+    case 'WEBSITE':
+    case 'CUSTOM':
+      return ensureHttpsUrl(input.destinationUrl || '');
+    case 'GOOGLE_MAPS':
+      return ensureHttpsUrl(input.destinationUrl || '', ['google.com', 'maps.app.goo.gl', 'goo.gl']);
+    case 'WHATSAPP': {
+      const phone = (input.whatsappPhone || '').replace(/[^\d]/g, '');
+      if (phone.length < 8 || phone.length > 15) throw new Error('Enter a valid international phone number.');
+      const base = `https://wa.me/${phone}`;
+      const message = (input.whatsappMessage || '').trim();
+      return message ? `${base}?text=${encodeURIComponent(message)}` : base;
+    }
+    case 'VCARD': {
+      const v = input.vcard;
+      if (!v) throw new Error('Contact details are required.');
+      const lines = ['BEGIN:VCARD', 'VERSION:3.0'];
+      const name = `${v.lastName || ''};${v.firstName}`.trim();
+      lines.push(`N:${name}`);
+      lines.push(`FN:${[v.firstName, v.lastName].filter(Boolean).join(' ')}`);
+      if (v.organization) lines.push(`ORG:${v.organization}`);
+      if (v.phone) lines.push(`TEL:${v.phone}`);
+      if (v.email) lines.push(`EMAIL:${v.email}`);
+      if (v.website) lines.push(`URL:${v.website}`);
+      lines.push('END:VCARD');
+      return lines.join('\n');
+    }
+    default:
+      throw new Error('Unsupported QR type.');
+  }
+}
+
+export function normalizeQrInput(raw: unknown): QrInput {
+  const parsed = qrInputSchema.parse(raw);
+  const input: QrInput = {
+    title: parsed.title,
+    type: parsed.type,
+    category: parsed.category || undefined,
+    description: parsed.description || undefined,
+    destinationUrl: parsed.destinationUrl || undefined,
+    whatsappPhone: parsed.whatsappPhone || undefined,
+    whatsappMessage: parsed.whatsappMessage || undefined,
+    vcard: parsed.vcard ? {
+      firstName: parsed.vcard.firstName,
+      lastName: parsed.vcard.lastName || undefined,
+      phone: parsed.vcard.phone || undefined,
+      email: parsed.vcard.email || undefined,
+      organization: parsed.vcard.organization || undefined,
+      website: parsed.vcard.website || undefined,
+    } : undefined,
+    foregroundColor: parsed.foregroundColor,
+    backgroundColor: parsed.backgroundColor,
+    errorCorrectionLevel: parsed.logoEnabled ? 'H' : parsed.errorCorrectionLevel,
+    size: parsed.size,
+    logoEnabled: parsed.logoEnabled,
+    isTracked: parsed.isTracked,
+  };
+  buildPayload(input); // validate
+  return input;
+}
+
+async function logoBuffer(size: number) {
+  const logoSize = Math.max(24, Math.round(size * 0.18));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${logoSize}" height="${logoSize}"><rect width="100%" height="100%" rx="6" fill="#ffffff"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="${Math.round(logoSize * 0.42)}" font-weight="700" fill="#111111">ZB</text></svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
+export async function generateQrPng(payload: string, input: Pick<QrInput, 'foregroundColor' | 'backgroundColor' | 'errorCorrectionLevel' | 'size' | 'logoEnabled'>) {
+  const qrBuffer = await QRCode.toBuffer(payload, {
+    type: 'png',
+    width: input.size,
+    margin: 2,
+    errorCorrectionLevel: input.errorCorrectionLevel,
+    color: { dark: input.foregroundColor, light: input.backgroundColor },
+  });
+  if (!input.logoEnabled) return qrBuffer;
+  const logo = await logoBuffer(input.size);
+  return sharp(qrBuffer).composite([{ input: logo, gravity: 'center' }]).png().toBuffer();
+}
+
+export async function generateQrSvg(payload: string, input: Pick<QrInput, 'foregroundColor' | 'backgroundColor' | 'errorCorrectionLevel' | 'size' | 'logoEnabled'>) {
+  let svg = await QRCode.toString(payload, {
+    type: 'svg',
+    width: input.size,
+    margin: 2,
+    errorCorrectionLevel: input.errorCorrectionLevel,
+    color: { dark: input.foregroundColor, light: input.backgroundColor },
+  });
+  if (input.logoEnabled) {
+    const logoSize = Math.max(24, Math.round(input.size * 0.18));
+    const x = (input.size - logoSize) / 2;
+    const y = x;
+    const fontSize = Math.round(logoSize * 0.42);
+    const overlay = `<rect x="${x}" y="${y}" width="${logoSize}" height="${logoSize}" rx="6" fill="#ffffff"/><text x="${input.size / 2}" y="${input.size / 2 + fontSize * 0.1}" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="${fontSize}" font-weight="700" fill="#111111">ZB</text>`;
+    svg = svg.replace('</svg>', `${overlay}</svg>`);
+  }
+  return svg;
+}

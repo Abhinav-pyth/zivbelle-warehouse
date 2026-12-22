@@ -21,6 +21,7 @@ async function main() {
     ['products.delete', 'Archive products and variants'],
     ['variants.write', 'Create and edit product variants'],
     ['barcodes.generate', 'Generate and print barcodes'],
+    ['qr.manage', 'Manage QR codes'],
     ['inventory.read', 'View inventory'],
     ['inventory.receive', 'Receive stock'],
     ['inventory.stockout', 'Record stock out'],

@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity, BarChart3, Barcode, Bell, BookOpen, Building2, ChevronDown, ClipboardCheck, Compass, Factory, FileText, FolderOpen, Gauge, HandCoins, HelpCircle, History, KeyRound, LayoutDashboard, Loader2, LogOut, Menu, Package,
-  PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, Receipt, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X,
+  PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, QrCode, Receipt, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
 import { Button } from '@/components/ui/button';
@@ -40,6 +40,7 @@ const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> =
   manufacturers: Factory,
   variants: Tags,
   barcodes: Barcode,
+  'qr-codes': QrCode,
   scanner: ScanLine,
   inventory: Warehouse,
   'stock-in': PackagePlus,
@@ -393,7 +394,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
       </div>
       </div>
     </div>
-  ), [groups, collapsedGroups, pathname, config, user, footerNote, toggleGroup]);
+  ), [groups, collapsedGroups, pathname, config, user, footerNote, toggleGroup, startNavigating]);
 
   // Keep the sidebar element stable while search text or alerts update, so those keystrokes do not re-render the menu.
   const desktopSidebar = React.useMemo(() => renderSidebar(collapsed), [renderSidebar, collapsed]);
