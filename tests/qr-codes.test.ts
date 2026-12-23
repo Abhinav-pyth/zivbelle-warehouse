@@ -108,6 +108,6 @@ describe('QR Code Studio helpers', () => {
     });
     const svg = await generateQrSvg(buildPayload(input), input);
     expect(svg.startsWith('<svg')).toBe(true);
-    expect(svg).toContain('ZB');
+    expect(svg).toContain('data:image/png;base64');
   });
 });

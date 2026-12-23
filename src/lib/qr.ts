@@ -1,6 +1,8 @@
 import QRCode from 'qrcode';
 import sharp from 'sharp';
 import { z } from 'zod';
+import fs from 'node:fs';
+import path from 'node:path';
 import { prisma } from './db';
 import { decodeFileData } from './file-assets';
 import { ApiError } from './http';
@@ -152,9 +154,31 @@ export async function getQrLogoBuffer(): Promise<Buffer | null> {
   }
 }
 
-async function logoBuffer(size: number, logo?: Buffer | null) {
+const defaultQrLogoCaches: Record<'black' | 'white', Buffer | null | undefined> = { black: undefined, white: undefined };
+
+function getDefaultQrLogoBuffer(variant: 'black' | 'white' = 'black'): Buffer | null {
+  if (defaultQrLogoCaches[variant] !== undefined) return defaultQrLogoCaches[variant] as Buffer | null;
+  const fileName = variant === 'white' ? 'white logo.png' : 'black logo.png';
+  try {
+    defaultQrLogoCaches[variant] = fs.readFileSync(path.join(process.cwd(), 'public', fileName));
+  } catch {
+    defaultQrLogoCaches[variant] = null;
+  }
+  return defaultQrLogoCaches[variant] as Buffer | null;
+}
+
+function isLightColor(hex: string): boolean {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return true;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.5;
+}
+
+async function logoBuffer(size: number, logo?: Buffer | null, backgroundColor?: string) {
   const logoSize = Math.max(24, Math.round(size * 0.18));
-  if (logo) return sharp(logo).resize(logoSize, logoSize, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+  const source = logo ?? getDefaultQrLogoBuffer(isLightColor(backgroundColor || '#FFFFFF') ? 'black' : 'white');
+  if (source) return sharp(source).resize(logoSize, logoSize, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${logoSize}" height="${logoSize}"><rect width="100%" height="100%" rx="6" fill="#ffffff"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="${Math.round(logoSize * 0.42)}" font-weight="700" fill="#111111">ZB</text></svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
@@ -168,7 +192,7 @@ export async function generateQrPng(payload: string, input: Pick<QrInput, 'foreg
     color: { dark: input.foregroundColor, light: input.backgroundColor },
   });
   if (!input.logoEnabled) return qrBuffer;
-  const logoBufferResolved = await logoBuffer(input.size, logo ?? await getQrLogoBuffer());
+  const logoBufferResolved = await logoBuffer(input.size, logo ?? await getQrLogoBuffer(), input.backgroundColor);
   return sharp(qrBuffer).composite([{ input: logoBufferResolved, gravity: 'center' }]).png().toBuffer();
 }
 
@@ -184,7 +208,7 @@ export async function generateQrSvg(payload: string, input: Pick<QrInput, 'foreg
     const logoSize = Math.max(24, Math.round(input.size * 0.18));
     const x = (input.size - logoSize) / 2;
     const y = x;
-    const resolved = logo ?? await getQrLogoBuffer();
+    const resolved = logo ?? await getQrLogoBuffer() ?? getDefaultQrLogoBuffer(isLightColor(input.backgroundColor) ? 'black' : 'white');
     if (resolved) {
       const overlay = `<image x="${x}" y="${y}" width="${logoSize}" height="${logoSize}" href="data:image/png;base64,${resolved.toString('base64')}" />`;
       svg = svg.replace('</svg>', `${overlay}</svg>`);

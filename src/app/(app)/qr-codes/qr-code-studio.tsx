@@ -89,7 +89,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   React.useEffect(() => {
     fetch('/api/qr/logo', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => { if (data?.url) setBrandLogoUrl(data.url); })
+      .then((data) => setBrandLogoUrl(data?.url || '/black%20logo.png'))
       .catch(() => undefined);
   }, []);
   const [typeFilter, setTypeFilter] = React.useState('all');
@@ -539,12 +539,9 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.logoEnabled} onChange={(e) => setField('logoEnabled', e.target.checked)} /> Include Zivbelle logo</label>
             <div className="space-y-2 rounded-lg border border-neutral-200 p-2">
               <p className="text-xs font-medium text-neutral-600">Brand logo (used when enabled)</p>
-              {brandLogoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={brandLogoUrl} alt="Brand logo" className="h-12 w-12 rounded border border-neutral-200 object-contain" />
-              ) : (
-                <p className="text-xs text-neutral-500">No logo uploaded. Upload a PNG/JPEG/WebP/GIF up to 2 MB.</p>
-              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={brandLogoUrl || '/black%20logo.png'} alt="Brand logo" className="h-12 w-12 rounded border border-neutral-200 object-contain" />
+              {!brandLogoUrl ? <p className="text-xs text-neutral-500">Using the official Zivbelle logo. Upload a PNG/JPEG/WebP/GIF up to 2 MB to override.</p> : null}
               <div className="flex gap-2">
                 <label className="cursor-pointer rounded-md border border-neutral-200 px-2 py-1 text-xs hover:bg-neutral-50">
                   Upload logo
