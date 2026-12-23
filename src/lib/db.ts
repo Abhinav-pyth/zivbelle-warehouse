@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { CACHE_TAGS, dropCache } from './server-cache';
-import { recordDbQuery } from './monitoring';
+import { recordDbError, recordDbQuery } from './monitoring';
 
 /**
  * Pool settings for the Prisma client.
@@ -18,10 +18,16 @@ export function databaseUrl(raw = process.env.DATABASE_URL): string | undefined 
     const url = new URL(raw);
     if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') return raw;
     if (process.env.VERCEL && !url.searchParams.has('connection_limit')) {
-      url.searchParams.set('connection_limit', '3');
+      // One connection per function instance avoids exhausting Neon's limit when
+      // many instances run at once.
+      url.searchParams.set('connection_limit', '1');
     }
     if (!url.searchParams.has('pool_timeout')) {
-      url.searchParams.set('pool_timeout', '20');
+      url.searchParams.set('pool_timeout', '10');
+    }
+    if (!url.searchParams.has('connect_timeout')) {
+      // Helps Neon wake from idle without being mistaken for a pool timeout.
+      url.searchParams.set('connect_timeout', '10');
     }
     return url.toString();
   } catch {
@@ -68,47 +74,88 @@ function invalidate(action: string, model: string | undefined) {
   }
 }
 
-export const prisma = base.$extends({
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientDbError(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  if (code && ['P1001', 'P1008', 'P1017', 'P2024', 'P2034'].includes(code)) return true;
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /connection|timeout|ECONNRESET|ETIMEDOUT|terminat|could not connect|pool/i.test(message);
+}
+
+const MAX_DB_RETRIES = 2;
+
+async function withDbRetry<T>(operation: string, run: () => Promise<T>): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= MAX_DB_RETRIES; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      lastError = error;
+      if (attempt === MAX_DB_RETRIES || !isTransientDbError(error)) {
+        recordDbError(error, { operation, attempt: attempt + 1 });
+        throw error;
+      }
+      await sleep(100 * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
+
+const extended = base.$extends({
   query: {
     $allModels: {
       async create({ model, args, query }) {
-        const result = await query(args);
+        const result = await withDbRetry(`create:${model ?? 'unknown'}`, () => query(args));
         invalidate('create', model);
         return result;
       },
       async createMany({ model, args, query }) {
-        const result = await query(args);
+        const result = await withDbRetry(`createMany:${model ?? 'unknown'}`, () => query(args));
         invalidate('createMany', model);
         return result;
       },
       async update({ model, args, query }) {
-        const result = await query(args);
+        const result = await withDbRetry(`update:${model ?? 'unknown'}`, () => query(args));
         invalidate('update', model);
         return result;
       },
       async updateMany({ model, args, query }) {
-        const result = await query(args);
+        const result = await withDbRetry(`updateMany:${model ?? 'unknown'}`, () => query(args));
         invalidate('updateMany', model);
         return result;
       },
       async delete({ model, args, query }) {
-        const result = await query(args);
+        const result = await withDbRetry(`delete:${model ?? 'unknown'}`, () => query(args));
         invalidate('delete', model);
         return result;
       },
       async deleteMany({ model, args, query }) {
-        const result = await query(args);
+        const result = await withDbRetry(`deleteMany:${model ?? 'unknown'}`, () => query(args));
         invalidate('deleteMany', model);
         return result;
       },
       async upsert({ model, args, query }) {
-        const result = await query(args);
+        const result = await withDbRetry(`upsert:${model ?? 'unknown'}`, () => query(args));
         invalidate('upsert', model);
         return result;
       },
     },
   },
 }) as unknown as PrismaClient;
+
+// Wrap raw queries too, since dashboard and reports use prisma.$queryRaw heavily.
+const rawQuery = extended.$queryRaw.bind(extended);
+(extended as unknown as { $queryRaw: (...args: unknown[]) => Promise<unknown> }).$queryRaw = (...args: unknown[]) =>
+  withDbRetry('$queryRaw', () => (base as unknown as { $queryRaw: (...a: unknown[]) => Promise<unknown> }).$queryRaw(...args));
+
+const rawExecute = extended.$executeRaw.bind(extended);
+(extended as unknown as { $executeRaw: (...args: unknown[]) => Promise<unknown> }).$executeRaw = (...args: unknown[]) =>
+  withDbRetry('$executeRaw', () => (base as unknown as { $executeRaw: (...a: unknown[]) => Promise<unknown> }).$executeRaw(...args));
+
+export const prisma = extended;
 
 if (!globalForPrisma.prisma) globalForPrisma.prisma = base;
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = base;

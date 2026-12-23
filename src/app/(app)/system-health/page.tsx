@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { requirePageAdmin } from '@/lib/auth';
 import { runReadinessChecks } from '@/lib/health';
-import { getMonitoringSnapshot } from '@/lib/monitoring';
+import { getMonitoringSnapshot, getRecentDbErrorCount } from '@/lib/monitoring';
 import { APP_VERSION } from '@/lib/version';
 import { getSetupChecks } from '@/lib/setup-checks';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +16,7 @@ export default async function SystemHealthPage() {
   const { ok, checks } = await runReadinessChecks();
   const snapshot = getMonitoringSnapshot();
   const setupChecks = getSetupChecks();
+  const recentDatabaseErrors = getRecentDbErrorCount(5);
 
   const failedEvents = snapshot.events.filter((e) => e.level === 'error').slice(0, 10);
   const failedBackground = snapshot.events.filter((e) => /backup_job|barcode_job|marketplace_sync/.test(e.type) && e.level !== 'info').slice(0, 10);
@@ -47,6 +48,7 @@ export default async function SystemHealthPage() {
             <p>Migrations: {checks.migrations?.ok ? 'Ready' : 'Pending or error'}</p>
             <p>Schema: {checks.schema?.ok ? 'OK' : 'ERROR'}</p>
             <p>Dependencies: {checks.dependencies?.ok ? 'OK' : 'ERROR'}</p>
+            <p>Recent DB errors (5 min): {recentDatabaseErrors}</p>
           </CardContent>
         </Card>
         <Card>

@@ -98,6 +98,18 @@ export function recordMigrationStatus(status: 'ready' | 'pending' | 'error', det
   (globalThis as Record<string, unknown>).__migrationStatus = { status, at: now(), details: sanitize(details) };
 }
 
+export function recordDbError(error: unknown, context?: Record<string, unknown>) {
+  const code = (error as { code?: string } | null)?.code;
+  const message = error instanceof Error ? error.message : String(error ?? 'unknown database error');
+  pushEvent({ id: globalThis.crypto.randomUUID(), type: 'db_error', level: 'error', message: `Database error${code ? ` (${code})` : ''}: ${message}`, at: now(), details: sanitize({ code, ...context }) });
+  logger.error('database error', { error, ...context });
+}
+
+export function getRecentDbErrorCount(minutes = 5): number {
+  const cutoff = Date.now() - minutes * 60 * 1000;
+  return events.filter((e) => e.type === 'db_error' && new Date(e.at).getTime() >= cutoff).length;
+}
+
 export function recordError(error: unknown, context?: Record<string, unknown>) {
   const message = error instanceof Error ? error.message : String(error);
   pushEvent({ id: globalThis.crypto.randomUUID(), type: 'application_error', level: 'error', message, at: now(), details: sanitize({ name: error instanceof Error ? error.name : undefined, ...context }) });
