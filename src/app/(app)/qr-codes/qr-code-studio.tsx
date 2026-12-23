@@ -105,7 +105,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   const [previewLoading, setPreviewLoading] = React.useState(true);
   const [analyticsId, setAnalyticsId] = React.useState<string | null>(null);
   const [placementId, setPlacementId] = React.useState<string | null>(null);
-  const [placementTemplate, setPlacementTemplate] = React.useState<'label' | 'card' | 'flyer' | 'poster' | 'product-tag' | 'shelf-label'>('label');
+  const [placementTemplate, setPlacementTemplate] = React.useState<'label' | 'card' | 'flyer' | 'poster'>('label');
   const [analyticsData, setAnalyticsData] = React.useState<{ total: number; days: { date: string; count: number }[]; sources: { name: string; count: number }[]; devices: { name: string; count: number }[]; variants: { name: string; count: number }[] } | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [previewError, setPreviewError] = React.useState('');
@@ -721,29 +721,17 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
         </Select>
         <div className="flex items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 p-4">
           {placementId ? (
-            placementTemplate === 'product-tag' || placementTemplate === 'shelf-label' ? (
-              <div className="flex items-center gap-3 rounded-md border border-neutral-300 bg-white p-2 shadow-sm">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/qr-codes/${placementId}/download?format=png`} alt="QR placement preview" className="h-16 w-16" />
-                <div className="text-left text-xs">
-                  <p className="font-semibold">Product name</p>
-                  <p className="text-neutral-500">SKU-0001</p>
-                  <p className="text-neutral-400">Scan for details</p>
-                </div>
-              </div>
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={`/api/qr-codes/${placementId}/download?format=png`}
-                alt="QR placement preview"
-                className={
-                  placementTemplate === 'label' ? 'h-16 w-16' :
-                  placementTemplate === 'card' ? 'h-24 w-24' :
-                  placementTemplate === 'flyer' ? 'h-40 w-40' :
-                  'h-64 w-64'
-                }
-              />
-            )
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/qr-codes/${placementId}/download?format=png`}
+              alt="QR placement preview"
+              className={
+                placementTemplate === 'label' ? 'h-16 w-16' :
+                placementTemplate === 'card' ? 'h-24 w-24' :
+                placementTemplate === 'flyer' ? 'h-40 w-40' :
+                'h-64 w-64'
+              }
+            />
           ) : null}
         </div>
         <p className="text-xs text-neutral-500">Use the printed sheet for multi-QR layouts.</p>

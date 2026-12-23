@@ -129,10 +129,9 @@ export function AssetsClient({
       const params = new URLSearchParams({ page: String(nextPage), pageSize: String(barcodePageSize) });
       if (barcodeSearch.trim()) params.set('search', barcodeSearch.trim());
       if (barcodeCategory !== 'all') params.set('category', barcodeCategory);
+      if (barcodeFormat !== 'all') params.set('format', barcodeFormat);
       const data = await apiFetch<BarcodeResponse>(`/api/assets/barcodes?${params.toString()}`);
-      let items = data.items;
-      if (barcodeFormat !== 'all') items = items.filter((item) => item.format === barcodeFormat);
-      setBarcodeItems(items);
+      setBarcodeItems(data.items);
       setBarcodeTotal(data.total);
       setBarcodePage(data.page);
       if (data.categories) setBarcodeCategories(data.categories);

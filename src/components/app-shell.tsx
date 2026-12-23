@@ -677,22 +677,6 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
             <div className="animate-fade-up">{children}</div>
           )}
         </main>
-        {false && navigating ? (
-          <div className={cn('fixed bottom-0 right-0 top-16 z-20 flex items-center justify-center bg-white/70 backdrop-blur-sm', collapsed ? 'left-0 lg:left-16' : 'left-0 lg:left-64')} role="status" aria-live="polite" aria-label="Loading">
-            <div className="flex flex-col items-center gap-4 rounded-2xl border border-neutral-200 bg-white px-8 py-7 shadow-[0_20px_60px_rgba(0,0,0,0.12)]">
-              <div className="relative">
-                <div className="h-12 w-12 animate-spin rounded-full border-[3px] border-neutral-200 border-t-ink" />
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-[10px] font-bold tracking-wide text-ink">ZB</span>
-                </div>
-              </div>
-              <div className="space-y-1 text-center">
-                <p className="text-sm font-semibold text-ink">Loading…</p>
-                <p className="text-xs text-neutral-500">Please wait a moment</p>
-              </div>
-            </div>
-          </div>
-        ) : null}
       </div>
 
       <Dialog open={searchDialogOpen} onClose={() => setSearchDialogOpen(false)} title="Search" description="Find products, SKUs, orders, contacts and documents." size="lg">

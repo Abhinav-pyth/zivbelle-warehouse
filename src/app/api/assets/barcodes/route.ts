@@ -11,6 +11,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const search = (url.searchParams.get('search') ?? '').trim();
     const category = url.searchParams.get('category') ?? '';
+    const format = url.searchParams.get('format') ?? '';
     const page = Math.max(1, Number(url.searchParams.get('page') || '1'));
     const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize') || '12')));
 
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
     if (category && category !== 'all') {
       conditions.push({ variant: { product: { category: { name: category } } } });
     }
+    if (format && format !== 'all') conditions.push({ format });
     const where = { AND: conditions };
 
     const [total, rows, categoryRows] = await Promise.all([
