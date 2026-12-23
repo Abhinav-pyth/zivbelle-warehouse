@@ -175,12 +175,11 @@ function isLightColor(hex: string): boolean {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.5;
 }
 
-async function logoBuffer(size: number, logo?: Buffer | null, backgroundColor?: string) {
+async function logoBuffer(size: number, logo?: Buffer | null, backgroundColor?: string): Promise<Buffer | null> {
   const logoSize = Math.max(24, Math.round(size * 0.18));
   const source = logo ?? getDefaultQrLogoBuffer(isLightColor(backgroundColor || '#FFFFFF') ? 'black' : 'white');
-  if (source) return sharp(source).resize(logoSize, logoSize, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${logoSize}" height="${logoSize}"><rect width="100%" height="100%" rx="6" fill="#ffffff"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="${Math.round(logoSize * 0.42)}" font-weight="700" fill="#111111">ZB</text></svg>`;
-  return sharp(Buffer.from(svg)).png().toBuffer();
+  if (!source) return null;
+  return sharp(source).resize(logoSize, logoSize, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
 }
 
 export async function generateQrPng(payload: string, input: Pick<QrInput, 'foregroundColor' | 'backgroundColor' | 'errorCorrectionLevel' | 'size' | 'logoEnabled'>, logo?: Buffer | null) {
@@ -193,6 +192,7 @@ export async function generateQrPng(payload: string, input: Pick<QrInput, 'foreg
   });
   if (!input.logoEnabled) return qrBuffer;
   const logoBufferResolved = await logoBuffer(input.size, logo ?? await getQrLogoBuffer(), input.backgroundColor);
+  if (!logoBufferResolved) return qrBuffer;
   return sharp(qrBuffer).composite([{ input: logoBufferResolved, gravity: 'center' }]).png().toBuffer();
 }
 
@@ -211,10 +211,6 @@ export async function generateQrSvg(payload: string, input: Pick<QrInput, 'foreg
     const resolved = logo ?? await getQrLogoBuffer() ?? getDefaultQrLogoBuffer(isLightColor(input.backgroundColor) ? 'black' : 'white');
     if (resolved) {
       const overlay = `<image x="${x}" y="${y}" width="${logoSize}" height="${logoSize}" href="data:image/png;base64,${resolved.toString('base64')}" />`;
-      svg = svg.replace('</svg>', `${overlay}</svg>`);
-    } else {
-      const fontSize = Math.round(logoSize * 0.42);
-      const overlay = `<rect x="${x}" y="${y}" width="${logoSize}" height="${logoSize}" rx="6" fill="#ffffff"/><text x="${input.size / 2}" y="${input.size / 2 + fontSize * 0.1}" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="${fontSize}" font-weight="700" fill="#111111">ZB</text>`;
       svg = svg.replace('</svg>', `${overlay}</svg>`);
     }
   }

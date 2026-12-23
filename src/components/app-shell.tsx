@@ -398,7 +398,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
     <div className="app-sidebar flex h-full flex-col text-neutral-300">
       <div className={cn('flex h-16 items-center border-b border-white/10', isCollapsed ? 'justify-center px-2' : 'justify-between px-5')}>
         <Link href="/dashboard" aria-label="Open dashboard" onClick={() => { setMobileOpen(false); startNavigating('/dashboard'); }} >
-          <BrandMark variant="light" compact={isCollapsed} word={config.brandWord} initials={config.brandInitials} tagline={config.brandTagline} />
+          <BrandMark variant="light" compact={isCollapsed} tagline={config.brandTagline} />
         </Link>
         <button type="button" onClick={() => setMobileOpen(false)} className="rounded-lg p-1.5 text-neutral-400 hover:bg-white/10 lg:hidden" aria-label="Close menu">
           <X className="h-5 w-5" />

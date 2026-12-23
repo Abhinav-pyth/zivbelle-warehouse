@@ -15,7 +15,7 @@ export default async function LoginPage() {
   return (
     <main className="flex min-h-screen bg-white">
       <section className="relative hidden w-[46%] flex-col justify-between overflow-hidden bg-ink p-10 text-white lg:flex">
-        <BrandMark variant="light" word={config.brandWord} initials={config.brandInitials} tagline={config.brandTagline} />
+        <BrandMark variant="light" tagline={config.brandTagline} />
         <div className="relative z-10 max-w-md">
           <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.25em] text-neutral-400">{config.appName}</p>
           <h1 className="text-4xl font-bold leading-[1.1] tracking-tight">
@@ -47,7 +47,7 @@ export default async function LoginPage() {
       <section className="flex flex-1 flex-col items-center justify-center px-5 py-10 sm:px-10">
         <div className="w-full max-w-sm">
           <div className="mb-8 lg:hidden">
-            <BrandMark word={config.brandWord} initials={config.brandInitials} tagline={config.brandTagline} />
+            <BrandMark tagline={config.brandTagline} />
           </div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-neutral-500">{config.appName}</p>
           <h2 className="mt-2 text-2xl font-bold tracking-tight text-ink">Sign in to your workspace</h2>

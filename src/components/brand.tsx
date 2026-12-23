@@ -8,9 +8,7 @@ export function BrandMark({ className, variant = 'dark', compact = false, taglin
   className?: string;
   variant?: 'dark' | 'light';
   compact?: boolean;
-  word?: string;
   tagline?: string;
-  initials?: string;
 }) {
   const light = variant === 'light';
   const src = light ? WHITE_LOGO_SRC : BLACK_LOGO_SRC;
