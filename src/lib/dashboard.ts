@@ -75,17 +75,10 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
   const endToday = istStartUtc(addDays(todayIst, 1));
   const { oneDayAgo, twoDaysAgo, sevenDaysAgo } = stuckOrderCutoffs(now);
 
-  // All independent reads run together. Expensive groupings happen inside PostgreSQL.
+  // All independent reads run together. The simple counters share one round trip
+  // to keep the burst small against the connection pool.
   const [
-    activeProducts,
-    totalVariants,
-    todayOrders,
-    pendingPicking,
-    pendingPacking,
-    shippedInRange,
-    openReturns,
-    pendingInspection,
-    stockAgg,
+    countRows,
     stockStatusRows,
     orderDayRows,
     catRows,
@@ -97,24 +90,46 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
     invoiceSummary,
     expenseAgg,
   ] = await Promise.all([
-    prisma.product.count({ where: { deletedAt: null, isActive: true } }),
-    prisma.productVariant.count({ where: { deletedAt: null, isActive: true, product: { deletedAt: null } } }),
-    prisma.order.count({ where: { orderDate: { gte: startToday, lt: endToday } } }),
-    prisma.order.count({ where: { status: { in: ['CONFIRMED', 'PICKING'] } } }),
-    prisma.order.count({ where: { status: { in: ['PICKED', 'PACKING'] } } }),
-    prisma.order.count({ where: { status: { in: ['SHIPPED', 'DELIVERED'] }, dispatchedAt: { gte: from, lte: to } } }),
-    prisma.return.count({ where: { status: { in: ['REQUESTED', 'RECEIVED', 'INSPECTED'] } } }),
-    prisma.return.count({ where: { status: 'RECEIVED' } }),
-    prisma.inventoryBalance.aggregate({
-      where: { variant: { deletedAt: null, product: { deletedAt: null } } },
-      _sum: { onHand: true, reserved: true, damaged: true },
-    }),
-    prisma.$queryRaw<Array<{ low_stock: number; out_of_stock: number; healthy: number }>>`
+    prisma.$queryRaw<Array<{
+      activeProducts: number;
+      totalVariants: number;
+      todayOrders: number;
+      pendingPicking: number;
+      pendingPacking: number;
+      shippedInRange: number;
+      openReturns: number;
+      pendingInspection: number;
+    }>>`
+      SELECT
+        (SELECT COUNT(*) FROM "Product" p WHERE p."deletedAt" IS NULL AND p."isActive" = true)::int AS "activeProducts",
+        (SELECT COUNT(*) FROM "ProductVariant" v JOIN "Product" p ON p.id = v."productId"
+          WHERE v."deletedAt" IS NULL AND v."isActive" = true AND p."deletedAt" IS NULL)::int AS "totalVariants",
+        (SELECT COUNT(*) FROM "Order" o
+          WHERE o."orderDate" >= ${utcTimestamp(startToday)}::timestamp AND o."orderDate" < ${utcTimestamp(endToday)}::timestamp)::int AS "todayOrders",
+        (SELECT COUNT(*) FROM "Order" o WHERE o.status IN ('CONFIRMED', 'PICKING'))::int AS "pendingPicking",
+        (SELECT COUNT(*) FROM "Order" o WHERE o.status IN ('PICKED', 'PACKING'))::int AS "pendingPacking",
+        (SELECT COUNT(*) FROM "Order" o
+          WHERE o.status IN ('SHIPPED', 'DELIVERED')
+            AND o."dispatchedAt" >= ${utcTimestamp(from)}::timestamp AND o."dispatchedAt" <= ${utcTimestamp(to)}::timestamp)::int AS "shippedInRange",
+        (SELECT COUNT(*) FROM "Return" r WHERE r.status IN ('REQUESTED', 'RECEIVED', 'INSPECTED'))::int AS "openReturns",
+        (SELECT COUNT(*) FROM "Return" r WHERE r.status = 'RECEIVED')::int AS "pendingInspection"
+    `,
+    prisma.$queryRaw<Array<{
+      low_stock: number;
+      out_of_stock: number;
+      healthy: number;
+      total_on_hand: number;
+      total_reserved: number;
+      total_damaged: number;
+    }>>`
       SELECT
         COUNT(*) FILTER (WHERE COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) > 0
           AND COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) <= v."reorderLevel")::int AS low_stock,
         COUNT(*) FILTER (WHERE COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) <= 0)::int AS out_of_stock,
-        COUNT(*) FILTER (WHERE COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) > v."reorderLevel")::int AS healthy
+        COUNT(*) FILTER (WHERE COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) > v."reorderLevel")::int AS healthy,
+        COALESCE(SUM(b."onHand"), 0)::int AS total_on_hand,
+        COALESCE(SUM(b."reserved"), 0)::int AS total_reserved,
+        COALESCE(SUM(b."damaged"), 0)::int AS total_damaged
       FROM "InventoryBalance" b
       JOIN "ProductVariant" v ON v.id = b."variantId"
       JOIN "Product" p ON p.id = v."productId"
@@ -236,12 +251,32 @@ async function loadDashboardData(range: DateRange, includeFinancial = true) {
       : Promise.resolve(null),
   ]);
 
-  const physicalStock = stockAgg._sum.onHand ?? 0;
-  const reservedStock = stockAgg._sum.reserved ?? 0;
-  const damagedStock = stockAgg._sum.damaged ?? 0;
-  const availableStock = physicalStock - reservedStock;
+  const counts = countRows[0] ?? {
+    activeProducts: 0,
+    totalVariants: 0,
+    todayOrders: 0,
+    pendingPicking: 0,
+    pendingPacking: 0,
+    shippedInRange: 0,
+    openReturns: 0,
+    pendingInspection: 0,
+  };
+  const activeProducts = Number(counts.activeProducts ?? 0);
+  const totalVariants = Number(counts.totalVariants ?? 0);
+  const todayOrders = Number(counts.todayOrders ?? 0);
+  const pendingPicking = Number(counts.pendingPicking ?? 0);
+  const pendingPacking = Number(counts.pendingPacking ?? 0);
+  const shippedInRange = Number(counts.shippedInRange ?? 0);
+  const openReturns = Number(counts.openReturns ?? 0);
+  const pendingInspection = Number(counts.pendingInspection ?? 0);
 
-  const statusRow = stockStatusRows[0] ?? { low_stock: 0, out_of_stock: 0, healthy: 0 };
+  const statusRow = stockStatusRows[0] ?? {
+    low_stock: 0, out_of_stock: 0, healthy: 0, total_on_hand: 0, total_reserved: 0, total_damaged: 0,
+  };
+  const physicalStock = Number(statusRow.total_on_hand ?? 0);
+  const reservedStock = Number(statusRow.total_reserved ?? 0);
+  const damagedStock = Number(statusRow.total_damaged ?? 0);
+  const availableStock = physicalStock - reservedStock;
   const lowStockSkus = Number(statusRow.low_stock ?? 0);
   const outOfStockSkus = Number(statusRow.out_of_stock ?? 0);
   const healthyStockSkus = Number(statusRow.healthy ?? 0);

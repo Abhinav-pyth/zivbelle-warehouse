@@ -2,11 +2,39 @@ import { PrismaClient } from '@prisma/client';
 import { CACHE_TAGS, dropCache } from './server-cache';
 import { recordDbQuery } from './monitoring';
 
+/**
+ * Pool settings for the Prisma client.
+ *
+ * On Vercel each warm function has its own pool, and Fluid compute lets one
+ * instance serve several requests at once. The Prisma default pool
+ * (physical CPUs * 2 + 1) and 10 second wait can fail with P2024 when a page
+ * sends many queries in parallel or when requests share one instance. Keep the
+ * pool small on Vercel and wait a little longer. URL values that are already
+ * set (for example by the database host) are kept.
+ */
+export function databaseUrl(raw = process.env.DATABASE_URL): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') return raw;
+    if (process.env.VERCEL && !url.searchParams.has('connection_limit')) {
+      url.searchParams.set('connection_limit', '3');
+    }
+    if (!url.searchParams.has('pool_timeout')) {
+      url.searchParams.set('pool_timeout', '20');
+    }
+    return url.toString();
+  } catch {
+    return raw;
+  }
+}
+
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 const base =
   globalForPrisma.prisma ??
   new PrismaClient({
+    datasourceUrl: databaseUrl(),
     log: process.env.PRISMA_QUERY_LOG === '1' ? ['query', 'warn', 'error'] : (process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error']),
   });
 
