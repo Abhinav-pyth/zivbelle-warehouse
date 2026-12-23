@@ -11,8 +11,10 @@ import { PurchaseClient } from './purchase-client';
 export const metadata: Metadata = { title: 'Purchase / Stock In' };
 export const dynamic = 'force-dynamic';
 
-export default async function StockInPage() {
+export default async function StockInPage({ searchParams }: { searchParams: Promise<{ sku?: string }> }) {
   const user = await requirePageUser('inventory.receive');
+  const sp = await searchParams;
+  const prefillSku = (sp.sku ?? '').trim().toUpperCase();
   const [suppliers, variants, purchases, bankAccounts] = await Promise.all([
     getSuppliers(),
     prisma.productVariant.findMany({
@@ -35,7 +37,7 @@ export default async function StockInPage() {
   const today = new Date().toISOString().slice(0, 10);
   return (
     <div>
-      <PurchaseClient suppliers={serialize(suppliers)} variants={options} recent={serialize({ rows: recent, today })} canRecordExpense={can(user.role, 'reports.financial')} bankAccounts={bankAccounts.map((b) => ({ id: b.id, label: `${b.bankName} · ${b.accountNumber}` }))} />
+      <PurchaseClient suppliers={serialize(suppliers)} variants={options} recent={serialize({ rows: recent, today })} canRecordExpense={can(user.role, 'reports.financial')} bankAccounts={bankAccounts.map((b) => ({ id: b.id, label: `${b.bankName} · ${b.accountNumber}` }))} initialSku={prefillSku} />
       <p className="mt-4 text-xs text-neutral-500">Tip: for single-item receiving without a purchase entry, use <Link href="/scanner" className="font-semibold text-ink underline underline-offset-2">Barcode Scanner → Stock In</Link>. Both methods write STOCK_IN ledger movements. <span className="sr-only">{formatDate(new Date())}<ScanLine /></span></p>
     </div>
   );

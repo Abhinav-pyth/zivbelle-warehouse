@@ -3,13 +3,13 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, FileSpreadsheet, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, apiUpload } from '@/lib/client';
 import { cn, formatCurrency } from '@/lib/utils';
@@ -93,31 +93,24 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
         }
       />
 
-      <Card className="mb-4">
-        <CardContent className="flex flex-col gap-2.5 px-4 py-3.5 lg:flex-row lg:items-center">
-          <form className="flex flex-1 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
-            <div className="relative min-w-[200px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, design code, product ID or SKU" className="pl-9" aria-label="Search products" />
-            </div>
-            <Select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); navigate(1, { categoryId: e.target.value }); }} className="w-[150px]" aria-label="Filter by category">
-              <option value="">All categories</option>
-              {meta.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-            <Select value={manufacturerId} onChange={(e) => { setManufacturerId(e.target.value); navigate(1, { manufacturerId: e.target.value }); }} className="w-[170px]" aria-label="Filter by manufacturer">
-              <option value="">All manufacturers</option>
-              {meta.manufacturers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </Select>
-            <Select value={active} onChange={(e) => { setActive(e.target.value); navigate(1, { active: e.target.value }); }} className="w-[140px]" aria-label="Filter by status">
-              <option value="">All statuses</option>
-              <option value="true">Active</option>
-              <option value="false">Inactive</option>
-            </Select>
-            <Button type="submit" variant="secondary">Search</Button>
-            {search || categoryId || manufacturerId || active ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setCategoryId(''); setManufacturerId(''); setActive(''); router.push('/products'); }}>Clear</Button> : null}
-          </form>
-        </CardContent>
-      </Card>
+      <FilterBar onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
+        <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, design code, product ID or SKU" aria-label="Search products" />
+        <Select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); navigate(1, { categoryId: e.target.value }); }} className="w-[150px]" aria-label="Filter by category">
+          <option value="">All categories</option>
+          {meta.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+        <Select value={manufacturerId} onChange={(e) => { setManufacturerId(e.target.value); navigate(1, { manufacturerId: e.target.value }); }} className="w-[170px]" aria-label="Filter by manufacturer">
+          <option value="">All manufacturers</option>
+          {meta.manufacturers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </Select>
+        <Select value={active} onChange={(e) => { setActive(e.target.value); navigate(1, { active: e.target.value }); }} className="w-[140px]" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option value="true">Active</option>
+          <option value="false">Inactive</option>
+        </Select>
+        <Button type="submit" variant="secondary">Search</Button>
+        {search || categoryId || manufacturerId || active ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setCategoryId(''); setManufacturerId(''); setActive(''); router.push('/products'); }}>Clear</Button> : null}
+      </FilterBar>
 
       <div className="table-wrap">
         {initial.items.length === 0 ? (
@@ -159,7 +152,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
                   <td className="text-right tabular-nums"><span className="font-semibold">{formatCurrency(p.sellingPrice)}</span><br /><span className="text-xs text-neutral-500">MRP {formatCurrency(p.mrp)}</span></td>
                   <td className="text-right tabular-nums">{formatCurrency(p.costPrice)}</td>
                   <td className="text-xs">{p.hsnCode} · {p.gstRate}%</td>
-                  <td className="text-right tabular-nums">{p.variantCount} <span className="text-xs text-neutral-500">({p.activeVariantCount} on)</span></td>
+                  <td className="text-right tabular-nums"><Link href={`/variants?search=${encodeURIComponent(p.name)}`} className="font-semibold hover:underline" title="Open product variants">{p.variantCount}</Link> <span className="text-xs text-neutral-500">({p.activeVariantCount} on)</span></td>
                   <td className="text-right tabular-nums"><span className="font-semibold">{p.totalStock}</span><br /><span className="text-xs text-neutral-500">{p.availableStock} available</span></td>
                   <td><Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Active' : 'Inactive'}</Badge></td>
                   <td>
@@ -309,7 +302,7 @@ function ProductFormDialog({ open, product, meta, onClose, onSaved }: { open: bo
           <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">Pricing & tax</legend>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <Field label="Cost price ₹" htmlFor="p-cost"><Input id="p-cost" required type="number" min="0" step="0.01" value={form.costPrice} onChange={(e) => set('costPrice', e.target.value)} /></Field>
-            <Field label="Selling price ₹" htmlFor="p-sell"><Input id="p-sell" required type="number" min="0" step="0.01" value={form.sellingPrice} onChange={(e) => set('sellingPrice', e.target.value)} /></Field>
+            <Field label="Selling price ₹" htmlFor="p-sell"><Input id="p-sell" required type="number" min="0" step="0.01" value={form.sellingPrice} onChange={(e) => { const value = e.target.value; setForm((f) => ({ ...f, sellingPrice: value, mrp: f.mrp === '' || f.mrp === f.sellingPrice ? value : f.mrp })); }} /></Field>
             <Field label="MRP ₹" htmlFor="p-mrp"><Input id="p-mrp" required type="number" min="0" step="0.01" value={form.mrp} onChange={(e) => set('mrp', e.target.value)} /></Field>
             <Field label="HSN code" htmlFor="p-hsn"><Input id="p-hsn" required value={form.hsnCode} onChange={(e) => set('hsnCode', e.target.value)} /></Field>
             <Field label="GST %" htmlFor="p-gst"><Input id="p-gst" required type="number" min="0" max="28" step="0.01" value={form.gstRate} onChange={(e) => set('gstRate', e.target.value)} /></Field>

@@ -11,9 +11,10 @@ import { OrdersClient } from './orders-client';
 export const metadata: Metadata = { title: 'Orders' };
 export const dynamic = 'force-dynamic';
 
-export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ search?: string; status?: string; channelId?: string; from?: string; to?: string; page?: string }> }) {
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ search?: string; status?: string; channelId?: string; from?: string; to?: string; page?: string; id?: string }> }) {
   const user = await requirePageUser('orders.read');
   const sp = await searchParams;
+  const initialOrderId = (sp.id ?? '').trim();
   const search = (sp.search ?? '').trim();
   const status = sp.status ?? '';
   const channelId = sp.channelId ?? '';
@@ -57,6 +58,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       channels={channels}
       bankAccounts={bankAccounts}
       perms={{ write: can(user.role, 'orders.write'), reserve: can(user.role, 'orders.pick'), pick: can(user.role, 'orders.pick'), pack: can(user.role, 'orders.pack'), dispatch: can(user.role, 'orders.dispatch'), cancel: can(user.role, 'orders.cancel'), money: canMoney }}
+      initialOrderId={initialOrderId}
     />
   );
 }

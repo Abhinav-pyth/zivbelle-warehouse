@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/form';
 import { EmptyState, PageHeader, Spinner } from '@/components/ui/feedback';
 import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
+import { scanTone } from '@/lib/scan-feedback';
 import { useSortable } from '@/lib/use-sortable';
 
 interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; variant: { id: string; sku: string; barcodeValue: string; product: { id: string; name: string } } }
@@ -59,6 +60,11 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
     window.setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select(); }, 0);
   }, []);
 
+  const scrollToScan = React.useCallback(() => {
+    if (typeof window === 'undefined' || window.innerWidth >= 1024) return;
+    window.setTimeout(() => document.getElementById('pick-scan')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+  }, []);
+
   React.useEffect(() => {
     const onFocus = () => refocus();
     window.addEventListener('focus', onFocus);
@@ -73,7 +79,14 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
   function selectOrder(id: string) {
     if (tab === 'picking') setPickId(id); else setPackId(id);
     setFeedback(null); setScan(''); lastScanRef.current = null;
-    refocus();
+    refocus(); scrollToScan();
+  }
+
+  function selectNextOrder(forTab: Tab) {
+    const list = forTab === 'picking' ? pickQueue : packQueue;
+    const doneStatus = forTab === 'picking' ? 'PICKED' : 'PACKED';
+    const next = list.find((o) => o.id !== selectedId && o.status !== doneStatus) ?? list.find((o) => o.id !== selectedId);
+    if (next) selectOrder(next.id);
   }
 
   function moveToPacking(o: QueueOrder) {
@@ -81,14 +94,14 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
     setPickQueue((prev) => prev.filter((x) => x.id !== o.id));
     setPickId('');
     setTab('packing'); setPackId(o.id); setFeedback(null); setScan('');
-    refocus();
+    refocus(); scrollToScan();
   }
 
   async function processCode(raw: string) {
     const code = raw.trim();
     if (!code) return;
     const o = tabRef.current === 'picking' ? pickQueue.find((x) => x.id === pickIdRef.current) : packQueue.find((x) => x.id === packIdRef.current);
-    if (!o) { setFeedback({ tone: 'error', title: 'Select an order first', message: 'Choose an order from the queue on the left, then scan its items.' }); setScan(''); return; }
+    if (!o) { scanTone('error'); setFeedback({ tone: 'error', title: 'Select an order first', message: 'Choose an order from the queue, then scan its items.' }); setScan(''); return; }
     const now = Date.now();
     const prev = lastScanRef.current;
     if (prev && prev.code === code && now - prev.at < 900) { setScan(''); refocus(); return; }
@@ -99,6 +112,7 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
       const res = await apiFetch<{ order: QueueOrder; message: string }>(`/api/orders/${o.id}/${activeTab === 'picking' ? 'pick' : 'pack'}`, { method: 'POST', json: { sku: code, quantity: 1 } });
       if (activeTab === 'picking') setPickQueue((q) => q.map((x) => (x.id === res.order.id ? res.order : x)));
       else setPackQueue((q) => q.map((x) => (x.id === res.order.id ? res.order : x)));
+      scanTone('success');
       setFeedback({
         tone: 'success',
         title: activeTab === 'picking' ? (res.order.status === 'PICKED' ? 'All items picked — order is ready for packing' : 'Correct item picked') : (res.order.status === 'PACKED' ? 'Packing complete — all items verified' : 'Correct item packed'),
@@ -111,7 +125,7 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
         title: apiCode === 'WRONG_SKU' ? 'WRONG PRODUCT SCANNED' : apiCode === 'ALREADY_PICKED' || apiCode === 'ALREADY_PACKED' ? 'Item already completed' : 'Scan not accepted',
         message: err instanceof Error ? err.message : 'The scan could not be processed.',
       });
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) { try { navigator.vibrate(apiCode === 'WRONG_SKU' ? [150, 60, 150] : 160); } catch { /* not supported */ } }
+      scanTone('error');
     } finally {
       busyRef.current = false; setBusy(false);
       refocus();
@@ -200,7 +214,10 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
                   {order.status === 'PICKED' && tab === 'picking' ? (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
                       <p className="text-sm font-semibold text-emerald-900">Every item is picked. Send this order to packing for a second scan.</p>
-                      <Button onClick={() => moveToPacking(order)}>Move to packing <ArrowRight /></Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button onClick={() => moveToPacking(order)}>Move to packing <ArrowRight /></Button>
+                        {pickQueue.length > 1 ? <Button variant="secondary" onClick={() => selectNextOrder('picking')}>Next order</Button> : null}
+                      </div>
                     </div>
                   ) : order.status === 'PACKING' || order.status === 'PACKED' ? (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
@@ -208,6 +225,7 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
                       <div className="flex flex-wrap gap-2">
                         <a href={`/api/orders/${order.id}/packing-slip`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 text-sm font-semibold text-ink hover:bg-neutral-100"><FileText className="h-4 w-4" /> Packing slip PDF</a>
                         {order.status === 'PACKED' ? <Link href={`/orders?search=${encodeURIComponent(order.orderNumber)}`} className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-neutral-800">Dispatch in Orders <ArrowRight className="h-4 w-4" /></Link> : null}
+                        {packQueue.length > 1 ? <Button variant="secondary" onClick={() => selectNextOrder('packing')}>Next order</Button> : null}
                       </div>
                     </div>
                   ) : null}

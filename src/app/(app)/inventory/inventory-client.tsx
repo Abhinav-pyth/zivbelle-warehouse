@@ -3,13 +3,14 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRightLeft, ChevronDown, ChevronRight, ClipboardList, PackageMinus, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowRightLeft, ChevronDown, ChevronRight, ClipboardList, PackageMinus, Plus, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
@@ -83,35 +84,28 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
         actions={<Link href="/stock-in" className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-neutral-800"><Plus className="h-4 w-4" /> Receive stock</Link>}
       />
 
-      <Card className="mb-4">
-        <CardContent className="flex flex-col gap-3 px-4 py-3.5">
-          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
-            <div className="relative min-w-[220px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search SKU, barcode, product or location" className="pl-9" aria-label="Search inventory" />
-            </div>
-            <Select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); navigate(1, { categoryId: e.target.value }); }} className="w-[150px]" aria-label="Filter by category">
-              <option value="">All categories</option>
-              {meta.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-            <Select value={colourId} onChange={(e) => { setColourId(e.target.value); navigate(1, { colourId: e.target.value }); }} className="w-[150px]" aria-label="Filter by colour">
-              <option value="">All colours</option>
-              {meta.colours.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-            <div className="inline-flex rounded-lg border border-neutral-200 bg-white p-0.5" role="group" aria-label="Stock filter">
-              {([['', 'All'], ['low', 'Low stock'], ['out', 'Out of stock']] as const).map(([val, label]) => (
-                <button key={val} type="button" onClick={() => { setFilter(val); navigate(1, { filter: val }); }} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold transition-colors', filter === val ? 'bg-ink text-white' : 'text-neutral-700 hover:bg-neutral-100')} aria-pressed={filter === val}>{label}</button>
-              ))}
-            </div>
-            <Button type="submit" variant="secondary">Search</Button>
-            {search || filter || categoryId || colourId ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setFilter(''); setCategoryId(''); setColourId(''); router.push('/inventory'); }}>Clear</Button> : null}
-          </form>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setGroupByProduct((g) => !g)}>{groupByProduct ? 'Flat list' : 'Group by product'}</Button>
-            {canCount ? <Button variant="outline" onClick={() => setCountOpen(true)}><ClipboardList /> New stock count</Button> : null}
-          </div>
-        </CardContent>
-      </Card>
+      <FilterBar onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
+        <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search SKU, barcode, product or location" aria-label="Search inventory" />
+        <Select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); navigate(1, { categoryId: e.target.value }); }} className="w-[150px]" aria-label="Filter by category">
+          <option value="">All categories</option>
+          {meta.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+        <Select value={colourId} onChange={(e) => { setColourId(e.target.value); navigate(1, { colourId: e.target.value }); }} className="w-[150px]" aria-label="Filter by colour">
+          <option value="">All colours</option>
+          {meta.colours.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+        <div className="inline-flex rounded-lg border border-neutral-200 bg-white p-0.5" role="group" aria-label="Stock filter">
+          {([['', 'All'], ['low', 'Low stock'], ['out', 'Out of stock']] as const).map(([val, label]) => (
+            <button key={val} type="button" onClick={() => { setFilter(val); navigate(1, { filter: val }); }} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold transition-colors', filter === val ? 'bg-ink text-white' : 'text-neutral-700 hover:bg-neutral-100')} aria-pressed={filter === val}>{label}</button>
+          ))}
+        </div>
+        <Button type="submit" variant="secondary">Search</Button>
+        {search || filter || categoryId || colourId ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); setFilter(''); setCategoryId(''); setColourId(''); router.push('/inventory'); }}>Clear</Button> : null}
+        <div className="ml-auto flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => setGroupByProduct((g) => !g)}>{groupByProduct ? 'Flat list' : 'Group by product'}</Button>
+          {canCount ? <Button type="button" variant="outline" size="sm" onClick={() => setCountOpen(true)}><ClipboardList /> New stock count</Button> : null}
+        </div>
+      </FilterBar>
 
       <div className="table-wrap">
         {initial.items.length === 0 ? (
@@ -177,7 +171,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                             {canStockOut ? <Button size="sm" variant="ghost" onClick={() => setStockOut(v)}><PackageMinus /> Stock out</Button> : null}
                             {canAdjust ? <Button size="sm" variant="ghost" onClick={() => setAdjust(v)}><SlidersHorizontal /> Adjust</Button> : null}
                             {canTransfer ? <Button size="sm" variant="ghost" onClick={() => setTransfer(v)}><ArrowRightLeft /> Transfer</Button> : null}
-                            <Link href="/stock-in" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title="Receive stock"><Plus className="h-3.5 w-3.5" /> Receive</Link>
+                            <Link href={`/stock-in?sku=${encodeURIComponent(v.sku)}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title={`Receive ${v.sku}`}><Plus className="h-3.5 w-3.5" /> Receive</Link>
                             {!canStockOut && !canAdjust ? <span className="text-xs text-neutral-400">View only</span> : null}
                           </div>
                         </td>
@@ -227,7 +221,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                       {canStockOut ? <Button size="sm" variant="ghost" onClick={() => setStockOut(v)}><PackageMinus /> Stock out</Button> : null}
                       {canAdjust ? <Button size="sm" variant="ghost" onClick={() => setAdjust(v)}><SlidersHorizontal /> Adjust</Button> : null}
                       {canTransfer ? <Button size="sm" variant="ghost" onClick={() => setTransfer(v)}><ArrowRightLeft /> Transfer</Button> : null}
-                      <Link href="/stock-in" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title="Receive stock"><Plus className="h-3.5 w-3.5" /> Receive</Link>
+                      <Link href={`/stock-in?sku=${encodeURIComponent(v.sku)}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100" title={`Receive ${v.sku}`}><Plus className="h-3.5 w-3.5" /> Receive</Link>
                       {!canStockOut && !canAdjust ? <span className="text-xs text-neutral-400">View only</span> : null}
                     </div>
                   </td>

@@ -10,9 +10,11 @@ import { Badge, statusVariant } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
+import { scanTone } from '@/lib/scan-feedback';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
 
@@ -63,21 +65,14 @@ export function ReturnsClient({ initial, perms }: { initial: { items: ReturnRow[
       <PageHeader title="Returns" description="RETURN REQUESTED → RECEIVED → INSPECTED → RESTOCKED / DAMAGED / REJECTED. Stock is never added back until inspection is complete and a manager or administrator approves it."
         actions={perms.create ? <Button onClick={() => setCreateOpen(true)}><Plus /> New return request</Button> : null} />
 
-      <Card className="mb-4">
-        <CardContent className="px-4 py-3.5">
-          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); navigate(); }}>
-            <div className="relative min-w-[220px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-              <Input value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} placeholder="Search return no, order no, customer name or phone" className="pl-9" aria-label="Search returns" />
-            </div>
-            <Select value={filters.status} onChange={(e) => { const f = { ...filters, status: e.target.value }; setFilters(f); navigate(f); }} className="w-[170px]" aria-label="Filter by return status">
-              <option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </Select>
-            <Button type="submit" variant="secondary">Apply</Button>
-            {filters.search || filters.status ? <Button type="button" variant="ghost" onClick={() => { const f = { status: '', search: '' }; setFilters(f); navigate(f); }}>Clear</Button> : null}
-          </form>
-        </CardContent>
-      </Card>
+      <FilterBar onSubmit={(e) => { e.preventDefault(); navigate(); }}>
+        <SearchInput value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} placeholder="Search return no, order no, customer name or phone" aria-label="Search returns" />
+        <Select value={filters.status} onChange={(e) => { const f = { ...filters, status: e.target.value }; setFilters(f); navigate(f); }} className="w-[170px]" aria-label="Filter by return status">
+          <option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+        </Select>
+        <Button type="submit" variant="secondary">Apply</Button>
+        {filters.search || filters.status ? <Button type="button" variant="ghost" onClick={() => { const f = { status: '', search: '' }; setFilters(f); navigate(f); }}>Clear</Button> : null}
+      </FilterBar>
 
       <div className="table-wrap">
         {initial.items.length === 0 ? (
@@ -149,11 +144,12 @@ function ReturnDetailDialog({ ret: initialRet, perms, onClose, onUpdated }: { re
     setBusy('scan'); setScan(''); setLastCode(code);
     try {
       const res = await apiFetch<{ return: ReturnRow; message: string }>(`/api/returns/${ret.id}/receive`, { method: 'POST', json: { sku: code, quantity: 1 } });
+      scanTone('success');
       apply(res.return, res.message, 'success', res.return.status === 'RECEIVED' ? 'All return items received' : 'Return item received');
     } catch (err) {
       const apiCode = err instanceof ClientApiError ? err.code : '';
+      scanTone('error');
       setFeedback({ tone: 'error', title: apiCode === 'WRONG_SKU' ? 'WRONG PRODUCT SCANNED' : 'Scan not accepted', message: err instanceof Error ? err.message : 'Could not receive item.' });
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) { try { navigator.vibrate(150); } catch { /* not supported */ } }
     } finally { busyRef.current = false; setBusy(null); scanRef.current?.focus(); }
   }
 

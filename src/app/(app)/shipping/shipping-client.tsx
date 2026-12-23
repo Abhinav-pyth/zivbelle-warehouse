@@ -2,16 +2,17 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { Download, ExternalLink, FileUp, Printer, Search, Truck, Upload } from 'lucide-react';
+import { Download, ExternalLink, FileUp, Printer, Truck, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, apiUpload } from '@/lib/client';
-import { formatDate } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
 
@@ -67,6 +68,11 @@ export function ShippingClient({ initial, providers, canUpload }: { initial: { i
     return true;
   });
 
+  const readyForAwb = React.useMemo(
+    () => initial.orders.filter((o) => ['PICKED', 'PACKING', 'PACKED'].includes(o.status) && !o.awbNumber),
+    [initial.orders],
+  );
+
   const SortTh = useSortHeader(sortKey, sortDir, toggle);
   const FilterTh = useFilterHeader(colFilters, setColFilters);
 
@@ -87,6 +93,19 @@ export function ShippingClient({ initial, providers, canUpload }: { initial: { i
                 <form onSubmit={saveDetails} className="space-y-3.5">
                   {error ? <Alert variant="error">{error}</Alert> : null}
                   <Field label="Order" htmlFor="ship-order"><Select id="ship-order" required value={orderId} onChange={(e) => chooseOrder(e.target.value)}><option value="">Select an order…</option>{initial.orders.map((o) => <option key={o.id} value={o.id}>{o.orderNumber} · {o.customer.name} · {o.channel.name} · {o.status}{o.externalOrderId ? ` · ${o.externalOrderId}` : ''}</option>)}</Select></Field>
+                  {readyForAwb.length > 0 ? (
+                    <div>
+                      <p className="field-label">Ready for AWB ({readyForAwb.length})</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {readyForAwb.slice(0, 6).map((o) => (
+                          <button key={o.id} type="button" onClick={() => chooseOrder(o.id)} className={cn('rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors', orderId === o.id ? 'border-ink bg-ink text-white' : 'border-neutral-300 bg-white text-neutral-700 hover:border-neutral-500')}>
+                            {o.orderNumber} · {o.customer.name}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-[11px] text-neutral-500">Packed or picked orders without an AWB.{readyForAwb.length > 6 ? ` Showing 6 of ${readyForAwb.length}; use the Order list for others.` : ''}</p>
+                    </div>
+                  ) : null}
                   <Field label="Courier name" htmlFor="ship-courier"><Input id="ship-courier" required value={courier} onChange={(e) => setCourier(e.target.value)} placeholder="Delhivery, Blue Dart, India Post…" /></Field>
                   <Field label="AWB / tracking number" htmlFor="ship-awb" hint="Copy this exactly from the courier manifest or label."><Input id="ship-awb" required value={awb} onChange={(e) => setAwb(e.target.value)} placeholder="As issued by the courier" className="font-mono" /></Field>
                   <Button type="submit" className="w-full" loading={saving}><Truck /> Save shipment details</Button>
@@ -111,14 +130,9 @@ export function ShippingClient({ initial, providers, canUpload }: { initial: { i
         </div>
 
         <div className="min-w-0">
-          <Card className="mb-4">
-            <CardContent className="px-4 py-3.5">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter shipments by AWB, courier, order number or customer" className="pl-9" aria-label="Search shipments" />
-              </div>
-            </CardContent>
-          </Card>
+          <FilterBar onSubmit={(e) => e.preventDefault()}>
+            <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter shipments by AWB, courier, order number or customer" aria-label="Search shipments" />
+          </FilterBar>
 
           <div className="table-wrap">
             {rows.length === 0 ? (

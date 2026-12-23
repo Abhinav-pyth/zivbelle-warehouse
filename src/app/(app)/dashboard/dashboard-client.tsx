@@ -5,14 +5,14 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  AlertTriangle, Boxes, CalendarDays, Check, ClipboardCheck, Layers, Package, PackageCheck, PackageX,
-  RotateCcw, ShoppingCart, Truck, Warehouse,
+  AlertTriangle, Boxes, CalendarDays, Check, ClipboardCheck, Layers, Package, PackageCheck, PackagePlus, PackageX,
+  RotateCcw, ScanLine, ShoppingCart, Truck, Warehouse,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/form';
-import { Alert, EmptyState } from '@/components/ui/feedback';
+import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import type { DashboardData } from '@/lib/dashboard';
@@ -52,13 +52,23 @@ function StatCard({ label, value, hint, icon: Icon, href, tone = 'default' }: { 
   );
 }
 
-export function DashboardClient({ user, data, denied, announcement, includeFinancial = false }: { user: { name: string; roleName: string; role?: string }; data: DashboardData; denied?: boolean; announcement?: string; includeFinancial?: boolean }) {
+export function DashboardClient({ user, data, denied, announcement, includeFinancial = false, permissions = [] }: { user: { name: string; roleName: string; role?: string }; data: DashboardData; denied?: boolean; announcement?: string; includeFinancial?: boolean; permissions?: string[] }) {
   const router = useRouter();
   const { toast } = useToast();
   const [from, setFrom] = React.useState(data.range.from);
   const [to, setTo] = React.useState(data.range.to);
   const [busy, setBusy] = React.useState(false);
   const m = data.metrics;
+  type QuickAction = { href: string; label: string; hint: string; icon: React.ComponentType<{ className?: string }> };
+  const quickActions: QuickAction[] = [];
+  if (permissions.includes('orders.write')) quickActions.push({ href: '/orders', label: 'New order', hint: 'Create or import an order', icon: ShoppingCart });
+  if (permissions.includes('orders.pick')) quickActions.push({ href: '/picking', label: 'Picking', hint: 'Scan and pick items', icon: ClipboardCheck });
+  if (permissions.includes('orders.pack')) quickActions.push({ href: '/picking?tab=packing', label: 'Packing', hint: 'Verify packed items', icon: PackageCheck });
+  if (permissions.includes('inventory.receive')) quickActions.push({ href: '/stock-in', label: 'Receive stock', hint: 'Record a purchase', icon: PackagePlus });
+  if (permissions.includes('orders.dispatch')) quickActions.push({ href: '/shipping', label: 'Shipping labels', hint: 'Courier and AWB', icon: Truck });
+  if (permissions.includes('returns.inspect') || permissions.includes('returns.receive')) quickActions.push({ href: '/returns', label: 'Returns', hint: 'Receive and inspect', icon: RotateCcw });
+  if (permissions.includes('inventory.count') || permissions.includes('orders.pick')) quickActions.push({ href: '/scanner', label: 'Barcode scanner', hint: 'Lookup, count and scan modes', icon: ScanLine });
+  if (permissions.includes('reports.financial')) quickActions.push({ href: '/invoices', label: 'Sales invoices', hint: 'Billing and payments', icon: Layers });
 
   function applyRange(f: string, t: string) {
     setBusy(true);
@@ -86,43 +96,40 @@ export function DashboardClient({ user, data, denied, announcement, includeFinan
 
   return (
     <div className="relative">
-      <div data-tour="dashboard-header" className="relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-900 to-violet-900 p-6 text-white shadow-[0_20px_60px_rgba(30,41,59,0.35)] sm:p-8">
-        <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-indigo-400/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-violet-400/20 blur-3xl" />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="text-sm font-medium text-indigo-200/90">Welcome back</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">Good to see you, {user.name.split(' ')[0]}</h1>
-            <p className="mt-2 max-w-xl text-sm text-indigo-100/80">Live warehouse position, today&apos;s workload and stock movement trends.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {user.role === 'ADMIN' ? <>
-              <Link href="/reports"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Reports</Button></Link>
-              <Link href="/inventory"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Inventory</Button></Link>
-              <Link href="/orders"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Orders</Button></Link>
-              <Link href="/settings"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Settings</Button></Link>
-            </> : null}
-            {user.role === 'WAREHOUSE_MANAGER' ? <>
-              <Link href="/stock-in"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Receive stock</Button></Link>
-              <Link href="/inventory"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Inventory</Button></Link>
-              <Link href="/orders"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Pending orders</Button></Link>
-              <Link href="/returns"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Returns</Button></Link>
-              <Link href="/shipping"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Dispatch</Button></Link>
-            </> : null}
-            {user.role === 'WAREHOUSE_STAFF' ? <>
-              <Link href="/scanner"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Scan barcode</Button></Link>
-              <Link href="/stock-in"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Receive stock</Button></Link>
-              <Link href="/picking"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Picking & packing</Button></Link>
-              <Link href="/inventory"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Inventory</Button></Link>
-            </> : null}
-            {user.role === 'ACCOUNTANT' ? <>
-              <Link href="/invoices"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Sales invoices</Button></Link>
-              <Link href="/gst-invoices"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">GST documents</Button></Link>
-              <Link href="/accounts"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Accounts</Button></Link>
-              <Link href="/reports"><Button size="sm" variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-white/20">Reports</Button></Link>
-            </> : null}
-          </div>
-        </div>
+      <div data-tour="dashboard-header">
+        <PageHeader
+          title={`Welcome back, ${user.name.split(' ')[0]}`}
+          description={`Live warehouse position, today's workload and stock movement trends. Signed in as ${user.roleName}.`}
+          actions={
+            <>
+              {user.role === 'ADMIN' ? <>
+                <Link href="/reports" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Reports</Link>
+                <Link href="/inventory" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Inventory</Link>
+                <Link href="/orders" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Orders</Link>
+                <Link href="/settings" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Settings</Link>
+              </> : null}
+              {user.role === 'WAREHOUSE_MANAGER' ? <>
+                <Link href="/stock-in" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Receive stock</Link>
+                <Link href="/inventory" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Inventory</Link>
+                <Link href="/orders" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Pending orders</Link>
+                <Link href="/returns" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Returns</Link>
+                <Link href="/shipping" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Dispatch</Link>
+              </> : null}
+              {user.role === 'WAREHOUSE_STAFF' ? <>
+                <Link href="/scanner" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Scan barcode</Link>
+                <Link href="/stock-in" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Receive stock</Link>
+                <Link href="/picking" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Picking & packing</Link>
+                <Link href="/inventory" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Inventory</Link>
+              </> : null}
+              {user.role === 'ACCOUNTANT' ? <>
+                <Link href="/invoices" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Sales invoices</Link>
+                <Link href="/gst-invoices" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>GST documents</Link>
+                <Link href="/accounts" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Accounts</Link>
+                <Link href="/reports" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Reports</Link>
+              </> : null}
+            </>
+          }
+        />
       </div>
 
       {denied ? <Alert variant="warning" className="mb-5" title="Access denied">Your role does not allow that page. You were returned to the dashboard.</Alert> : null}
@@ -132,12 +139,26 @@ export function DashboardClient({ user, data, denied, announcement, includeFinan
         <div className="mb-5 overflow-hidden rounded-2xl border border-amber-200/60 bg-gradient-to-r from-amber-50 to-orange-50 p-4 shadow-sm">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-amber-900">
             <span className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" /> Needs attention</span>
-            {data.metrics.followUpsDueToday > 0 ? <span><strong>{data.metrics.followUpsDueToday}</strong> customer follow-up(s) are due today or overdue.</span> : null}
-            {data.lowStockItems.length > 0 ? <span><strong>{data.lowStockItems.length}</strong> low-stock SKU(s) need a reorder.</span> : null}
-            {data.stuckOrders.length > 0 ? <span><strong>{data.stuckOrders.length}</strong> order(s) are stuck and need action.</span> : null}
+            {data.metrics.followUpsDueToday > 0 ? <Link href="/customers" className="hover:underline"><strong>{data.metrics.followUpsDueToday}</strong> customer follow-up(s) are due today or overdue.</Link> : null}
+            {data.lowStockItems.length > 0 ? <Link href="/inventory?filter=low" className="hover:underline"><strong>{data.lowStockItems.length}</strong> low-stock SKU(s) need a reorder.</Link> : null}
+            {data.stuckOrders.length > 0 ? <Link href="/picking" className="hover:underline"><strong>{data.stuckOrders.length}</strong> order(s) are stuck and need action.</Link> : null}
             <a href="#alerts" className="font-semibold underline underline-offset-2">Open alerts</a>
           </div>
         </div>
+      ) : null}
+
+      {quickActions.length > 0 ? (
+        <section aria-label="Quick actions" className="mb-5">
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">Quick actions</h2>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+            {quickActions.map((a) => (
+              <Link key={a.label} href={a.href} className="group flex items-center gap-3 rounded-xl border border-neutral-200/80 bg-white/80 px-3.5 py-3 shadow-sm transition-colors hover:border-ink hover:bg-white">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-ink group-hover:bg-ink group-hover:text-white"><a.icon className="h-4 w-4" /></span>
+                <span className="min-w-0"><span className="block truncate text-sm font-semibold text-ink">{a.label}</span><span className="block truncate text-xs text-neutral-500">{a.hint}</span></span>
+              </Link>
+            ))}
+          </div>
+        </section>
       ) : null}
 
       <div className="mb-5 rounded-2xl border border-neutral-200/70 bg-white/70 p-4 shadow-[0_8px_30px_rgba(15,23,42,0.05)] backdrop-blur-md">
@@ -232,7 +253,7 @@ export function DashboardClient({ user, data, denied, announcement, includeFinan
             {data.lowStockItems.length === 0 ? <EmptyState title="No low-stock SKUs" /> : (
               <div className="overflow-x-auto rounded-xl border border-neutral-200">
                 <table className="data-table w-full table-fixed">
-                  <thead><tr><th className="w-[18%]">SKU</th><th className="w-[16%]">Product</th><th className="w-[16%]">Variant</th><th className="w-[10%] text-right">On hand</th><th className="w-[10%] text-right">Reserved</th><th className="w-[10%] text-right">Available</th><th className="w-[10%] text-right">Reorder</th><th className="w-[10%] text-right">Suggest</th></tr></thead>
+                  <thead><tr><th className="w-[16%]">SKU</th><th className="w-[14%]">Product</th><th className="w-[14%]">Variant</th><th className="w-[9%] text-right">On hand</th><th className="w-[9%] text-right">Reserved</th><th className="w-[9%] text-right">Available</th><th className="w-[9%] text-right">Reorder</th><th className="w-[9%] text-right">Suggest</th><th className="w-[11%] text-right">Action</th></tr></thead>
                   <tbody>
                     {data.lowStockItems.map((row) => (
                       <tr key={row.variantId}>
@@ -244,6 +265,7 @@ export function DashboardClient({ user, data, denied, announcement, includeFinan
                         <td className="text-right tabular-nums font-semibold">{row.available}</td>
                         <td className="text-right tabular-nums">{row.reorderLevel}</td>
                         <td className="text-right tabular-nums font-semibold">{row.suggestedReorder}</td>
+                        <td className="text-right"><Link href={`/stock-in?sku=${encodeURIComponent(row.sku)}`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>Receive</Link></td>
                       </tr>
                     ))}
                   </tbody>

@@ -4,13 +4,13 @@ import * as React from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Ban, CheckCircle2, Eye, FileText, PackageCheck, Plus, Search, Truck, Upload } from 'lucide-react';
+import { Ban, CheckCircle2, Eye, FileText, PackageCheck, Plus, Truck, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select } from '@/components/ui/form';
+import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader, Spinner } from '@/components/ui/feedback';
+import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -40,7 +40,7 @@ const OrdersImportDialog = dynamic(() => import('./orders-import-dialog').then((
 const STATUSES = ['NEW', 'CONFIRMED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
 const FLOW = ['NEW', 'CONFIRMED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'SHIPPED', 'DELIVERED'];
 
-export function OrdersClient({ initial, channels, bankAccounts, perms }: { initial: ListData; channels: ChannelOpt[]; bankAccounts: BankOpt[]; perms: Perms }) {
+export function OrdersClient({ initial, channels, bankAccounts, perms, initialOrderId = '' }: { initial: ListData; channels: ChannelOpt[]; bankAccounts: BankOpt[]; perms: Perms; initialOrderId?: string }) {
   const router = useRouter();
   const { toast } = useToast();
   const [filters, setFilters] = React.useState<Filters>(initial.filters);
@@ -64,6 +64,15 @@ export function OrdersClient({ initial, channels, bankAccounts, perms }: { initi
       setDetail(res.order);
     } catch (err) { toast(err instanceof Error ? err.message : 'Could not load order.', 'error'); setDetailId(null); } finally { setDetailLoading(false); }
   }
+
+  const initialOpenRef = React.useRef(false);
+  React.useEffect(() => {
+    if (initialOpenRef.current || !initialOrderId) return;
+    initialOpenRef.current = true;
+    void openOrder(initialOrderId);
+    // Open the linked order once when the page loads with ?id=.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialOrderId]);
 
   const pages = Math.max(1, Math.ceil(initial.total / initial.pageSize));
   const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
@@ -96,26 +105,19 @@ export function OrdersClient({ initial, channels, bankAccounts, perms }: { initi
         }
       />
 
-      <Card className="mb-4">
-        <CardContent className="px-4 py-3.5">
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
-            <div className="relative min-w-[210px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-              <Input value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} placeholder="Order no, marketplace order ID, AWB, customer name or phone" className="pl-9" aria-label="Search orders" />
-            </div>
-            <Select value={filters.status} onChange={(e) => { const f = { ...filters, status: e.target.value }; setFilters(f); navigate(1, f); }} className="w-[150px]" aria-label="Filter by status">
-              <option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </Select>
-            <Select value={filters.channelId} onChange={(e) => { const f = { ...filters, channelId: e.target.value }; setFilters(f); navigate(1, f); }} className="w-[150px]" aria-label="Filter by channel">
-              <option value="">All channels</option>{channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-            <div><label htmlFor="ord-from" className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-neutral-500">From</label><Input id="ord-from" type="date" value={filters.from} onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))} className="h-10 w-[140px]" /></div>
-            <div><label htmlFor="ord-to" className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-neutral-500">To</label><Input id="ord-to" type="date" value={filters.to} onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value }))} className="h-10 w-[140px]" /></div>
-            <Button type="submit" variant="secondary">Apply</Button>
-            {Object.values(filters).some(Boolean) ? <Button type="button" variant="ghost" onClick={() => { const f = { search: '', status: '', channelId: '', from: '', to: '' }; setFilters(f); navigate(1, f); }}>Clear</Button> : null}
-          </form>
-        </CardContent>
-      </Card>
+      <FilterBar onSubmit={(e) => { e.preventDefault(); navigate(1); }}>
+        <SearchInput value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} placeholder="Order no, marketplace order ID, AWB, customer name or phone" aria-label="Search orders" />
+        <Select value={filters.status} onChange={(e) => { const f = { ...filters, status: e.target.value }; setFilters(f); navigate(1, f); }} className="w-[150px]" aria-label="Filter by status">
+          <option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+        </Select>
+        <Select value={filters.channelId} onChange={(e) => { const f = { ...filters, channelId: e.target.value }; setFilters(f); navigate(1, f); }} className="w-[150px]" aria-label="Filter by channel">
+          <option value="">All channels</option>{channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+        <Field label="From" htmlFor="ord-from" className="w-[150px]"><Input id="ord-from" type="date" value={filters.from} onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))} /></Field>
+        <Field label="To" htmlFor="ord-to" className="w-[150px]"><Input id="ord-to" type="date" value={filters.to} onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value }))} /></Field>
+        <Button type="submit" variant="secondary">Apply</Button>
+        {Object.values(filters).some(Boolean) ? <Button type="button" variant="ghost" onClick={() => { const f = { search: '', status: '', channelId: '', from: '', to: '' }; setFilters(f); navigate(1, f); }}>Clear</Button> : null}
+      </FilterBar>
 
       <div className="table-wrap">
         {initial.items.length === 0 ? (
@@ -155,7 +157,7 @@ export function OrdersClient({ initial, channels, bankAccounts, perms }: { initi
           onUpdated={(order, message) => { setDetail(order); if (message) toast(message, 'success'); router.refresh(); }}
         />
       ) : null}
-      {newOpen ? <NewOrderDialog channels={channels} onClose={() => setNewOpen(false)} onCreated={(msg) => { toast(msg, 'success'); setNewOpen(false); router.refresh(); }} /> : null}
+      {newOpen ? <NewOrderDialog channels={channels} canReserve={perms.reserve} onClose={() => setNewOpen(false)} onCreated={(msg) => { toast(msg, 'success'); setNewOpen(false); router.refresh(); }} /> : null}
       <OrdersImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImported={() => router.refresh()} />
     </div>
   );
@@ -435,7 +437,7 @@ let orderLineKey = 0;
 interface OrderLine { key: number; sku: string; quantity: string; unitPrice: string }
 const newOrderLine = (): OrderLine => ({ key: ++orderLineKey, sku: '', quantity: '1', unitPrice: '' });
 
-function NewOrderDialog({ channels, onClose, onCreated }: { channels: ChannelOpt[]; onClose: () => void; onCreated: (message: string) => void }) {
+function NewOrderDialog({ channels, canReserve, onClose, onCreated }: { channels: ChannelOpt[]; canReserve: boolean; onClose: () => void; onCreated: (message: string) => void }) {
   const [channelCode, setChannelCode] = React.useState('WEBSITE');
   const [externalOrderId, setExternalOrderId] = React.useState('');
   const [orderDate, setOrderDate] = React.useState(() => new Date().toISOString().slice(0, 10));
@@ -448,6 +450,7 @@ function NewOrderDialog({ channels, onClose, onCreated }: { channels: ChannelOpt
   const [notes, setNotes] = React.useState('');
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [reserveNow, setReserveNow] = React.useState(canReserve);
   const [knownVariants, setKnownVariants] = React.useState<Record<string, VariantOpt>>({});
   const [suggestions, setSuggestions] = React.useState<VariantOpt[]>([]);
   const [skuQuery, setSkuQuery] = React.useState('');
@@ -557,12 +560,21 @@ function NewOrderDialog({ channels, onClose, onCreated }: { channels: ChannelOpt
           shippingCharges: Number(shipping) || 0, discount: Number(discount) || 0, notes: notes || null,
         },
       });
-      onCreated(`Order ${res.order.orderNumber} created for ${res.order.customer.name}. Reserve stock before picking.`);
+      let message = `Order ${res.order.orderNumber} created for ${res.order.customer.name}. Reserve stock before picking.`;
+      if (reserveNow && canReserve) {
+        try {
+          const reserved = await apiFetch<{ order: OrderRow; message: string }>(`/api/orders/${res.order.id}/reserve`, { method: 'POST', json: {} });
+          message = `Order ${res.order.orderNumber} created. ${reserved.message}`;
+        } catch (err) {
+          message = `Order ${res.order.orderNumber} created, but stock was not reserved: ${err instanceof Error ? err.message : 'Reserve failed.'} Reserve it from the Orders list.`;
+        }
+      }
+      onCreated(message);
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not create order.'); } finally { setBusy(false); }
   }
 
   return (
-    <Dialog open onClose={onClose} title="New order" description="Manual order entry for the website or a marketplace. The order starts as NEW and does not reserve stock until you reserve it." size="xl">
+    <Dialog open onClose={onClose} title="New order" description="Manual order entry for the website or a marketplace. Save time with Reserve stock right after creating, or reserve it later from the Orders list." size="xl">
       <form onSubmit={submit} className="space-y-5">
         {error ? <Alert variant="error">{error}</Alert> : null}
         <div className="grid gap-4 sm:grid-cols-4">
@@ -612,7 +624,10 @@ function NewOrderDialog({ channels, onClose, onCreated }: { channels: ChannelOpt
           <Field label="Notes (optional)" htmlFor="no-notes" className="sm:col-span-2"><Input id="no-notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         </div>
         <div className="flex flex-col gap-2 rounded-xl bg-neutral-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-neutral-600">Subtotal {formatCurrency(subtotal)} · Total <strong className="text-ink">{formatCurrency(Math.max(0, total))}</strong></p>
+          <div>
+            <p className="text-sm text-neutral-600">Subtotal {formatCurrency(subtotal)} · Total <strong className="text-ink">{formatCurrency(Math.max(0, total))}</strong></p>
+            {canReserve ? <label className="mt-1.5 flex items-center gap-2 text-sm text-neutral-700"><Checkbox checked={reserveNow} onChange={(e) => setReserveNow(e.target.checked)} /> Reserve stock right after creating</label> : null}
+          </div>
           <div className="flex gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}><Plus /> Create order</Button></div>
         </div>
       </form>

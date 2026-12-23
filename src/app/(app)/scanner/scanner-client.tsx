@@ -11,10 +11,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
 import { Field, Input, Select } from '@/components/ui/form';
-import { Spinner } from '@/components/ui/feedback';
+import { Alert, PageHeader, Spinner } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatCurrency } from '@/lib/utils';
+import { scanTone } from '@/lib/scan-feedback';
 
 const CameraScannerDialog = dynamic(() => import('@/components/scanner/camera-scanner-dialog').then((m) => m.CameraScannerDialog), {
   ssr: false,
@@ -55,6 +56,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
   const [mode, setMode] = React.useState<Mode>('LOOKUP');
   const [code, setCode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [flushing, setFlushing] = React.useState(false);
   const [cameraOpen, setCameraOpen] = React.useState(false);
   const autoOpenedCameraRef = React.useRef(false);
   React.useEffect(() => {
@@ -101,12 +103,19 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
   }, [queuedScans]);
 
   const flushQueuedScans = React.useCallback(async () => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (queuedScans.length === 0) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast('Still offline. Connect to the network, then send the queued scans.', 'warning');
+      return;
+    }
+    setFlushing(true);
     let remaining = [...queuedScans];
+    let sent = 0;
     for (const item of queuedScans) {
       try {
         await apiFetch(item.endpoint, { method: 'POST', json: item.body });
         remaining = remaining.filter((x) => x.id !== item.id);
+        sent += 1;
         setQueuedScans(remaining);
       } catch (err) {
         const rawMessage = err instanceof Error ? err.message : 'The queued scan could not be sent.';
@@ -116,7 +125,10 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
         setQueuedScans(remaining);
       }
     }
-  }, [queuedScans]);
+    setFlushing(false);
+    if (sent > 0) toast(`${sent} queued scan${sent === 1 ? '' : 's'} sent.`, 'success');
+    else if (remaining.length > 0) toast('The network is not ready. Queued scans are still saved on this device.', 'warning');
+  }, [queuedScans, toast]);
 
   React.useEffect(() => {
     const handler = () => { void flushQueuedScans(); };
@@ -289,10 +301,11 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
         };
         nextVariant = null;
       }
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) { try { navigator.vibrate(isWrongSku ? [120, 60, 120] : 160); } catch { /* not supported */ } }
     } finally {
       setVariant(nextVariant);
       setFeedback(fb);
+      if (fb.tone === 'success') scanTone('success');
+      else if (fb.tone === 'error') scanTone('error');
       busyRef.current = false; setBusy(false);
       if (!cameraOpenRef.current) refocus();
       const nextQueued = scanQueueRef.current.shift();
@@ -313,10 +326,10 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
 
   return (
     <div onMouseDown={(e) => { const el = e.target as HTMLElement; if (!el.closest('input,select,textarea,button,a,[role="button"],video')) refocus(); }}>
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Barcode Scanner</h1>
-        <p className="mt-1 max-w-3xl text-sm text-neutral-500">Use a USB keyboard-wedge scanner (including 2D scanners) or the camera. The scan box stays ready for the next scan — no clicking needed between scans.</p>
-      </div>
+      <PageHeader
+        title="Barcode Scanner"
+        description="Use a USB keyboard-wedge scanner (including 2D scanners) or the camera. The scan box stays ready for the next scan - no clicking needed between scans."
+      />
 
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-4 sm:overflow-visible xl:grid-cols-7" role="tablist" aria-label="Scan mode">
         {MODES.map((m) => {
@@ -443,6 +456,14 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
 
           <Card className="border-ink/20">
             <CardContent className="px-4 py-4">
+              {queuedScans.length > 0 ? (
+                <Alert variant="warning" className="mb-3" title="Scans waiting to send">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{queuedScans.length} scan{queuedScans.length === 1 ? '' : 's'} saved on this device. They send automatically when the network returns.</span>
+                    <Button type="button" size="sm" variant="secondary" loading={flushing} onClick={() => void flushQueuedScans()}>Send now</Button>
+                  </div>
+                </Alert>
+              ) : null}
               <label htmlFor="scan-input" className="field-label">Scan barcode or enter SKU</label>
               <form onSubmit={(e) => { e.preventDefault(); void processCode(code); }} className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
@@ -458,11 +479,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                 <span className="inline-flex items-center gap-1.5">{busy ? <Spinner className="h-3.5 w-3.5" /> : <span className="h-2 w-2 rounded-full bg-emerald-500" />}{busy ? 'Processing scan…' : 'Ready for next scan'}</span>
                 {lastScanned ? <span>Last scanned: <span className="font-mono font-semibold text-neutral-700">{lastScanned}</span></span> : null}
                 <span>{scanCount} processed this session</span>
-                {queuedScans.length > 0 ? (
-                  <button type="button" onClick={() => void flushQueuedScans()} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100">
-                    {queuedScans.length} queued scan{queuedScans.length === 1 ? '' : 's'} · retry now
-                  </button>
-                ) : null}
+                {queuedScans.length > 0 ? <span className="font-semibold text-amber-800">{queuedScans.length} waiting to send</span> : null}
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-neutral-500">USB scanner tip: keep this box focused. A scanner sends the code and Enter automatically. Duplicate scans of the same code within 0.25 seconds are ignored.</p>
             </CardContent>

@@ -20,14 +20,18 @@ interface Line { key: number; sku: string; quantity: string; unitCost: string }
 let lineKey = 0;
 const newLine = (): Line => ({ key: ++lineKey, sku: '', quantity: '1', unitCost: '' });
 
-export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, bankAccounts = [] }: { suppliers: SupplierOpt[]; variants: VariantOpt[]; recent: { rows: PurchaseRow[]; today: string }; canRecordExpense?: boolean; bankAccounts?: { id: string; label: string }[] }) {
+export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, bankAccounts = [], initialSku = '' }: { suppliers: SupplierOpt[]; variants: VariantOpt[]; recent: { rows: PurchaseRow[]; today: string }; canRecordExpense?: boolean; bankAccounts?: { id: string; label: string }[]; initialSku?: string }) {
   const router = useRouter();
   const { toast } = useToast();
   const [supplierId, setSupplierId] = React.useState('');
   const [invoiceNumber, setInvoiceNumber] = React.useState('');
   const [purchaseDate, setPurchaseDate] = React.useState(recent.today);
   const [notes, setNotes] = React.useState('');
-  const [lines, setLines] = React.useState<Line[]>([newLine()]);
+  const [lines, setLines] = React.useState<Line[]>(() => {
+    if (!initialSku) return [newLine()];
+    const match = variants.find((v) => v.sku.toUpperCase() === initialSku.toUpperCase());
+    return [{ key: ++lineKey, sku: initialSku, quantity: '1', unitCost: match ? String(match.costPrice) : '' }];
+  });
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [lastResult, setLastResult] = React.useState<{ purchaseNumber: string; units: number; total: number; expenseRecorded: boolean } | null>(null);
@@ -96,6 +100,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
           <CardContent>
             <form onSubmit={submit} className="space-y-4">
               {error ? <Alert variant="error">{error}</Alert> : null}
+              {initialSku ? <Alert variant="info">SKU <span className="font-mono font-semibold">{initialSku}</span> is filled in below. Choose the supplier and quantity, then receive the purchase.</Alert> : null}
               {lastResult ? <Alert variant="success" title={`Purchase ${lastResult.purchaseNumber} received`}>Received {lastResult.units} unit(s) worth {formatCurrency(lastResult.total)} into stock. The stock balances and ledger are updated.{lastResult.expenseRecorded ? ' A STOCK expense was also recorded and linked to this purchase in Accounts.' : ''}</Alert> : null}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Supplier" htmlFor="pur-supplier" className="sm:col-span-2"><Select id="pur-supplier" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}><option value="">Select supplier…</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
