@@ -105,6 +105,59 @@ describe('restore safety', () => {
     expect(wh?.name).not.toBe('CHANGED');
   }, 120000);
 
+  it('restores QR codes and scan records intact', async () => {
+    const admin = await prisma.user.findFirstOrThrow({ where: { email: 'admin@test.local' } });
+    const qr = await prisma.qrCode.create({
+      data: {
+        title: 'Restore QR',
+        type: 'WEBSITE',
+        payload: 'https://example.com',
+        destinationUrl: 'https://example.com',
+        isTracked: true,
+        trackingCode: 'restoretesttrackingcode',
+        variantBUrl: 'https://example.com/b',
+        variantBWeight: 50,
+        language: 'hi',
+        approvalStatus: 'APPROVED',
+        createdById: admin.id,
+      },
+    });
+    const scan = await prisma.qrCodeScan.create({
+      data: { qrCodeId: qr.id, source: 'instagram', device: 'mobile', variant: 'B' },
+    });
+    const backup = await createBackup();
+    expect(backup.manifest.models.qrCode).toBe(1);
+    expect(backup.manifest.models.qrCodeScan).toBe(1);
+    const raw = await readBackupFile(backup.fileName);
+    const payload = JSON.parse(raw);
+    expect(payload.tables.qrCode).toHaveLength(1);
+    expect(payload.tables.qrCodeScan).toHaveLength(1);
+
+    await prisma.qrCodeScan.deleteMany();
+    await prisma.qrCode.deleteMany();
+    expect(await prisma.qrCode.count()).toBe(0);
+
+    const req = new Request('http://127.0.0.1/api/backups/restore', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ content: raw, confirm: true, confirmText: 'RESTORE', preRestoreBackup: true }),
+    });
+    const res = await restore(req);
+    expect(res.status).toBe(200);
+
+    const restored = await prisma.qrCode.findUnique({ where: { id: qr.id }, include: { scans: true } });
+    expect(restored).not.toBeNull();
+    expect(restored?.title).toBe('Restore QR');
+    expect(restored?.trackingCode).toBe('restoretesttrackingcode');
+    expect(restored?.variantBUrl).toBe('https://example.com/b');
+    expect(restored?.variantBWeight).toBe(50);
+    expect(restored?.language).toBe('hi');
+    expect(restored?.approvalStatus).toBe('APPROVED');
+    expect(restored?.scans).toHaveLength(1);
+    expect(restored?.scans[0].id).toBe(scan.id);
+    expect(restored?.scans[0].source).toBe('instagram');
+  }, 120000);
+
   it('preview returns backup metadata', async () => {
     const backup = await createBackup();
     const raw = await readBackupFile(backup.fileName);

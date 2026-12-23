@@ -54,6 +54,7 @@ export const BACKUP_MODELS = [
   'shipment', 'return', 'returnItem', 'inventoryMovement', 'stockCount', 'stockCountItem', 'auditLog', 'investment',
   'expense', 'bankTransfer', 'orderMoney', 'codSettlement', 'recurringExpense', 'importantContact', 'companyDocument', 'fileAsset',
   'invoice', 'invoiceItem', 'invoicePayment', 'scanIdempotency',
+  'qrCode', 'qrCodeScan',
 ];
 
 export const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;
