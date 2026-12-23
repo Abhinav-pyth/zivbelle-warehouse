@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { requirePageUser } from '@/lib/auth';
 import { serialize, formatCurrency, formatDate } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/feedback';
 
 export const metadata: Metadata = { title: 'Product detail' };
 export const dynamic = 'force-dynamic';
@@ -32,6 +34,11 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       <div className="mb-4">
         <Link href="/products" className="text-sm font-semibold text-neutral-600 hover:underline">← Products</Link>
       </div>
+      <PageHeader
+        title={p.name}
+        description={`${p.productCode} · ${p.brand} · ${p.category.name} · Design ${p.designCode}`}
+        actions={<Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Active' : 'Inactive'}</Badge>}
+      />
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start">
         {p.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -40,10 +47,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           <div className="h-28 w-28 rounded-xl bg-neutral-100" />
         )}
         <div>
-          <h1 className="text-2xl font-bold text-ink">{p.name}</h1>
-          <p className="mt-1 text-sm text-neutral-500">{p.productCode} · {p.brand} · {p.category.name}</p>
-          <p className="mt-1 font-mono text-sm font-semibold text-neutral-700">{p.designCode}</p>
-          <div className="mt-3 flex flex-wrap gap-2 text-sm">
+          <div className="flex flex-wrap gap-2 text-sm text-neutral-700">
             <span>Cost {formatCurrency(p.costPrice)}</span>
             <span>Selling {formatCurrency(p.sellingPrice)}</span>
             <span>MRP {formatCurrency(p.mrp)}</span>
@@ -51,11 +55,11 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           </div>
           {p.manufacturer ? <p className="mt-2 text-sm text-neutral-600">Manufacturer: <Link href={`/manufacturers`} className="font-semibold hover:underline">{p.manufacturer.name}</Link></p> : null}
           {p.description ? <p className="mt-2 text-sm text-neutral-600">{p.description}</p> : null}
-          <p className="mt-2 text-xs text-neutral-500">Created {formatDate(p.createdAt, true)} · {p.isActive ? 'Active' : 'Inactive'}</p>
+          <p className="mt-2 text-xs text-neutral-500">Created {formatDate(p.createdAt, true)}</p>
         </div>
       </div>
 
-      <h2 className="mb-3 text-lg font-semibold text-ink">Variants ({p.variants.length})</h2>
+      <h2 className="mb-3 text-base font-semibold tracking-tight text-ink">Variants ({p.variants.length})</h2>
       <div className="table-wrap">
         <table className="data-table">
           <thead><tr><th>SKU</th><th>Colour</th><th>Size</th><th className="text-right">On hand</th><th className="text-right">Reserved</th><th className="text-right">Available</th><th>Location</th><th>Status</th></tr></thead>

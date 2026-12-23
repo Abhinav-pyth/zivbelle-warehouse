@@ -7,6 +7,7 @@ import { serialize, formatCurrency, formatDate } from '@/lib/utils';
 import { getCustomer360 } from '@/lib/customers';
 import { Badge, statusVariant } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/feedback';
 import { CustomerActions } from './customer-actions';
 
 export const metadata: Metadata = { title: 'Customer detail' };
@@ -26,21 +27,17 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
         <Link href="/customers" className="text-sm font-semibold text-neutral-600 hover:underline">← Customers</Link>
       </div>
 
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-ink">{customer.name}</h1>
-          <p className="mt-1 text-sm text-neutral-600">{customer.phone}{customer.email ? ` · ${customer.email}` : ''}</p>
-          <p className="mt-1 text-sm text-neutral-500">
-            {customer.addressLine1}{customer.addressLine2 ? `, ${customer.addressLine2}` : ''}, {customer.city}, {customer.state} {customer.pincode}, {customer.country}
-          </p>
-          <p className="mt-1 text-xs text-neutral-500">Customer since {formatDate(customer.createdAt, true)}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Badge variant="neutral">{c.summary.orderCount} order(s)</Badge>
-          <Badge variant="success">{formatCurrency(c.summary.totalSpent)} spent</Badge>
-          {c.summary.returnCount > 0 ? <Badge variant="warning">{c.summary.returnCount} return(s)</Badge> : null}
-        </div>
-      </div>
+      <PageHeader
+        title={customer.name}
+        description={`${customer.phone}${customer.email ? ` · ${customer.email}` : ''} · ${customer.addressLine1}${customer.addressLine2 ? `, ${customer.addressLine2}` : ''}, ${customer.city}, ${customer.state} ${customer.pincode}, ${customer.country} · Customer since ${formatDate(customer.createdAt, true)}`}
+        actions={
+          <>
+            <Badge variant="neutral">{c.summary.orderCount} order(s)</Badge>
+            <Badge variant="success">{formatCurrency(c.summary.totalSpent)} spent</Badge>
+            {c.summary.returnCount > 0 ? <Badge variant="warning">{c.summary.returnCount} return(s)</Badge> : null}
+          </>
+        }
+      />
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Orders</p><p className="mt-1 text-2xl font-bold text-ink">{c.summary.orderCount}</p><p className="text-xs text-neutral-500">{c.summary.activeOrderCount} not cancelled</p></CardContent></Card>

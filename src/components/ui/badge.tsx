@@ -25,10 +25,16 @@ export function Badge({ className, variant, ...props }: BadgeProps) {
 }
 
 export function statusVariant(status: string): BadgeProps['variant'] {
-  const s = status.toUpperCase();
-  if (['DELIVERED', 'RESTOCKED', 'APPROVED', 'PAID', 'OK', 'ACTIVE'].includes(s)) return 'success';
-  if (['CANCELLED', 'DAMAGED', 'REJECTED', 'FAILED', 'OUT OF STOCK', 'OUT_OF_STOCK', 'OVERDUE'].includes(s)) return 'danger';
-  if (['PENDING', 'LOW STOCK', 'LOW_STOCK', 'SUBMITTED', 'INSPECTED', 'COD', 'CONFIRMED', 'DRAFT', 'UNPAID'].includes(s)) return 'warning';
-  if (['SHIPPED', 'PACKED', 'PICKED', 'RECEIVED', 'SENT', 'PARTIAL'].includes(s)) return 'info';
+  const s = String(status ?? '').toUpperCase();
+  if (['DELIVERED', 'RESTOCKED', 'APPROVED', 'PAID', 'OK', 'ACTIVE', 'DONE', 'HEALTHY'].includes(s)) return 'success';
+  if (['CANCELLED', 'DAMAGED', 'REJECTED', 'FAILED', 'OUT OF STOCK', 'OUT_OF_STOCK', 'OVERDUE', 'ERROR'].includes(s)) return 'danger';
+  if (['PENDING', 'LOW STOCK', 'LOW_STOCK', 'SUBMITTED', 'INSPECTED', 'COD', 'CONFIRMED', 'DRAFT', 'UNPAID', 'OPEN', 'REQUESTED', 'PARTIAL'].includes(s)) return 'warning';
+  if (['SHIPPED', 'PACKED', 'PICKED', 'RECEIVED', 'SENT', 'PICKING', 'PACKING', 'PROCESSING'].includes(s)) return 'info';
+  if (['INACTIVE', 'ARCHIVED', 'NONE'].includes(s)) return 'muted';
   return 'neutral';
+}
+
+/** Standard status badge. Shows the stored status with the shared color rules. */
+export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {
+  return <Badge variant={statusVariant(status)} className={className}>{label ?? status}</Badge>;
 }

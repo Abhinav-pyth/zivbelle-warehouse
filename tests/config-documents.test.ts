@@ -49,13 +49,13 @@ describe('app config', () => {
     const catalog = menu.find((g) => g.key === 'catalog')!;
     expect(catalog.label).toBe('Stock room');
     expect(catalog.items[0].label).toBe('Items');
-    const dashboard = menu.find((g) => g.key === 'dashboard')!;
+    const dashboard = menu.find((g) => g.key === 'home')!;
     expect(dashboard.items[0]).toMatchObject({ key: 'dashboard', label: 'Home' });
     const allKeys = menu.flatMap((g) => g.items.map((i) => i.key));
     expect(allKeys).not.toContain('reports');
     expect(allKeys).not.toContain('unknown');
     expect(config.options).toEqual({ landingPath: '/orders', showScanButton: false, backupAutoUpload: false, documentsMaxMb: 50 });
-    expect(buildMenu(mergeAppConfig(defaultAppConfig(), { options: { landingPath: '/not-a-page' } })).find((g) => g.key === 'dashboard')!.items[0].href).toBe('/dashboard');
+    expect(buildMenu(mergeAppConfig(defaultAppConfig(), { options: { landingPath: '/not-a-page' } })).find((g) => g.key === 'home')!.items[0].href).toBe('/dashboard');
   });
 
   it('saves to the database, overrides the property file, and resets back to the file', async () => {

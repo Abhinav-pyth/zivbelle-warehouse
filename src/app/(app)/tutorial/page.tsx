@@ -1,6 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/feedback';
 import { TUTORIAL_STEPS, FAQ_ITEMS } from './tutorial-data';
 
 export default function TutorialPage() {
@@ -19,18 +22,16 @@ export default function TutorialPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-ink">Tutorial</h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Learn how to use Zivbelle Inventory Manager. Click a step to get started.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Tutorial"
+        description="Learn how to use Zivbelle Inventory Manager. Click a step to get started."
+      />
 
       <div className="flex flex-col gap-6 lg:flex-row">
         {/* Step sidebar */}
         <aside className="w-full shrink-0 lg:w-64">
-          <div className="rounded-xl border border-neutral-200 bg-white p-3 shadow-card">
+          <div className="rounded-2xl border border-neutral-200/90 bg-white p-3 shadow-card">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
                 Steps
@@ -65,8 +66,8 @@ export default function TutorialPage() {
         </aside>
 
         {/* Content area */}
-        <main className="flex-1">
-          <div className="rounded-xl border border-neutral-200 bg-white p-6 shadow-card">
+        <div className="min-w-0 flex-1">
+          <Card className="p-6">
             <div className="mb-4 flex items-center gap-3">
               <span className="text-2xl">{step.icon}</span>
               <h2 className="text-xl font-bold text-ink">{step.title}</h2>
@@ -94,26 +95,14 @@ export default function TutorialPage() {
 
             {/* Navigation buttons */}
             <div className="mt-6 flex items-center justify-between border-t border-neutral-100 pt-4">
-              <button
-                onClick={goPrev}
-                disabled={activeStep === 0}
-                className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Back
-              </button>
-              <button
-                onClick={goNext}
-                disabled={activeStep === total - 1}
-                className="rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Next
-              </button>
+              <Button variant="secondary" onClick={goPrev} disabled={activeStep === 0}>Back</Button>
+              <Button onClick={goNext} disabled={activeStep === total - 1}>Next</Button>
             </div>
-          </div>
+          </Card>
 
           {/* FAQ section */}
-          <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-6 shadow-card">
-            <h2 className="mb-4 text-lg font-bold text-ink">Frequently Asked Questions</h2>
+          <Card className="mt-6 p-6">
+            <h2 className="mb-4 text-base font-semibold tracking-tight text-ink">Frequently Asked Questions</h2>
             <div className="space-y-2">
               {FAQ_ITEMS.map((faq, i) => (
                 <div key={i} className="rounded-lg border border-neutral-100">
@@ -134,8 +123,8 @@ export default function TutorialPage() {
                 </div>
               ))}
             </div>
-          </div>
-        </main>
+          </Card>
+        </div>
       </div>
     </div>
   );

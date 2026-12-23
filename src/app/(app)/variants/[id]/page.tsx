@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { requirePageUser } from '@/lib/auth';
 import { serialize, formatCurrency, formatDate } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/feedback';
 
 export const metadata: Metadata = { title: 'Variant detail' };
 export const dynamic = 'force-dynamic';
@@ -31,12 +34,14 @@ export default async function VariantDetailPage({ params }: { params: Promise<{ 
       <div className="mb-4">
         <Link href="/variants" className="text-sm font-semibold text-neutral-600 hover:underline">← Variants</Link>
       </div>
+      <PageHeader
+        title={v.product.name}
+        description={`${v.product.designCode} · ${v.product.category.name} · ${v.colour.name} / ${v.size.label}`}
+        actions={<Badge variant={v.isActive ? 'success' : 'muted'}>{v.isActive ? 'Active' : 'Inactive'}</Badge>}
+      />
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-ink">{v.product.name}</h1>
-        <p className="mt-1 text-sm text-neutral-500">{v.product.designCode} · {v.product.category.name}</p>
-        <p className="mt-2 font-mono text-lg font-bold text-neutral-700">{v.sku}</p>
-        <p className="mt-1 text-sm text-neutral-600">{v.colour.name} / {v.size.label}</p>
-        <div className="mt-3 flex flex-wrap gap-2 text-sm">
+        <p className="font-mono text-lg font-bold text-neutral-700">{v.sku}</p>
+        <div className="mt-3 flex flex-wrap gap-2 text-sm text-neutral-700">
           <span>Cost {formatCurrency(v.costPrice)}</span>
           <span>Selling {formatCurrency(v.sellingPrice)}</span>
           <span>MRP {formatCurrency(v.mrp)}</span>
@@ -44,20 +49,20 @@ export default async function VariantDetailPage({ params }: { params: Promise<{ 
         </div>
         <p className="mt-2 text-sm text-neutral-600">Product: <Link href={`/products/${v.product.id}`} className="font-semibold hover:underline">{v.product.name}</Link></p>
         {v.location ? <p className="mt-1 text-sm text-neutral-600">Location: {v.location.warehouse.code} / {v.location.code}</p> : null}
-        <p className="mt-2 text-xs text-neutral-500">Created {formatDate(v.createdAt, true)} · {v.isActive ? 'Active' : 'Inactive'}</p>
+        <p className="mt-2 text-xs text-neutral-500">Created {formatDate(v.createdAt, true)}</p>
       </div>
 
-      <h2 className="mb-3 text-lg font-semibold text-ink">Stock</h2>
+      <h2 className="mb-3 text-base font-semibold tracking-tight text-ink">Stock</h2>
       <div className="grid gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-neutral-200 p-4"><p className="text-xs text-neutral-500">On hand</p><p className="text-2xl font-bold">{v.balance?.onHand ?? 0}</p></div>
-        <div className="rounded-xl border border-neutral-200 p-4"><p className="text-xs text-neutral-500">Reserved</p><p className="text-2xl font-bold">{v.balance?.reserved ?? 0}</p></div>
-        <div className="rounded-xl border border-neutral-200 p-4"><p className="text-xs text-neutral-500">Available</p><p className="text-2xl font-bold">{(v.balance?.onHand ?? 0) - (v.balance?.reserved ?? 0)}</p></div>
-        <div className="rounded-xl border border-neutral-200 p-4"><p className="text-xs text-neutral-500">Damaged</p><p className="text-2xl font-bold">{v.balance?.damaged ?? 0}</p></div>
+        <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">On hand</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{v.balance?.onHand ?? 0}</p></CardContent></Card>
+        <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Reserved</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{v.balance?.reserved ?? 0}</p></CardContent></Card>
+        <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Available</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{(v.balance?.onHand ?? 0) - (v.balance?.reserved ?? 0)}</p></CardContent></Card>
+        <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Damaged</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{v.balance?.damaged ?? 0}</p></CardContent></Card>
       </div>
 
       {v.barcodes?.length ? (
         <div className="mt-6">
-          <h2 className="mb-3 text-lg font-semibold text-ink">Barcodes</h2>
+          <h2 className="mb-3 text-base font-semibold tracking-tight text-ink">Barcodes</h2>
           <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Format</th><th>Value</th><th>Print count</th><th>Last printed</th></tr></thead>

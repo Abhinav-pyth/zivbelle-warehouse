@@ -3,13 +3,13 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Banknote, Factory, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Banknote, Factory, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { useSortable } from '@/lib/use-sortable';
@@ -43,15 +43,11 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
   return (
     <div>
       <PageHeader title="Manufacturers" description="Makers of the footwear designs, with their contact information. Products link to one manufacturer." actions={canWrite ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New manufacturer</Button> : null} />
-      <Card className="mb-4">
-        <CardContent className="px-4 py-3.5">
-          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); go(); }}>
-            <div className="relative min-w-[220px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search manufacturer name, contact or phone" className="pl-9" aria-label="Search manufacturers" /></div>
-            <Button type="submit" variant="secondary">Search</Button>
-            {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); go(''); }}>Clear</Button> : null}
-          </form>
-        </CardContent>
-      </Card>
+      <FilterBar onSubmit={(e) => { e.preventDefault(); go(); }}>
+        <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search manufacturer name, contact or phone" aria-label="Search manufacturers" />
+        <Button type="submit" variant="secondary">Search</Button>
+        {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); go(''); }}>Clear</Button> : null}
+      </FilterBar>
 
       <div className="table-wrap">
         {initial.items.length === 0 ? <EmptyState icon={Factory} title="No manufacturers found" description={initial.search ? 'Try another search.' : 'Add the manufacturers who make your footwear.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New manufacturer</Button> : undefined} /> : (

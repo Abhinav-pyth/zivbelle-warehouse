@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity, BarChart3, Barcode, Bell, BookOpen, Building2, ChevronDown, ClipboardCheck, Compass, Factory, FileText, FolderOpen, Gauge, HandCoins, HelpCircle, History, KeyRound, LayoutDashboard, Loader2, LogOut, Menu, Package,
+  Activity, BarChart3, Barcode, Bell, BookOpen, Building2, ChevronDown, ClipboardCheck, Compass, Factory, FileText, FolderOpen, HandCoins, HelpCircle, History, KeyRound, LayoutDashboard, Loader2, LogOut, Menu, Package,
   PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, QrCode, Receipt, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
@@ -30,7 +30,6 @@ const ProductTour = dynamic(() => import('@/components/product-tour').then((m) =
 
 const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
-  overview: Gauge,
   contacts: PhoneCall,
   documents: FolderOpen,
   'gst-invoices': Receipt,
@@ -66,6 +65,37 @@ const ICON_BUTTON =
 const MENU_ITEM =
   'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 focus:bg-neutral-100 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
 const SEARCH_PLACEHOLDER = 'Search products, SKUs, orders, customers...';
+
+/** True when the path is the menu link or a page under it. */
+function matchesHref(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Extra breadcrumb label for pages under a menu link, for example customer details. */
+function detailCrumbLabel(pathname: string, itemHref: string): string | null {
+  if (!pathname.startsWith(`${itemHref}/`)) return null;
+  const rest = pathname.slice(itemHref.length + 1).split('/').filter(Boolean);
+  if (rest.length === 0) return null;
+  if (itemHref === '/inventory' && rest[0] === 'counts') return 'Stock count';
+  if (itemHref === '/products') return 'Product details';
+  if (itemHref === '/variants') return 'Variant details';
+  if (itemHref === '/customers') return 'Customer details';
+  return 'Details';
+}
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  const q = query.trim();
+  if (!q) return <>{text}</>;
+  const index = text.toLowerCase().indexOf(q.toLowerCase());
+  if (index < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="rounded bg-amber-100 px-0.5 text-ink">{text.slice(index, index + q.length)}</mark>
+      {text.slice(index + q.length)}
+    </>
+  );
+}
 
 function initialsOf(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -112,10 +142,6 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const userMenuRef = React.useRef<HTMLDivElement>(null);
   const tour = useTour(TOUR_STEPS.length);
 
-  const flatResults = React.useMemo(
-    () => searchResults.flatMap((group) => group.items.map((item) => ({ ...item, group: group.title }))),
-    [searchResults],
-  );
   const searchPanelVisible = searchOpen && searchQuery.trim().length > 0;
 
   React.useEffect(() => {
@@ -173,6 +199,20 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
     return () => { if (navTimer.current) clearTimeout(navTimer.current); };
   }, []);
 
+  // Mobile drawer: lock page scroll and close on Escape.
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMobileOpen(false);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [mobileOpen]);
   React.useEffect(() => {
     let active = true;
     const loadAlerts = () => {
@@ -255,10 +295,42 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
       .map((g) => ({ ...g, items: g.items.filter(allowed) }))
       .filter((g) => g.items.length > 0);
   }, [config, permissions, user.role]);
-  const allItems = groups.flatMap((g) => g.items);
-  const activeItem = allItems.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
+  const allItems = React.useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const activeItem = React.useMemo(
+    () => allItems.filter((n) => matchesHref(pathname, n.href)).sort((a, b) => b.href.length - a.href.length)[0],
+    [allItems, pathname],
+  );
   const activeGroup = activeItem ? groups.find((g) => g.items.some((i) => i.key === activeItem.key)) : undefined;
+  const detailLabel = activeItem ? detailCrumbLabel(pathname, activeItem.href) : null;
   const canScan = config.options.showScanButton && permissions.includes('products.read');
+
+  const pageResults = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [] as { id: string; title: string; subtitle?: string; href: string; group: string }[];
+    const pages: { id: string; title: string; subtitle?: string; href: string; group: string }[] = [];
+    for (const g of groups) {
+      for (const item of g.items) {
+        if (item.label.toLowerCase().includes(q) || g.label.toLowerCase().includes(q)) {
+          pages.push({ id: `page-${item.key}`, title: item.label, subtitle: g.label, href: item.href, group: 'Pages' });
+        }
+      }
+    }
+    return pages;
+  }, [groups, searchQuery]);
+  const flatResults = React.useMemo(
+    () => [
+      ...pageResults,
+      ...searchResults.flatMap((group) => group.items.map((item) => ({ ...item, group: group.title }))),
+    ],
+    [pageResults, searchResults],
+  );
+  const dialogGroups = React.useMemo(
+    () => [
+      ...(pageResults.length ? [{ title: 'Pages', items: pageResults.map(({ id, title, subtitle, href }) => ({ id, title, subtitle, href })) }] : []),
+      ...searchResults,
+    ],
+    [pageResults, searchResults],
+  );
 
   function openAlerts() {
     setOpenMenu(null);
@@ -325,7 +397,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
   const renderSidebar = React.useCallback((isCollapsed: boolean) => (
     <div className="app-sidebar flex h-full flex-col text-neutral-300">
       <div className={cn('flex h-16 items-center border-b border-white/10', isCollapsed ? 'justify-center px-2' : 'justify-between px-5')}>
-        <Link href="/dashboard" aria-label="Open dashboard" onClick={() => startNavigating('/dashboard')} >
+        <Link href="/dashboard" aria-label="Open dashboard" onClick={() => { setMobileOpen(false); startNavigating('/dashboard'); }} >
           <BrandMark variant="light" compact={isCollapsed} word={config.brandWord} initials={config.brandInitials} tagline={config.brandTagline} />
         </Link>
         <button type="button" onClick={() => setMobileOpen(false)} className="rounded-lg p-1.5 text-neutral-400 hover:bg-white/10 lg:hidden" aria-label="Close menu">
@@ -335,11 +407,14 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
       <div className="flex-1 overflow-y-auto">
       <nav data-tour="sidebar-nav" className={cn('pb-4 pt-1', isCollapsed ? 'px-2' : 'px-3')} aria-label="Main navigation">
         {groups.map((group) => {
-          const groupCollapsed = !isCollapsed && Boolean(collapsedGroups[group.key]);
+          const groupHasActive = activeGroup?.key === group.key;
+          // Keep the group with the current page open, even if it was collapsed.
+          // The product tour points at menu items, so keep all groups open during it.
+          const groupCollapsed = !isCollapsed && !groupHasActive && !tour.isActive && Boolean(collapsedGroups[group.key]);
           return (
           <div key={group.key} className="pt-4 first:pt-2">
             {isCollapsed ? null : (
-              <button type="button" onClick={() => toggleGroup(group.key)} className="flex w-full items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 hover:text-neutral-300" aria-expanded={!groupCollapsed}>
+              <button type="button" onClick={() => toggleGroup(group.key)} className={cn('flex w-full items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] hover:text-neutral-300', groupHasActive ? 'text-white' : 'text-neutral-500')} aria-expanded={!groupCollapsed}>
                 <span>{group.label}</span>
                 <ChevronDown className={cn('h-3 w-3 transition-transform', groupCollapsed ? '-rotate-90' : '')} />
               </button>
@@ -347,7 +422,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
             {!groupCollapsed ? (
             <ul className="space-y-0.5">
               {group.items.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const active = matchesHref(pathname, item.href);
                 const Icon = MENU_ICONS[item.key];
                 return (
                   <li key={item.key}>
@@ -355,7 +430,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                       data-tour={item.key === 'products' ? 'menu-products' : item.key === 'orders' ? 'menu-orders' : item.key === 'reports' ? 'menu-reports' : undefined}
                       href={item.href}
                       title={isCollapsed ? item.label : undefined}
-                      onClick={() => startNavigating(item.href)}
+                      onClick={() => { setMobileOpen(false); startNavigating(item.href); }}
                       className={cn(
                         'group flex items-center gap-3 rounded-lg py-2 text-[13.5px] font-medium transition-all motion-safe:hover:translate-x-0.5',
                         isCollapsed ? 'justify-center px-2' : 'px-3',
@@ -395,7 +470,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
       </div>
       </div>
     </div>
-  ), [groups, collapsedGroups, pathname, config, user, footerNote, toggleGroup, startNavigating]);
+  ), [groups, collapsedGroups, pathname, config, user, footerNote, toggleGroup, startNavigating, activeGroup, tour.isActive]);
 
   // Keep the sidebar element stable while search text or alerts update, so those keystrokes do not re-render the menu.
   const desktopSidebar = React.useMemo(() => renderSidebar(collapsed), [renderSidebar, collapsed]);
@@ -407,7 +482,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 animate-fade-in bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[270px] max-w-[85vw] animate-drawer-in shadow-2xl">{mobileSidebar}</aside>
+          <aside id="mobile-navigation" role="dialog" aria-modal="true" aria-label="Main menu" className="absolute inset-y-0 left-0 w-[270px] max-w-[85vw] animate-drawer-in shadow-2xl">{mobileSidebar}</aside>
         </div>
       ) : null}
 
@@ -416,13 +491,15 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
           <div className="flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:px-6">
             {/* Left: mobile menu and desktop sidebar toggle */}
             <div className="flex shrink-0 items-center gap-1">
-              <button type="button" onClick={() => setMobileOpen(true)} className={cn(ICON_BUTTON, 'lg:hidden')} aria-label="Open menu" title="Open menu">
+              <button type="button" onClick={() => setMobileOpen(true)} className={cn(ICON_BUTTON, 'lg:hidden')} aria-label="Open menu" title="Open menu" aria-expanded={mobileOpen} aria-controls="mobile-navigation">
                 <Menu className="h-5 w-5" />
               </button>
               <button type="button" onClick={toggleSidebar} className={cn(ICON_BUTTON, 'hidden lg:inline-flex')} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'} aria-expanded={!collapsed}>
                 {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
               </button>
             </div>
+
+            {activeItem ? <span className="truncate text-base font-semibold text-ink sm:hidden">{activeItem.label}</span> : null}
 
             {/* Centre: global search */}
             <div className="flex min-w-0 flex-1 items-center">
@@ -452,32 +529,39 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                   <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 items-center rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500 md:inline-flex">Ctrl K</kbd>
                 )}
                 {searchPanelVisible ? (
-                  <div id="global-search-results" role="listbox" aria-label="Search results" className="absolute left-0 right-0 top-full z-50 mt-2 max-h-[min(70vh,420px)] overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg">
+                  <div id="global-search-results" role="listbox" aria-label="Search results" className="absolute left-0 right-0 top-full z-50 mt-2 max-h-[min(70vh,460px)] overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg">
+                    {flatResults.map((item, index) => (
+                      <Link
+                        key={`${item.group}-${item.id}`}
+                        id={`search-option-${index}`}
+                        href={item.href}
+                        role="option"
+                        aria-selected={index === searchActive}
+                        tabIndex={-1}
+                        onMouseEnter={() => setSearchActive(index)}
+                        onClick={() => { setSearchOpen(false); startNavigating(); }}
+                        className={cn('flex items-start justify-between gap-3 rounded-lg px-2.5 py-2', index === searchActive ? 'bg-neutral-100' : 'hover:bg-neutral-50')}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-ink"><Highlight text={item.title} query={searchQuery} /></span>
+                          {item.subtitle ? <span className="block truncate text-xs text-neutral-500">{item.subtitle}</span> : null}
+                        </span>
+                        <span className="mt-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">{item.group}</span>
+                      </Link>
+                    ))}
                     {searchQuery.trim().length < 2 ? (
-                      <p className="px-2.5 py-2 text-sm text-neutral-500">Type at least 2 characters to search.</p>
-                    ) : flatResults.length === 0 ? (
-                      <p className="px-2.5 py-2 text-sm text-neutral-500">{searchLoading ? 'Searching…' : 'No matches found.'}</p>
-                    ) : (
-                      flatResults.map((item, index) => (
-                        <Link
-                          key={`${item.group}-${item.id}`}
-                          id={`search-option-${index}`}
-                          href={item.href}
-                          role="option"
-                          aria-selected={index === searchActive}
-                          tabIndex={-1}
-                          onMouseEnter={() => setSearchActive(index)}
-                          onClick={() => { setSearchOpen(false); startNavigating(); }}
-                          className={cn('flex items-start justify-between gap-3 rounded-lg px-2.5 py-2', index === searchActive ? 'bg-neutral-100' : 'hover:bg-neutral-50')}
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-ink">{item.title}</span>
-                            {item.subtitle ? <span className="block truncate text-xs text-neutral-500">{item.subtitle}</span> : null}
-                          </span>
-                          <span className="mt-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">{item.group}</span>
-                        </Link>
-                      ))
-                    )}
+                      <p className="px-2.5 py-2 text-sm text-neutral-500">Type at least 2 characters to search products, orders and customers.</p>
+                    ) : null}
+                    {searchQuery.trim().length >= 2 && searchLoading && flatResults.length === 0 ? (
+                      <p className="px-2.5 py-2 text-sm text-neutral-500">Searching…</p>
+                    ) : null}
+                    {searchQuery.trim().length >= 2 && !searchLoading && flatResults.length === 0 ? (
+                      <p className="px-2.5 py-2 text-sm text-neutral-500">No matches found.</p>
+                    ) : null}
+                    <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-neutral-100 px-2.5 pt-2 text-[10px] text-neutral-500">
+                      <span>Use arrow keys to move. Press Enter to open. Press Esc to close.</span>
+                      {flatResults.length > 0 ? <span>{flatResults.length} result(s)</span> : null}
+                    </div>
                   </div>
                 ) : null}
               </div>
@@ -556,10 +640,31 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
           {activeItem ? (
             <nav aria-label="Breadcrumb" className="mb-4 text-xs text-neutral-500">
               <ol className="flex flex-wrap items-center gap-1.5">
-                <li><Link href="/dashboard" className="hover:text-ink">Home</Link></li>
-                {activeGroup ? <><li aria-hidden="true">/</li><li>{activeGroup.label}</li></> : null}
-                <li aria-hidden="true">/</li>
-                <li className="font-medium text-ink" aria-current="page">{activeItem.label}</li>
+                <li>
+                  {activeItem.href === '/dashboard' ? (
+                    <span className="font-medium text-ink" aria-current="page">Home</span>
+                  ) : (
+                    <Link href="/dashboard" className="transition-colors hover:text-ink">Home</Link>
+                  )}
+                </li>
+                {activeGroup && activeGroup.key !== 'home' ? (
+                  <><li aria-hidden="true">/</li><li>{activeGroup.label}</li></>
+                ) : null}
+                {activeItem.href !== '/dashboard' ? (
+                  <>
+                    <li aria-hidden="true">/</li>
+                    <li>
+                      {detailLabel ? (
+                        <Link href={activeItem.href} className="transition-colors hover:text-ink">{activeItem.label}</Link>
+                      ) : (
+                        <span className="font-medium text-ink" aria-current="page">{activeItem.label}</span>
+                      )}
+                    </li>
+                  </>
+                ) : null}
+                {detailLabel ? (
+                  <><li aria-hidden="true">/</li><li className="font-medium text-ink" aria-current="page">{detailLabel}</li></>
+                ) : null}
               </ol>
             </nav>
           ) : null}
@@ -592,18 +697,18 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
       <Dialog open={searchDialogOpen} onClose={() => setSearchDialogOpen(false)} title="Search" description="Find products, SKUs, orders, contacts and documents." size="lg">
         <div className="space-y-3">
           <Input autoFocus value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={SEARCH_PLACEHOLDER} aria-label="Global search" />
-          {searchQuery.trim().length < 2 ? <p className="text-sm text-neutral-500">Type at least 2 characters to search.</p> : null}
-          {searchLoading ? <p className="text-sm text-neutral-500">Searching…</p> : null}
-          {!searchLoading && searchResults.length === 0 && searchQuery.trim().length >= 2 ? <p className="text-sm text-neutral-500">No matches found.</p> : null}
+          {dialogGroups.length === 0 && searchQuery.trim().length < 2 ? <p className="text-sm text-neutral-500">Type at least 2 characters to search products, orders and customers.</p> : null}
+          {searchLoading && searchQuery.trim().length >= 2 ? <p className="text-sm text-neutral-500">Searching…</p> : null}
+          {!searchLoading && dialogGroups.length === 0 && searchQuery.trim().length >= 2 ? <p className="text-sm text-neutral-500">No matches found.</p> : null}
           <div className="max-h-[420px] space-y-4 overflow-auto">
-            {searchResults.map((group) => (
+            {dialogGroups.map((group) => (
               <div key={group.title}>
                 <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-400">{group.title}</p>
                 <ul className="space-y-1">
                   {group.items.map((item) => (
                     <li key={item.id}>
                       <Link href={item.href} onClick={() => { setSearchDialogOpen(false); startNavigating(item.href); }} className="block rounded-lg border border-neutral-200 bg-white px-3 py-2 hover:bg-neutral-50">
-                        <p className="text-sm font-semibold text-ink">{item.title}</p>
+                        <p className="text-sm font-semibold text-ink"><Highlight text={item.title} query={searchQuery} /></p>
                         {item.subtitle ? <p className="text-xs text-neutral-500">{item.subtitle}</p> : null}
                       </Link>
                     </li>

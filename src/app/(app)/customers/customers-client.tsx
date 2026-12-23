@@ -3,11 +3,12 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/form';
+import { Select } from '@/components/ui/form';
 import { EmptyState, PageHeader } from '@/components/ui/feedback';
+import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { formatCurrency, formatDate } from '@/lib/utils';
 
 interface CustomerRow {
@@ -65,28 +66,21 @@ export function CustomersClient({ initial, canWrite }: { initial: Initial; canWr
         <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Spent (page)</p><p className="mt-1 text-2xl font-bold text-ink">{formatCurrency(totalSpent)}</p><p className="text-xs text-neutral-500">Non-cancelled orders</p></CardContent></Card>
       </div>
 
-      <Card className="mb-4">
-        <CardContent className="px-4 py-3.5">
-          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); go(search, 1); }}>
-            <div className="relative min-w-[220px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, email or city" className="pl-9" aria-label="Search customers" />
-            </div>
-            <select
-              className="rounded-lg border border-neutral-200 px-3 py-2 text-sm"
-              value={pageSize}
-              onChange={(e) => router.push(buildUrl({ search, page: 1, pageSize: Number(e.target.value) }))}
-              aria-label="Page size"
-            >
-              <option value={25}>25 per page</option>
-              <option value={50}>50 per page</option>
-              <option value={100}>100 per page</option>
-            </select>
-            <Button type="submit" variant="secondary">Search</Button>
-            {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); go('', 1); }}>Clear</Button> : null}
-          </form>
-        </CardContent>
-      </Card>
+      <FilterBar onSubmit={(e) => { e.preventDefault(); go(search, 1); }}>
+        <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, email or city" aria-label="Search customers" />
+        <Select
+          className="w-[150px]"
+          value={pageSize}
+          onChange={(e) => router.push(buildUrl({ search, page: 1, pageSize: Number(e.target.value) }))}
+          aria-label="Page size"
+        >
+          <option value={25}>25 per page</option>
+          <option value={50}>50 per page</option>
+          <option value={100}>100 per page</option>
+        </Select>
+        <Button type="submit" variant="secondary">Search</Button>
+        {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(''); go('', 1); }}>Clear</Button> : null}
+      </FilterBar>
 
       <div className="table-wrap">
         {initial.items.length === 0 ? (

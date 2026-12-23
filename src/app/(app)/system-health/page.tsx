@@ -1,9 +1,14 @@
+import type { Metadata } from 'next';
 import { requirePageAdmin } from '@/lib/auth';
 import { runReadinessChecks } from '@/lib/health';
 import { getMonitoringSnapshot } from '@/lib/monitoring';
 import { APP_VERSION } from '@/lib/version';
 import { getSetupChecks } from '@/lib/setup-checks';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/feedback';
 
+export const metadata: Metadata = { title: 'System Health' };
 export const dynamic = 'force-dynamic';
 
 export default async function SystemHealthPage() {
@@ -16,65 +21,107 @@ export default async function SystemHealthPage() {
   const failedBackground = snapshot.events.filter((e) => /backup_job|barcode_job|marketplace_sync/.test(e.type) && e.level !== 'info').slice(0, 10);
 
   return (
-    <div className="space-y-6 p-6">
-      <h1 className="text-2xl font-semibold">System health</h1>
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className="rounded border p-4">
-          <h2 className="font-medium">Application</h2>
-          <p>Version: {APP_VERSION}</p>
-          <p>Uptime: {Math.round(process.uptime())} seconds</p>
-          <p>Overall: {ok ? 'OK' : 'ERROR'}</p>
-        </section>
-        <section className="rounded border p-4">
-          <h2 className="font-medium">Database</h2>
-          <p>Connectivity: {checks.database?.ok ? 'OK' : 'ERROR'}</p>
-          <p>Migrations: {checks.migrations?.ok ? 'Ready' : 'Pending or error'}</p>
-          <p>Schema: {checks.schema?.ok ? 'OK' : 'ERROR'}</p>
-          <p>Dependencies: {checks.dependencies?.ok ? 'OK' : 'ERROR'}</p>
-        </section>
-        <section className="rounded border p-4">
-          <h2 className="font-medium">Latest backup job</h2>
-          <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(snapshot.lastBackup ?? 'None', null, 2)}</pre>
-        </section>
-        <section className="rounded border p-4">
-          <h2 className="font-medium">Latest marketplace sync</h2>
-          <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(snapshot.lastSync ?? 'None', null, 2)}</pre>
-        </section>
+    <div>
+      <PageHeader
+        title="System Health"
+        description="Database readiness, background jobs, setup checks and recent errors."
+        actions={<Badge variant={ok ? 'success' : 'danger'}>{ok ? 'All checks passed' : 'Needs attention'}</Badge>}
+      />
+      <div className="mb-5 grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Application</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm text-neutral-700">
+            <p>Version: {APP_VERSION}</p>
+            <p>Uptime: {Math.round(process.uptime())} seconds</p>
+            <p>Overall: {ok ? 'OK' : 'ERROR'}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Database</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm text-neutral-700">
+            <p>Connectivity: {checks.database?.ok ? 'OK' : 'ERROR'}</p>
+            <p>Migrations: {checks.migrations?.ok ? 'Ready' : 'Pending or error'}</p>
+            <p>Schema: {checks.schema?.ok ? 'OK' : 'ERROR'}</p>
+            <p>Dependencies: {checks.dependencies?.ok ? 'OK' : 'ERROR'}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Latest backup job</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <pre className="whitespace-pre-wrap text-xs text-neutral-700">{JSON.stringify(snapshot.lastBackup ?? 'None', null, 2)}</pre>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Latest marketplace sync</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <pre className="whitespace-pre-wrap text-xs text-neutral-700">{JSON.stringify(snapshot.lastSync ?? 'None', null, 2)}</pre>
+          </CardContent>
+        </Card>
       </div>
-      <section className="rounded border p-4">
-        <h2 className="font-medium">Failed background tasks</h2>
-        {failedBackground.length === 0 ? <p>None</p> : (
-          <ul className="text-xs space-y-1">
-            {failedBackground.map((e) => <li key={e.id}>{e.at} {e.type}: {e.message}</li>)}
-          </ul>
-        )}
-      </section>
-      <section className="rounded border p-4">
-        <h2 className="font-medium">Recent application errors</h2>
-        {failedEvents.length === 0 ? <p>None</p> : (
-          <ul className="text-xs space-y-1">
-            {failedEvents.map((e) => <li key={e.id}>{e.at} {e.type}: {e.message}</li>)}
-          </ul>
-        )}
-      </section>
-      <section className="rounded border p-4">
-        <h2 className="font-medium">External setup checks</h2>
-        <ul className="text-xs space-y-1">
-          {setupChecks.map((check) => (
-            <li key={check.id}>
-              {check.configured ? 'OK' : check.required ? 'MISSING' : 'OPTIONAL'}: {check.name}
-              {check.missing.length > 0 ? ` (${check.missing.join(', ')})` : ''}
-              {check.message ? ` - ${check.message}` : ''}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="rounded border p-4">
-        <h2 className="font-medium">Recent monitoring events</h2>
-        <ul className="text-xs space-y-1 max-h-64 overflow-auto">
-          {snapshot.events.slice(0, 20).map((e) => <li key={e.id}>{e.at} [{e.level}] {e.type}: {e.message}</li>)}
-        </ul>
-      </section>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Failed background tasks</CardTitle>
+            <CardDescription>Backup, barcode and marketplace jobs that failed or warned.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {failedBackground.length === 0 ? <p className="text-sm text-neutral-500">None</p> : (
+              <ul className="space-y-1 text-xs text-neutral-700">
+                {failedBackground.map((e) => <li key={e.id}>{e.at} {e.type}: {e.message}</li>)}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent application errors</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {failedEvents.length === 0 ? <p className="text-sm text-neutral-500">None</p> : (
+              <ul className="space-y-1 text-xs text-neutral-700">
+                {failedEvents.map((e) => <li key={e.id}>{e.at} {e.type}: {e.message}</li>)}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>External setup checks</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-1 text-xs text-neutral-700">
+              {setupChecks.map((check) => (
+                <li key={check.id}>
+                  <Badge variant={check.configured ? 'success' : check.required ? 'danger' : 'muted'} className="mr-1.5 align-middle">
+                    {check.configured ? 'OK' : check.required ? 'Missing' : 'Optional'}
+                  </Badge>
+                  {check.name}
+                  {check.missing.length > 0 ? ` (${check.missing.join(', ')})` : ''}
+                  {check.message ? ` - ${check.message}` : ''}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent monitoring events</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="max-h-64 space-y-1 overflow-auto text-xs text-neutral-700">
+              {snapshot.events.slice(0, 20).map((e) => <li key={e.id}>{e.at} [{e.level}] {e.type}: {e.message}</li>)}
+            </ul>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
