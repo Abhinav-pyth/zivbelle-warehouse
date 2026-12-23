@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
+import { jsonError } from '@/lib/http';
 import { buildPayload, normalizeQrInput } from '@/lib/qr';
 
 export const dynamic = 'force-dynamic';
@@ -56,39 +57,43 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await requireApiUser(request, { permission: 'qr.manage' });
-  const body = await request.json().catch(() => ({}));
-  const input = normalizeQrInput(body);
-  const originalPayload = buildPayload(input);
-  const trackingCode = input.isTracked ? crypto.randomUUID().replace(/-/g, '') : null;
-  const finalPayload = input.isTracked ? `${new URL(request.url).origin}/api/qr/track/${trackingCode}` : originalPayload;
+  try {
+    const user = await requireApiUser(request, { permission: 'qr.manage' });
+    const body = await request.json().catch(() => ({}));
+    const input = normalizeQrInput(body);
+    const originalPayload = buildPayload(input);
+    const trackingCode = input.isTracked ? crypto.randomUUID().replace(/-/g, '') : null;
+    const finalPayload = input.isTracked ? `${new URL(request.url).origin}/api/qr/track/${trackingCode}` : originalPayload;
 
-  const destinationUrl = input.isTracked ? originalPayload : null;
+    const destinationUrl = input.isTracked ? originalPayload : null;
 
-  const record = await prisma.qrCode.create({
-    data: {
-      title: input.title,
-      type: input.type,
-      category: input.category ?? null,
-      payload: finalPayload,
-      description: input.description ?? null,
-      destinationUrl,
-      foregroundColor: input.foregroundColor,
-      backgroundColor: input.backgroundColor,
-      errorCorrectionLevel: input.errorCorrectionLevel,
-      size: input.size,
-      logoEnabled: input.logoEnabled,
-      isActive: true,
-      isTracked: input.isTracked,
-      isShared: Boolean(body.isShared),
-      approvalStatus: user.role === 'ADMIN' ? 'APPROVED' : 'PENDING',
-      variantBUrl: typeof body.variantBUrl === 'string' ? body.variantBUrl : null,
-      variantBWeight: Number(body.variantBWeight) || 0,
-      language: typeof body.language === 'string' ? body.language : 'en',
-      trackingCode,
-      createdById: user.id,
-    },
-  });
+    const record = await prisma.qrCode.create({
+      data: {
+        title: input.title,
+        type: input.type,
+        category: input.category ?? null,
+        payload: finalPayload,
+        description: input.description ?? null,
+        destinationUrl,
+        foregroundColor: input.foregroundColor,
+        backgroundColor: input.backgroundColor,
+        errorCorrectionLevel: input.errorCorrectionLevel,
+        size: input.size,
+        logoEnabled: input.logoEnabled,
+        isActive: true,
+        isTracked: input.isTracked,
+        isShared: Boolean(body.isShared),
+        approvalStatus: user.role === 'ADMIN' ? 'APPROVED' : 'PENDING',
+        variantBUrl: typeof body.variantBUrl === 'string' && body.variantBUrl ? body.variantBUrl : null,
+        variantBWeight: Number(body.variantBWeight) || 0,
+        language: typeof body.language === 'string' && body.language ? body.language : 'en',
+        trackingCode,
+        createdById: user.id,
+      },
+    });
 
-  return NextResponse.json({ item: record, payload: finalPayload, destinationUrl }, { status: 201 });
+    return NextResponse.json({ item: record, payload: finalPayload, destinationUrl }, { status: 201 });
+  } catch (error) {
+    return jsonError(error);
+  }
 }

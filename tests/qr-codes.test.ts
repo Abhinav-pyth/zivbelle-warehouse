@@ -53,6 +53,14 @@ describe('QR Code Studio helpers', () => {
     expect(decodeURIComponent(payload)).toContain('Hello Zivbelle!');
   });
 
+  it('gives a clear message when the title is empty', () => {
+    expect(() => normalizeQrInput({
+      title: '   ',
+      type: 'WEBSITE',
+      destinationUrl: 'https://zivbelle.example/shop',
+    })).toThrow('Enter a QR title.');
+  });
+
   it('rejects non-https URLs', () => {
     expect(() => normalizeQrInput({
       title: 'Bad',

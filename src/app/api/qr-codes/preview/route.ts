@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireApiUser } from '@/lib/auth';
+import { jsonError } from '@/lib/http';
 import { buildPayload, generateQrPng, getQrLogoBuffer, normalizeQrInput } from '@/lib/qr';
 
 export async function POST(request: Request) {
@@ -12,6 +13,6 @@ export async function POST(request: Request) {
     const png = await generateQrPng(payload, input, logo);
     return new NextResponse(new Uint8Array(png) as unknown as BodyInit, { headers: { 'Content-Type': 'image/png' } });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Invalid QR data.' }, { status: 400 });
+    return jsonError(error);
   }
 }

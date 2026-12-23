@@ -27,7 +27,7 @@ export function jsonError(error: unknown) {
   if (error instanceof ZodError) {
     return NextResponse.json(
       {
-        error: 'Validation failed',
+        error: error.issues[0]?.message || 'Validation failed',
         code: 'VALIDATION_ERROR',
         details: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
       },

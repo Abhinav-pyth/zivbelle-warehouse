@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { prisma } from './db';
 import { decodeFileData } from './file-assets';
+import { ApiError } from './http';
 
 export type QrType = 'INSTAGRAM' | 'FACEBOOK' | 'YOUTUBE' | 'WHATSAPP' | 'WEBSITE' | 'GOOGLE_MAPS' | 'VCARD' | 'CUSTOM';
 
@@ -33,7 +34,7 @@ export interface QrInput {
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 export const qrInputSchema = z.object({
-  title: z.string().trim().min(1).max(120),
+  title: z.string({ required_error: 'Enter a QR title.', invalid_type_error: 'Enter a QR title.' }).trim().min(1, 'Enter a QR title.').max(120, 'Use 120 characters or fewer for the title.'),
   type: z.enum(['INSTAGRAM', 'FACEBOOK', 'YOUTUBE', 'WHATSAPP', 'WEBSITE', 'GOOGLE_MAPS', 'VCARD', 'CUSTOM']),
   category: z.string().trim().max(60).optional().or(z.literal('')),
   description: z.string().trim().max(500).optional().or(z.literal('')),
@@ -56,12 +57,16 @@ export const qrInputSchema = z.object({
   isTracked: z.boolean().default(false),
 });
 
+function invalidQr(message: string) {
+  return new ApiError(422, message, 'VALIDATION_ERROR');
+}
+
 function ensureHttpsUrl(value: string, allowedHosts?: string[]): string {
   let url: URL;
-  try { url = new URL(value); } catch { throw new Error('Enter a valid URL.'); }
-  if (url.protocol !== 'https:') throw new Error('Only HTTPS URLs are allowed.');
+  try { url = new URL(value); } catch { throw invalidQr('Enter a valid URL that starts with https://.'); }
+  if (url.protocol !== 'https:') throw invalidQr('Only HTTPS URLs are allowed.');
   if (allowedHosts && !allowedHosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))) {
-    throw new Error(`URL must point to ${allowedHosts.join(' or ')}.`);
+    throw invalidQr(`URL must point to ${allowedHosts.join(' or ')}.`);
   }
   return url.toString();
 }
@@ -81,14 +86,14 @@ export function buildPayload(input: QrInput): string {
       return ensureHttpsUrl(input.destinationUrl || '', ['google.com', 'maps.app.goo.gl', 'goo.gl']);
     case 'WHATSAPP': {
       const phone = (input.whatsappPhone || '').replace(/[^\d]/g, '');
-      if (phone.length < 8 || phone.length > 15) throw new Error('Enter a valid international phone number.');
+      if (phone.length < 8 || phone.length > 15) throw invalidQr('Enter a valid international phone number.');
       const base = `https://wa.me/${phone}`;
       const message = (input.whatsappMessage || '').trim();
       return message ? `${base}?text=${encodeURIComponent(message)}` : base;
     }
     case 'VCARD': {
       const v = input.vcard;
-      if (!v) throw new Error('Contact details are required.');
+      if (!v) throw invalidQr('Contact details are required.');
       const lines = ['BEGIN:VCARD', 'VERSION:3.0'];
       const name = `${v.lastName || ''};${v.firstName}`.trim();
       lines.push(`N:${name}`);
@@ -101,7 +106,7 @@ export function buildPayload(input: QrInput): string {
       return lines.join('\n');
     }
     default:
-      throw new Error('Unsupported QR type.');
+      throw invalidQr('Unsupported QR type.');
   }
 }
 

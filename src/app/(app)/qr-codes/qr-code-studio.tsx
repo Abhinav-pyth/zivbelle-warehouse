@@ -181,6 +181,10 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   }, [form]);
 
   async function save() {
+    if (!form.title.trim()) {
+      toast('Enter a QR title.', 'error');
+      return;
+    }
     setBusy(true);
     try {
       const body = {
@@ -206,6 +210,9 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
         logoEnabled: form.logoEnabled,
         isTracked: form.isTracked,
         isShared: form.isShared,
+        variantBUrl: form.variantBUrl || null,
+        variantBWeight: Number(form.variantBWeight) || 0,
+        language: form.language || 'en',
       };
       if (editingId) {
         await apiFetch(`/api/qr-codes/${editingId}`, { method: 'PATCH', json: body });
