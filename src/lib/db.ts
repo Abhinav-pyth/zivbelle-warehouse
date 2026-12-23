@@ -18,9 +18,9 @@ export function databaseUrl(raw = process.env.DATABASE_URL): string | undefined 
     const url = new URL(raw);
     if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') return raw;
     if (process.env.VERCEL && !url.searchParams.has('connection_limit')) {
-      // One connection per function instance avoids exhausting Neon's limit when
-      // many instances run at once.
-      url.searchParams.set('connection_limit', '1');
+      // Keep a small per-instance pool: enough for Fluid compute concurrency,
+      // but not so large that many instances exhaust Neon's connection limit.
+      url.searchParams.set('connection_limit', '3');
     }
     if (!url.searchParams.has('pool_timeout')) {
       url.searchParams.set('pool_timeout', '10');
