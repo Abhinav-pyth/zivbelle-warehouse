@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const search = (url.searchParams.get('search') ?? '').trim();
   const type = url.searchParams.get('type') ?? '';
+  const category = url.searchParams.get('category') ?? '';
   const status = url.searchParams.get('status') ?? 'all';
   const visibility = url.searchParams.get('visibility') ?? 'all';
   const approval = url.searchParams.get('approval') ?? 'all';
@@ -28,6 +29,7 @@ export async function GET(request: Request) {
     });
   }
   if (type && type !== 'all') conditions.push({ type });
+  if (category && category !== 'all') conditions.push({ category });
   if (status === 'active') conditions.push({ isActive: true });
   if (status === 'archived') conditions.push({ isActive: false });
   if (visibility === 'mine') conditions.push({ createdById: user.id });
@@ -53,7 +55,14 @@ export async function GET(request: Request) {
     }),
   ]);
 
-  return NextResponse.json({ total, active, page, pageSize, items });
+  const ownershipWhere = user.role === 'ADMIN' ? {} : { OR: [{ createdById: user.id }, { isShared: true }] };
+  const categoryRows = await prisma.qrCode.findMany({
+    where: ownershipWhere,
+    distinct: ['category'],
+    select: { category: true },
+  });
+  const categories = categoryRows.map((row) => row.category).filter((value): value is string => Boolean(value)).sort();
+  return NextResponse.json({ total, active, page, pageSize, items, categories });
 }
 
 export async function POST(request: Request) {

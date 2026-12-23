@@ -478,6 +478,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
 
   return (
     <div className="min-h-screen bg-paper">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink focus:shadow-lg">Skip to main content</a>
       <aside className={cn('fixed inset-y-0 left-0 z-40 hidden overflow-hidden transition-[width] duration-200 lg:block', collapsed ? 'w-16' : 'w-64')}>{desktopSidebar}</aside>
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden">
@@ -636,7 +637,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
+        <main id="main-content" className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
           {activeItem ? (
             <nav aria-label="Breadcrumb" className="mb-4 text-xs text-neutral-500">
               <ol className="flex flex-wrap items-center gap-1.5">

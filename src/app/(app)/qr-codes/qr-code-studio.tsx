@@ -10,6 +10,7 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { Dialog } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, downloadFrom } from '@/lib/client';
+import { cn } from '@/lib/utils';
 import type { CompanyInfo } from '@/lib/app-config-server';
 import { DEFAULT_WHATSAPP_MESSAGE } from '@/lib/qr-defaults';
 
@@ -81,6 +82,7 @@ function emptyForm(company?: CompanyInfo) {
 export function QrCodeStudio({ initialItems, initialTotal, initialActive, company }: { initialItems: QrItem[]; initialTotal: number; initialActive: number; company?: CompanyInfo }) {
   const { toast } = useToast();
   const [items, setItems] = React.useState<QrItem[]>(initialItems);
+  const [libraryLoading, setLibraryLoading] = React.useState(false);
   const [total, setTotal] = React.useState(initialTotal);
   const [activeCount, setActiveCount] = React.useState(initialActive);
   const [search, setSearch] = React.useState('');
@@ -100,6 +102,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   const [form, setForm] = React.useState(() => emptyForm(company));
   const [busy, setBusy] = React.useState(false);
   const [brandLogoUrl, setBrandLogoUrl] = React.useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = React.useState(true);
   const [analyticsId, setAnalyticsId] = React.useState<string | null>(null);
   const [placementId, setPlacementId] = React.useState<string | null>(null);
   const [placementTemplate, setPlacementTemplate] = React.useState<'label' | 'card' | 'flyer' | 'poster' | 'product-tag' | 'shelf-label'>('label');
@@ -107,10 +110,39 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [previewError, setPreviewError] = React.useState('');
   const [selected, setSelected] = React.useState<Record<string, boolean>>({});
+  const [step, setStep] = React.useState(1);
+  const hasLibraryFilters = Boolean(search.trim() || typeFilter !== 'all' || statusFilter !== 'all' || visibilityFilter !== 'all' || approvalFilter !== 'all');
+
+  function nextStep() {
+    if (step === 1) {
+      if (!form.title.trim()) {
+        toast('Enter a QR title.', 'error');
+        return;
+      }
+      if (['INSTAGRAM', 'FACEBOOK', 'YOUTUBE', 'WEBSITE', 'GOOGLE_MAPS', 'CUSTOM'].includes(form.type) && !form.destinationUrl.trim()) {
+        toast('Enter the destination URL.', 'error');
+        return;
+      }
+      if (form.type === 'WHATSAPP' && !form.whatsappPhone.trim()) {
+        toast('Enter the WhatsApp phone number.', 'error');
+        return;
+      }
+      if (form.type === 'VCARD' && !form.vcardFirst.trim()) {
+        toast('Enter the contact first name.', 'error');
+        return;
+      }
+    }
+    setStep((value) => Math.min(3, value + 1));
+  }
+
+  function previousStep() {
+    setStep((value) => Math.max(1, value - 1));
+  }
 
   const setField = (key: string, value: unknown) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const loadLibrary = React.useCallback(async (nextPage = page) => {
+    setLibraryLoading(true);
     const params = new URLSearchParams();
     if (search.trim()) params.set('search', search.trim());
     if (typeFilter !== 'all') params.set('type', typeFilter);
@@ -126,6 +158,8 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
       setActiveCount(data.active);
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not load QR library.', 'error');
+    } finally {
+      setLibraryLoading(false);
     }
   }, [page, pageSize, search, typeFilter, statusFilter, visibilityFilter, approvalFilter, toast]);
 
@@ -134,6 +168,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   // debounce preview
   React.useEffect(() => {
     const timer = window.setTimeout(async () => {
+      setPreviewLoading(true);
       setPreviewError('');
       try {
         const body: Record<string, unknown> = {
@@ -175,6 +210,8 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
         setPreviewUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return url; });
       } catch {
         setPreviewError('Preview failed.');
+      } finally {
+        setPreviewLoading(false);
       }
     }, 400);
     return () => window.clearTimeout(timer);
@@ -223,6 +260,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
       }
       setEditingId(null);
       setForm(emptyForm(company));
+      setStep(1);
       await loadLibrary(1);
       setPage(1);
     } catch (err) {
@@ -289,6 +327,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
       variantBWeight: item.variantBWeight ?? 0,
       language: item.language ?? 'en',
     });
+    setStep(1);
   }
 
   async function duplicateItem(id: string) {
@@ -400,14 +439,40 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
         <Card><CardContent className="p-4"><p className="text-xs uppercase text-neutral-500">Selected</p><p className="text-2xl font-bold">{Object.values(selected).filter(Boolean).length}</p></CardContent></Card>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)_360px]">
-        {/* Left: form */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {/* Left: three-step form */}
         <Card className="h-fit">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><QrCode className="h-4 w-4" /> {editingId ? 'Edit QR code' : 'Create QR code'}</CardTitle>
-            <CardDescription>Configure destination, colours and logo.</CardDescription>
+            <CardDescription>Complete the three steps. The preview on the right updates as you type.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="QR creation steps">
+              {['Details', 'Design', 'Share and save'].map((label, index) => {
+                const number = index + 1;
+                const active = step === number;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-current={active ? 'step' : undefined}
+                    onClick={() => setStep(number)}
+                    className={cn(
+                      'rounded-lg border px-2 py-2 text-center text-xs font-semibold transition-colors sm:text-sm',
+                      active ? 'border-ink bg-ink text-white' : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400',
+                    )}
+                  >
+                    <span className="block text-[10px] uppercase tracking-wide opacity-70">Step {number}</span>
+                    <span className="block">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {step === 1 ? (
+              <div className="space-y-3">
             <Field label="QR title" htmlFor="qr-title"><Input id="qr-title" value={form.title} onChange={(e) => setField('title', e.target.value)} placeholder="Instagram profile" /></Field>
             <Field label="QR type" htmlFor="qr-type">
               <Select id="qr-type" value={form.type} onChange={(e) => {
@@ -450,6 +515,11 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
             )}
 
             <Field label="Description" htmlFor="qr-desc"><Input id="qr-desc" value={form.description} onChange={(e) => setField('description', e.target.value)} /></Field>
+              </div>
+            ) : null}
+
+            {step === 2 ? (
+              <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <Field label="Foreground" htmlFor="qr-fg"><Input id="qr-fg" type="color" value={form.foregroundColor} onChange={(e) => setField('foregroundColor', e.target.value)} className="h-10" /></Field>
               <Field label="Background" htmlFor="qr-bg"><Input id="qr-bg" type="color" value={form.backgroundColor} onChange={(e) => setField('backgroundColor', e.target.value)} className="h-10" /></Field>
@@ -483,6 +553,11 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                 {brandLogoUrl ? <Button size="sm" variant="ghost" onClick={() => void removeBrandLogo()}>Remove</Button> : null}
               </div>
             </div>
+              </div>
+            ) : null}
+
+            {step === 3 ? (
+              <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isTracked} onChange={(e) => setField('isTracked', e.target.checked)} /> Track link visits</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!form.isShared} onChange={(e) => setField('isShared', e.target.checked)} /> Share with team</label>
             <div className="space-y-1">
@@ -499,22 +574,38 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
               </Select>
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Button loading={busy} onClick={save}><Save /> {editingId ? 'Update' : 'Save QR'}</Button>
-              {editingId ? <Button variant="secondary" onClick={() => { setEditingId(null); setForm(emptyForm(company)); }}>Cancel</Button> : null}
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <Button type="button" variant="secondary" disabled={step === 1} onClick={previousStep}>Back</Button>
+              <div className="flex flex-wrap gap-2">
+                {step < 3 ? (
+                  <Button type="button" onClick={nextStep}>Next</Button>
+                ) : (
+                  <Button loading={busy} onClick={save}><Save /> {editingId ? 'Update' : 'Save QR'}</Button>
+                )}
+                {editingId ? (
+                  <Button type="button" variant="secondary" onClick={() => { setEditingId(null); setForm(emptyForm(company)); setStep(1); }}>Cancel</Button>
+                ) : null}
+              </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* Center: preview */}
-        <Card className="h-fit">
+        {/* Center: live preview */}
+        <Card className="h-fit lg:sticky lg:top-20">
           <CardHeader>
             <CardTitle>Live preview</CardTitle>
             <CardDescription>Preview before saving.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col items-center gap-3">
             {previewError ? <Alert variant="error">{previewError}</Alert> : null}
-            {previewUrl ? (
+            {previewLoading ? (
+              <div className="flex h-64 w-64 items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-neutral-50" role="status" aria-live="polite" aria-label="Updating preview">
+                <span className="h-6 w-6 animate-spin rounded-full border-2 border-neutral-300 border-t-ink" />
+              </div>
+            ) : previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={previewUrl} alt="QR preview" className="h-64 w-64 rounded-xl border border-neutral-200 bg-white object-contain" />
             ) : (
@@ -524,8 +615,10 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
           </CardContent>
         </Card>
 
-        {/* Right: library */}
-        <Card className="h-fit">
+      </div>
+
+      {/* Saved QR library */}
+      <Card className="mt-5 h-fit">
           <CardHeader>
             <CardTitle>Saved QR library</CardTitle>
             <CardDescription>{total} total · {activeCount} active</CardDescription>
@@ -534,35 +627,50 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" className="pl-9" />
+                <Input aria-label="Search saved QR codes" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" className="pl-9" />
               </div>
               <Button size="sm" variant="secondary" onClick={() => { setPage(1); void loadLibrary(1); }}>Go</Button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <Select value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}>
+              <Select aria-label="Filter by type" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}>
                 <option value="all">All types</option>
                 {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </Select>
-              <Select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+              <Select aria-label="Filter by status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
                 <option value="all">All status</option>
                 <option value="active">Active</option>
                 <option value="archived">Archived</option>
               </Select>
             </div>
-            <Select value={visibilityFilter} onChange={(e) => { setVisibilityFilter(e.target.value); setPage(1); }}>
+            <Select aria-label="Filter by visibility" value={visibilityFilter} onChange={(e) => { setVisibilityFilter(e.target.value); setPage(1); }}>
               <option value="all">All visibility</option>
               <option value="mine">My codes</option>
               <option value="shared">Shared</option>
             </Select>
-            <Select value={approvalFilter} onChange={(e) => { setApprovalFilter(e.target.value); setPage(1); }}>
+            <Select aria-label="Filter by approval" value={approvalFilter} onChange={(e) => { setApprovalFilter(e.target.value); setPage(1); }}>
               <option value="all">All approval</option>
               <option value="PENDING">Pending</option>
               <option value="APPROVED">Approved</option>
               <option value="REJECTED">Rejected</option>
             </Select>
 
-            <div className="max-h-[420px] space-y-2 overflow-auto">
-              {items.length === 0 ? <EmptyState title="No QR codes saved" /> : items.map((item) => (
+            <div className="max-h-[420px] space-y-2 overflow-auto" aria-busy={libraryLoading}>
+              {libraryLoading && items.length === 0 ? (
+                <div className="space-y-2" role="status" aria-live="polite" aria-label="Loading saved QR codes">
+                  {[0, 1, 2].map((key) => (
+                    <div key={key} className="h-24 animate-pulse rounded-xl border border-neutral-200 bg-neutral-50" />
+                  ))}
+                </div>
+              ) : items.length === 0 ? (
+                <EmptyState
+                  icon={QrCode}
+                  title={hasLibraryFilters ? 'No QR codes match these filters' : 'No QR codes saved'}
+                  description={hasLibraryFilters ? 'Change or clear the filters to see more QR codes.' : 'Use the form to create your first QR code.'}
+                  action={hasLibraryFilters ? undefined : (
+                    <Button size="sm" variant="secondary" onClick={() => { setStep(1); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Start a new QR code</Button>
+                  )}
+                />
+              ) : items.map((item) => (
                 <div key={item.id} className="rounded-xl border border-neutral-200 p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -576,14 +684,14 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!selected[item.id]} onChange={(e) => setSelected((s) => ({ ...s, [item.id]: e.target.checked }))} /> select</label>
                     <Button size="sm" variant="secondary" onClick={() => editItem(item)}>Edit</Button>
-                    <Button size="sm" variant="secondary" onClick={() => duplicateItem(item.id)}><Copy /></Button>
+                    <Button size="sm" variant="secondary" aria-label="Duplicate QR code" onClick={() => duplicateItem(item.id)}><Copy /></Button>
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'png')}><Download /> PNG</Button>
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'svg')}><Download /> SVG</Button>
                     <Button size="sm" variant="secondary" onClick={() => downloadItem(item.id, 'pdf')}><FileDown /> PDF</Button>
                     <Button size="sm" variant="secondary" onClick={() => setPlacementId(item.id)}>Preview</Button>
                     {item.approvalStatus === 'PENDING' ? <Button size="sm" variant="secondary" onClick={() => void approveItem(item.id)}>Approve</Button> : null}
                     {item.isTracked ? <Button size="sm" variant="secondary" onClick={() => void openAnalytics(item.id)}>Stats ({item.clickCount})</Button> : null}
-                    {item.isActive ? <Button size="sm" variant="ghost" onClick={() => archiveItem(item.id)}><Trash2 /></Button> : null}
+                    {item.isActive ? <Button size="sm" variant="ghost" aria-label="Archive QR code" onClick={() => archiveItem(item.id)}><Trash2 /></Button> : null}
                   </div>
                 </div>
               ))}
@@ -601,7 +709,6 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
             </div>
           </CardContent>
         </Card>
-      </div>
     <Dialog open={!!placementId} onClose={() => setPlacementId(null)} title="Print placement preview" description="See how the QR looks in common print sizes.">
       <div className="space-y-3">
         <Select value={placementTemplate} onChange={(e) => setPlacementTemplate(e.target.value as 'label' | 'card' | 'flyer' | 'poster')}>
