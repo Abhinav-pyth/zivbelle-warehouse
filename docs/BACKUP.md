@@ -168,11 +168,14 @@ A backup that has never been restored is only a hope. Keep the log up to date.
 - Always run `scripts/backup-db.sh` (or `npm run db:backup`) before `npm run db:deploy`, before seeding a changed seed file, and before restoring anything.
 - `npm run db:deploy` stops when migrations are pending and no backup newer than 24 hours is found in `backups/` or `storage/backups/`. Set `MIGRATION_BACKUP_MAX_AGE_HOURS` to change the age limit. Set `ALLOW_MIGRATION_WITHOUT_BACKUP=1` only when you are sure the database can be changed without a backup.
 - The JSON restore screen checks the backup layout, required tables, user rows and file-asset bytes before it deletes any data. A bad file fails with a clear error.
+- JSON backups now include QR codes and QR scan records. A JSON backup made before this change does not have the QR tables, so it fails validation on restore. Take a fresh backup before you restore.
 - Prisma migrations are forward-only. If a deployment fails, restore the pre-upgrade dump and redeploy the previous code version.
 - Keep at least one backup from before the upgrade until the new version has run correctly for a week.
 
 ## 6. What backups do and do not cover
 
-Covered: every database table, including uploaded courier PDFs and the compressed product images and expense bills in `FileAsset`, sessions, audit logs and settings. JSON backups keep the `FileAsset` rows with their `encoding` field, so old raw rows and new gzip rows both restore.
+Covered: every database table, including uploaded courier PDFs and the compressed product images and expense bills in `FileAsset`, QR codes and QR scan records, sessions, audit logs and settings. JSON backups keep the `FileAsset` rows with their `encoding` field, so old raw rows and new gzip rows both restore.
+
+Older JSON backups do not have the QR tables (`qrCode` and `qrCodeScan`). The restore screen rejects them because they fail validation with an error that says a required table is missing. Take a fresh backup before you restore, and do not rely on an old backup.
 
 Not covered: `.env` secrets and configuration, the codebase (keep these in a password manager and git), TLS certificates (Certbot can reissue; keep a backup of `/etc/letsencrypt` and Nginx config if desired), and printer driver settings on warehouse PCs. Store a copy of `.env` in a secure password manager.
