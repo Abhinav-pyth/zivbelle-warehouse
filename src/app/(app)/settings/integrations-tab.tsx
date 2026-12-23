@@ -39,8 +39,16 @@ export function IntegrationsTab({ initial, website, availableAdapters, flipkartR
     } catch (err) { toast(err instanceof Error ? err.message : 'Could not update integration.', 'error'); } finally { setBusyId(null); }
   }
 
+  const enabledCount = items.filter((i) => i.isEnabled).length;
+  const setupNeededCount = items.filter((i) => !i.canEnable).length;
+
   return (
     <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card><CardContent className="p-4"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Enabled</p><p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">{enabledCount}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Available</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{items.length - enabledCount}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Setup needed</p><p className="mt-1 text-2xl font-bold tabular-nums text-amber-700">{setupNeededCount}</p><p className="mt-0.5 text-[11px] text-neutral-500">Missing credentials or adapter</p></CardContent></Card>
+      </div>
       <Alert variant="info" title="No fake integrations">
         An integration can be enabled only when its authentication is really configured. Marketplace orders without API access are imported with the Orders → Import CSV / Excel tool. Courier labels are uploaded as PDFs or generated from real AWBs. Website orders can use the signed webhook below.
       </Alert>
@@ -74,7 +82,7 @@ export function IntegrationsTab({ initial, website, availableAdapters, flipkartR
           {items.map((item) => (
             <div key={item.id} className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{item.name}</p><Badge variant={item.isEnabled ? 'success' : 'muted'}>{item.isEnabled ? 'Enabled' : 'Disabled'}</Badge><Badge variant="outline">{item.provider}</Badge></div>
+                <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{item.name}</p><Badge variant={item.isEnabled ? 'success' : 'muted'}>{item.isEnabled ? 'Enabled' : 'Disabled'}</Badge>{!item.canEnable ? <Badge variant="warning">Setup needed</Badge> : null}<Badge variant="outline">{item.provider}</Badge></div>
                 <p className="mt-1 text-xs leading-relaxed text-neutral-500">{item.statusNote}</p>
                 {item.key === 'flipkart' && item.lastSyncAt ? <p className="mt-1 text-xs text-neutral-500">Last sync: {formatDate(item.lastSyncAt, true)}{item.lastSyncSummary ? ` — ${item.lastSyncSummary}` : ''}</p> : null}
                 {item.key === 'flipkart' && !item.liveSyncConfigured ? <p className="mt-1 text-xs font-semibold text-amber-700">Sync health: not configured. CSV import and manual entry work.</p> : null}

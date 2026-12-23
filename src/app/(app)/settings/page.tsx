@@ -14,43 +14,60 @@ import { getCategories, getColours } from '@/lib/reference-data';
 import { SettingsClient } from './settings-client';
 
 const TABS = ['users', 'appearance', 'config', 'sku', 'integrations', 'activity', 'backups'] as const;
+type SettingsTab = (typeof TABS)[number];
 
 export const metadata: Metadata = { title: 'Users & Settings' };
 export const dynamic = 'force-dynamic';
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string; onedrive?: string; message?: string }> }) {
   const admin = await requirePageAdmin();
   const sp = await searchParams;
-  const initialTab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as (typeof TABS)[number]) : 'users';
+  const initialTab: SettingsTab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as SettingsTab) : 'users';
+  const needsCatalogue = initialTab === 'sku';
+  const needsIntegrations = initialTab === 'integrations';
+  const needsBackups = initialTab === 'backups';
+
+  // Load only the data for the open tab. Other tabs load when you open them.
   const [users, skuRules, companyRow, categories, colours, configs, logs, syncState, backups, flipkartRecent, onedrive, lastUploadRow, appConfig] = await Promise.all([
-    prisma.user.findMany({
-      where: { deletedAt: null },
-      select: { id: true, name: true, email: true, isActive: true, lastLoginAt: true, createdAt: true, role: { select: { code: true, name: true } } },
-      orderBy: { createdAt: 'asc' },
-    }),
+    initialTab === 'users'
+      ? prisma.user.findMany({
+          where: { deletedAt: null },
+          select: { id: true, name: true, email: true, isActive: true, lastLoginAt: true, createdAt: true, role: { select: { code: true, name: true } } },
+          orderBy: { createdAt: 'asc' },
+        })
+      : Promise.resolve([]),
     getSkuSettings(),
-    prisma.setting.findUnique({ where: { key: 'company_info' } }),
-    getCategories().then((rows) => rows.map((r) => ({ id: r.id, name: r.name, code: r.code }))),
-    getColours().then((rows) => rows.map((r) => ({ id: r.id, name: r.name, code: r.code }))),
-    prisma.integrationConfig.findMany({ orderBy: { key: 'asc' } }),
-    prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 40, include: { user: { select: { name: true, email: true } } } }),
-    getFlipkartSyncState(),
-    listBackups(),
-    prisma.auditLog.findMany({
-      where: { OR: [{ action: { contains: 'FLIPKART' } }, { entityType: 'FLIPKART' }] },
-      orderBy: { createdAt: 'desc' }, take: 8,
-      select: { id: true, action: true, details: true, createdAt: true },
-    }),
+    initialTab === 'config' || needsCatalogue
+      ? prisma.setting.findUnique({ where: { key: 'company_info' } })
+      : Promise.resolve(null),
+    needsCatalogue ? getCategories().then((rows) => rows.map((r) => ({ id: r.id, name: r.name, code: r.code }))) : Promise.resolve([]),
+    needsCatalogue ? getColours().then((rows) => rows.map((r) => ({ id: r.id, name: r.name, code: r.code }))) : Promise.resolve([]),
+    needsIntegrations ? prisma.integrationConfig.findMany({ orderBy: { key: 'asc' } }) : Promise.resolve([]),
+    initialTab === 'activity'
+      ? prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 40, include: { user: { select: { name: true, email: true } } } })
+      : Promise.resolve([]),
+    needsIntegrations ? getFlipkartSyncState() : Promise.resolve(null),
+    needsBackups ? listBackups() : Promise.resolve([]),
+    needsIntegrations
+      ? prisma.auditLog.findMany({
+          where: { OR: [{ action: { contains: 'FLIPKART' } }, { entityType: 'FLIPKART' }] },
+          orderBy: { createdAt: 'desc' }, take: 8,
+          select: { id: true, action: true, details: true, createdAt: true },
+        })
+      : Promise.resolve([]),
     getOnedriveStatus(),
-    prisma.auditLog.findFirst({
-      where: { action: 'BACKUP_ONEDRIVE_UPLOADED' },
-      orderBy: { createdAt: 'desc' },
-      select: { entityId: true, details: true, createdAt: true },
-    }),
+    needsBackups
+      ? prisma.auditLog.findFirst({
+          where: { action: 'BACKUP_ONEDRIVE_UPLOADED' },
+          orderBy: { createdAt: 'desc' },
+          select: { entityId: true, details: true, createdAt: true },
+        })
+      : Promise.resolve(null),
     getAppConfig(),
   ]);
-  const notice = sp.onedrive === 'connected'
+
+  const notice = needsBackups && sp.onedrive === 'connected'
     ? { kind: 'success' as const, text: `OneDrive connected${onedrive.accountEmail ? ` as ${onedrive.accountEmail}` : ''}. New backups upload to the folder "${onedrive.folder}".` }
-    : sp.onedrive === 'error'
+    : needsBackups && sp.onedrive === 'error'
       ? { kind: 'error' as const, text: (sp.message || 'Could not connect OneDrive. Try again.').slice(0, 240) }
       : null;
   const lastUpload = lastUploadRow
@@ -93,8 +110,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       id: c.id, key: c.key, name: c.name, provider: c.provider, isEnabled: c.isEnabled, canEnable, statusNote,
       adapterRegistered: Boolean(adapter),
       liveSyncConfigured: getMarketplaceAdapter(c.key)?.provider === 'api' ? flipkartConfigured() : false,
-      lastSyncAt: getMarketplaceAdapter(c.key)?.provider === 'api' ? syncState.lastSyncAt : null,
-      lastSyncSummary: getMarketplaceAdapter(c.key)?.provider === 'api' ? syncState.lastSyncSummary : null,
+      lastSyncAt: getMarketplaceAdapter(c.key)?.provider === 'api' ? syncState?.lastSyncAt ?? null : null,
+      lastSyncSummary: getMarketplaceAdapter(c.key)?.provider === 'api' ? syncState?.lastSyncSummary ?? null : null,
     };
   });
 
@@ -113,7 +130,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         availableAdapters: Object.keys(SHIPPING_ADAPTERS),
         backups,
         flipkartRecent,
-        syncStatus: await getMarketplaceSyncStatus(),
+        syncStatus: needsIntegrations ? await getMarketplaceSyncStatus() : [],
       })}
     />
   );

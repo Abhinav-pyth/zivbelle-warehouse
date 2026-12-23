@@ -104,6 +104,7 @@ The sidebar has these groups:
 ## GST invoices
 
 - In the menu, open **GST Invoices** (under Finance).
+- Use the finance tabs at the top to move between Accounts, Sales invoices, GST invoices and Reports.
 - Upload GST invoice files (PDF, image, Word, Excel, CSV or text) up to the configured size limit.
 - Files are stored in the database and included in every backup, so you can download and share them with your CA later.
 - Click **Export CSV** to download a CSV list of the invoices (title, file name, size, upload date, uploader).
@@ -126,6 +127,8 @@ The sidebar has these groups:
 - Open a draft and click **Mark sent** when you give it to the customer. Sent invoices can no longer be edited.
 - Click **Record payment** on a sent invoice to add a full or part payment (date, method, UTR or cheque number). The page shows Paid and Balance due. You cannot record more than the balance.
 - Each invoice shows one state: **Draft**, **Unpaid**, **Part paid**, **Paid**, **Overdue** (due date passed and money still due) or **Cancelled**.
+- The cards at the top show **Outstanding**, **Overdue**, **Paid this month** and **Drafts**. Click a card to filter the list to that state.
+- Use the finance tabs at the top to move between Accounts, Sales invoices, GST invoices and Reports. A link with `?invoice=<id>` opens that invoice directly.
 - Click **PDF** on an invoice to open a printable tax invoice.
 - Click **Export CSV** to download the invoice list with subtotal, GST, total, paid and balance for your CA or bank reconciliation. The export follows the current search and state filter.
 - A sent invoice with no payments can be cancelled. Delete a wrong payment from the invoice to correct the balance. Only drafts can be deleted.
@@ -143,6 +146,7 @@ The sidebar has these groups:
 
 - In **Users & Settings → Backup & restore**, click **Connect OneDrive**.
 - Sign in with a Microsoft account. The refresh token is stored securely.
+- Use **Restore** on a saved backup to load it, then confirm. You can also restore from a backup file on this computer.
 - Click **Create backup now** to upload a JSON backup to your OneDrive folder.
 - Set **BACKUP_AUTO_UPLOAD** in the environment to tick the box automatically on future backups.
 - To disconnect, click **Disconnect**.
@@ -153,10 +157,19 @@ The sidebar has these groups:
 - Select a report type (for example, **GST summary**, **Sales report**, **Low stock / reorder**).
 - Set **From** and **To** dates if the report needs them.
 - Click **Run report**.
+- The page link keeps the report type, dates and search, so you can share it or refresh it.
+- Finance reports have a shortcut to open Accounts or GST invoices.
 - Use the **Export** buttons to download CSV, Excel (.xlsx), or PDF.
 - Financial reports need the proper role.
 
+## Users, roles and settings
 
+- Open **Users & Settings** in the Administration menu.
+- Use the tabs at the top: Users, Appearance, App configuration, SKU rules & company, Integrations, Recent activity, Backup & restore.
+- The browser link keeps the open tab, for example `/settings?tab=integrations`.
+- In **Users**, use the search box to find a person. The permissions table shows what each role can do.
+- In **Integrations**, the top cards show Enabled, Available and Setup needed. A **Setup needed** badge means a credential or adapter is missing.
+- In **Backup & restore**, use **Restore** on a saved backup or upload a backup file. Restore replaces all current data, so create a fresh backup first.
 
 ## Printer labels (H30CPro)
 

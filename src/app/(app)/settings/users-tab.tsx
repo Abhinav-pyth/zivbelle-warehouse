@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2, UserCog } from 'lucide-react';
+import { Plus, Search, Trash2, UserCog } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -12,9 +12,25 @@ import { Alert } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
+import { can, type PermissionCode } from '@/lib/permissions';
 import type { UserRow } from './settings-types';
 
-const ROLE_OPTIONS = [{ code: 'ADMIN', label: 'Administrator' }, { code: 'WAREHOUSE_MANAGER', label: 'Warehouse Manager' }, { code: 'WAREHOUSE_STAFF', label: 'Warehouse Staff' }, { code: 'ACCOUNTANT', label: 'Accountant' }];
+type RoleCode = 'ADMIN' | 'WAREHOUSE_MANAGER' | 'WAREHOUSE_STAFF' | 'ACCOUNTANT';
+const ROLE_OPTIONS: { code: RoleCode; label: string }[] = [{ code: 'ADMIN', label: 'Administrator' }, { code: 'WAREHOUSE_MANAGER', label: 'Warehouse Manager' }, { code: 'WAREHOUSE_STAFF', label: 'Warehouse Staff' }, { code: 'ACCOUNTANT', label: 'Accountant' }];
+
+const ROLE_CAPS: { label: string; view: PermissionCode; full?: PermissionCode }[] = [
+  { label: 'Products & catalogue', view: 'products.read', full: 'products.write' },
+  { label: 'Inventory & stock', view: 'inventory.read', full: 'inventory.receive' },
+  { label: 'Orders', view: 'orders.read', full: 'orders.write' },
+  { label: 'Picking & packing', view: 'orders.read', full: 'orders.pick' },
+  { label: 'Dispatch & shipping', view: 'shipping.read', full: 'orders.dispatch' },
+  { label: 'Returns', view: 'returns.read', full: 'returns.receive' },
+  { label: 'Accounts & expenses', view: 'reports.financial', full: 'reports.financial' },
+  { label: 'Reports', view: 'reports.read', full: 'reports.financial' },
+  { label: 'Customers & suppliers', view: 'customers.read', full: 'customers.write' },
+  { label: 'Users & settings', view: 'users.manage', full: 'users.manage' },
+  { label: 'Integrations & backups', view: 'integrations.manage', full: 'integrations.manage' },
+];
 
 export function UsersTab({ users, currentUserId }: { users: UserRow[]; currentUserId: string }) {
   const router = useRouter();
@@ -23,6 +39,12 @@ export function UsersTab({ users, currentUserId }: { users: UserRow[]; currentUs
   const [editing, setEditing] = React.useState<UserRow | null>(null);
   const [deactivating, setDeactivating] = React.useState<UserRow | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [search, setSearch] = React.useState('');
+  const filteredUsers = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((u) => [u.name, u.email, u.role.name, u.isActive ? 'active' : 'inactive'].some((v) => v.toLowerCase().includes(q)));
+  }, [users, search]);
 
   async function deactivate() {
     if (!deactivating) return;
@@ -39,11 +61,18 @@ export function UsersTab({ users, currentUserId }: { users: UserRow[]; currentUs
           <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New user</Button>
         </CardHeader>
         <CardContent>
+          <div className="relative mb-3 max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search users by name, email, role or status" className="pl-9" aria-label="Search users" />
+          </div>
           <div className="overflow-x-auto rounded-xl border border-neutral-200">
             <table className="data-table">
               <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th><th className="text-right">Actions</th></tr></thead>
               <tbody>
-                {users.map((u) => (
+                {filteredUsers.length === 0 ? (
+                  <tr><td colSpan={6} className="py-6 text-center text-sm text-neutral-500">No users match this search.</td></tr>
+                ) : null}
+                {filteredUsers.map((u) => (
                   <tr key={u.id}>
                     <td><p className="font-semibold">{u.name}</p>{u.id === currentUserId ? <span className="text-[11px] text-neutral-500">This is your account</span> : null}</td>
                     <td className="text-sm">{u.email}</td>
@@ -56,11 +85,26 @@ export function UsersTab({ users, currentUserId }: { users: UserRow[]; currentUs
               </tbody>
             </table>
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5"><p className="text-xs font-bold uppercase tracking-wide">Administrator</p><p className="mt-1 text-xs leading-relaxed text-neutral-600">Full access. Manages users, products, stock counts, approvals, financial reports and integrations.</p></div>
-            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5"><p className="text-xs font-bold uppercase tracking-wide">Warehouse Manager</p><p className="mt-1 text-xs leading-relaxed text-neutral-600">Manages products, inventory, orders, dispatch, returns approval and operational/financial reports. No user or settings access.</p></div>
-            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5"><p className="text-xs font-bold uppercase tracking-wide">Warehouse Staff</p><p className="mt-1 text-xs leading-relaxed text-neutral-600">Scans, receives stock, picks, packs, counts and receives returns. Cannot delete products, adjust stock, approve counts/returns or change settings.</p></div>
-            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5"><p className="text-xs font-bold uppercase tracking-wide">Accountant</p><p className="mt-1 text-xs leading-relaxed text-neutral-600">Accounts, financial reports, orders and returns in read mode only. No stock, settings or user access.</p></div>
+          <div className="mt-5">
+            <h3 className="text-sm font-semibold text-ink">Permissions by role</h3>
+            <p className="mt-0.5 text-xs text-neutral-500">Roles are fixed. To change a person&apos;s access, click Edit and choose another role.</p>
+            <div className="mt-3 overflow-x-auto rounded-xl border border-neutral-200">
+              <table className="data-table">
+                <thead><tr><th>Area</th>{ROLE_OPTIONS.map((r) => <th key={r.code} className="text-center">{r.label}</th>)}</tr></thead>
+                <tbody>
+                  {ROLE_CAPS.map((cap) => (
+                    <tr key={cap.label}>
+                      <td className="text-sm font-medium">{cap.label}</td>
+                      {ROLE_OPTIONS.map((r) => {
+                        const level = can(r.code, cap.full ?? cap.view) ? 'Yes' : can(r.code, cap.view) ? 'View' : '—';
+                        return <td key={r.code} className={`text-center text-xs font-semibold ${level === '—' ? 'text-neutral-400' : level === 'View' ? 'text-neutral-600' : 'text-emerald-700'}`}>{level}</td>;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-[11px] text-neutral-500">Yes = full or action access for this area. View = read only. — = no access.</p>
           </div>
         </CardContent>
       </Card>

@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
+import { FinanceNav } from '@/components/ui/finance-nav';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
@@ -165,6 +166,8 @@ export function DocumentsClient({ initial, canWrite, maxMb, fixedCategory }: { i
           </div>
         }
       />
+
+      {isGst ? <FinanceNav /> : null}
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Card><CardContent className="p-4"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Documents</p><p className="mt-1 text-2xl font-bold text-ink">{initial.items.length}</p></CardContent></Card>

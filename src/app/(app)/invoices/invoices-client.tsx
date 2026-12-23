@@ -3,13 +3,15 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Ban, CheckCircle2, CreditCard, Download, FileText, Pencil, Plus, Search, Send, Trash2, X,
+  Ban, CheckCircle2, CreditCard, Download, FileText, Pencil, Plus, Send, Trash2, X,
 } from 'lucide-react';
 import { Badge, statusVariant } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { EmptyState, PageHeader } from '@/components/ui/feedback';
+import { FilterBar, SearchInput } from '@/components/ui/filters';
+import { FinanceNav } from '@/components/ui/finance-nav';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
@@ -166,8 +168,10 @@ function paidOf(invoice: { payments: { amount: number }[] }) {
 
 export function InvoicesClient({
   initial,
+  initialInvoiceId = '',
 }: {
   initial: { items: InvoiceRow[]; summary: Summary; search: string; state: string; total: number; page: number; pageSize: number; totalPages: number };
+  initialInvoiceId?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -197,6 +201,15 @@ export function InvoicesClient({
 
   const [detail, setDetail] = React.useState<InvoiceDetail | null>(null);
   const [detailBusy, setDetailBusy] = React.useState(false);
+
+  const deepLinkRef = React.useRef(false);
+  React.useEffect(() => {
+    if (deepLinkRef.current || !initialInvoiceId) return;
+    deepLinkRef.current = true;
+    void refreshDetail(initialInvoiceId).catch((err) => toast(err instanceof Error ? err.message : 'Could not open the invoice.', 'error'));
+    // Open the linked invoice once when the page loads with ?invoice=.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialInvoiceId]);
 
   const [formOpen, setFormOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -486,30 +499,25 @@ export function InvoicesClient({
         }
       />
 
+      <FinanceNav />
+
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card><CardContent className="px-4 py-3.5"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Outstanding</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{formatCurrency(summary.outstanding)}</p></CardContent></Card>
-        <Card><CardContent className="px-4 py-3.5"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Overdue</p><p className="mt-1 text-2xl font-bold tabular-nums text-red-600">{formatCurrency(summary.overdue)}</p></CardContent></Card>
-        <Card><CardContent className="px-4 py-3.5"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Paid this month</p><p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">{formatCurrency(summary.paidThisMonth)}</p></CardContent></Card>
-        <Card><CardContent className="px-4 py-3.5"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Drafts</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{summary.draftCount}</p></CardContent></Card>
+        <Card><CardContent className="p-0"><button type="button" onClick={() => { setStateFilter('UNPAID'); void load(searchInput, 'UNPAID'); }} className="w-full rounded-2xl px-4 py-3.5 text-left transition-colors hover:bg-neutral-50" aria-pressed={stateFilter === 'UNPAID'} title="Show unpaid invoices"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Outstanding</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{formatCurrency(summary.outstanding)}</p><p className="mt-0.5 text-[11px] text-neutral-400">Click to show unpaid</p></button></CardContent></Card>
+        <Card><CardContent className="p-0"><button type="button" onClick={() => { setStateFilter('OVERDUE'); void load(searchInput, 'OVERDUE'); }} className="w-full rounded-2xl px-4 py-3.5 text-left transition-colors hover:bg-neutral-50" aria-pressed={stateFilter === 'OVERDUE'} title="Show overdue invoices"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Overdue</p><p className="mt-1 text-2xl font-bold tabular-nums text-red-600">{formatCurrency(summary.overdue)}</p><p className="mt-0.5 text-[11px] text-neutral-400">Click to show overdue</p></button></CardContent></Card>
+        <Card><CardContent className="p-0"><button type="button" onClick={() => { setStateFilter('PAID'); void load(searchInput, 'PAID'); }} className="w-full rounded-2xl px-4 py-3.5 text-left transition-colors hover:bg-neutral-50" aria-pressed={stateFilter === 'PAID'} title="Show paid invoices"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Paid this month</p><p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">{formatCurrency(summary.paidThisMonth)}</p><p className="mt-0.5 text-[11px] text-neutral-400">Click to show paid</p></button></CardContent></Card>
+        <Card><CardContent className="p-0"><button type="button" onClick={() => { setStateFilter('DRAFT'); void load(searchInput, 'DRAFT'); }} className="w-full rounded-2xl px-4 py-3.5 text-left transition-colors hover:bg-neutral-50" aria-pressed={stateFilter === 'DRAFT'} title="Show draft invoices"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Drafts</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{summary.draftCount}</p><p className="mt-0.5 text-[11px] text-neutral-400">Click to show drafts</p></button></CardContent></Card>
       </div>
 
-      <Card className="mb-4">
-        <CardContent className="px-4 py-3.5">
-          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void load(); }}>
-            <div className="relative min-w-[220px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-              <Input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search invoice number, customer, phone or GSTIN" className="pl-9" aria-label="Search invoices" />
-            </div>
-            <Select value={stateFilter} onChange={(e) => { setStateFilter(e.target.value); void load(searchInput, e.target.value); }} aria-label="Filter by state" className="w-[170px]">
-              {STATE_FILTERS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-            </Select>
-            <Button type="submit" variant="secondary" loading={loading}>Search</Button>
-            {searchInput || stateFilter ? (
-              <Button type="button" variant="ghost" onClick={() => { setSearchInput(''); setStateFilter(''); void load('', ''); }}>Clear</Button>
-            ) : null}
-          </form>
-        </CardContent>
-      </Card>
+      <FilterBar onSubmit={(e) => { e.preventDefault(); void load(); }}>
+        <SearchInput value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search invoice number, customer, phone or GSTIN" aria-label="Search invoices" />
+        <Select value={stateFilter} onChange={(e) => { setStateFilter(e.target.value); void load(searchInput, e.target.value); }} aria-label="Filter by state" className="w-[170px]">
+          {STATE_FILTERS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </Select>
+        <Button type="submit" variant="secondary" loading={loading}>Search</Button>
+        {searchInput || stateFilter ? (
+          <Button type="button" variant="ghost" onClick={() => { setSearchInput(''); setStateFilter(''); void load('', ''); }}>Clear</Button>
+        ) : null}
+      </FilterBar>
 
       <div className="table-wrap">
         {rows.length === 0 ? (

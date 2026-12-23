@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input, Select } from '@/components/ui/form';
 import { EmptyState, PageHeader } from '@/components/ui/feedback';
+import { navTabClass } from '@/components/ui/section-nav';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { toCsv } from '@/lib/tabular';
@@ -33,6 +34,16 @@ const TransferDialog = dynamic(() => import('./accounts-dialogs').then((m) => m.
 const CATEGORIES = EXPENSE_CATEGORIES;
 const CATEGORY_LABEL: Record<string, string> = { STOCK: 'Stock', FURNITURE: 'Furniture', OFFICE: 'Office items', MANUFACTURING: 'Manufacturing', OTHER: 'Other' };
 
+type AccountTab = 'overview' | 'expenses' | 'transactions' | 'banks' | 'partners';
+const ACCOUNT_TABS: { key: AccountTab; label: string }[] = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'expenses', label: 'Expenses' },
+  { key: 'transactions', label: 'Transactions' },
+  { key: 'banks', label: 'Bank accounts' },
+  { key: 'partners', label: 'Partners' },
+];
+const isAccountTab = (value: string | null): value is AccountTab => ACCOUNT_TABS.some((t) => t.key === value);
+
 function money(n: number) { return `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 
 export function AccountsClient({ initial, canWrite }: {
@@ -52,6 +63,16 @@ export function AccountsClient({ initial, canWrite }: {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const [tab, setTab] = React.useState<AccountTab>(() => { const t = searchParams.get('tab'); return isAccountTab(t) ? t : 'overview'; });
+
+  React.useEffect(() => {
+    const onPop = () => {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      setTab(isAccountTab(t) ? t : 'overview');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [busy, setBusy] = React.useState(false);
   const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
   const urlFilter = (key: string) => searchParams.get(key) ?? '';
@@ -90,11 +111,11 @@ export function AccountsClient({ initial, canWrite }: {
 
   React.useEffect(() => {
     const params = new URLSearchParams();
-    const pairs: [string, string][] = [['ik', invKind], ['ip', invPartner], ['if', invFrom], ['it', invTo], ['iq', invQ], ['ec', expCategory], ['ep', expPaidBy], ['eb', expBank], ['ef', expFrom], ['et', expTo], ['eq', expQ]];
+    const pairs: [string, string][] = [['tab', tab], ['ik', invKind], ['ip', invPartner], ['if', invFrom], ['it', invTo], ['iq', invQ], ['ec', expCategory], ['ep', expPaidBy], ['eb', expBank], ['ef', expFrom], ['et', expTo], ['eq', expQ]];
     for (const [k, v] of pairs) if (v) params.set(k, v);
     const qs = params.toString();
     window.history.replaceState(null, '', `/accounts${qs ? `?${qs}` : ''}`);
-  }, [invKind, invPartner, invFrom, invTo, invQ, expCategory, expPaidBy, expBank, expFrom, expTo, expQ]);
+  }, [tab, invKind, invPartner, invFrom, invTo, invQ, expCategory, expPaidBy, expBank, expFrom, expTo, expQ]);
 
   const filteredInv = React.useMemo(() => investments.filter((i) => {
     if (invKind && i.kind !== invKind) return false;
@@ -238,13 +259,21 @@ export function AccountsClient({ initial, canWrite }: {
     <div>
       <PageHeader title="Accounts" description="Partner ledger, business expenses, bank balances, partners and bank accounts." actions={canWrite ? (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => { setEditingInv(null); setInvOpen(true); }}><Plus /> Add ledger entry</Button>
-          <Button variant="secondary" onClick={() => { setEditingExp(null); setExpOpen(true); }}><Plus /> Add expense</Button>
-          <Button variant="secondary" onClick={() => { setEditingPartner(null); setPartnerOpen(true); }}><Plus /> Add partner</Button>
-          <Button variant="secondary" onClick={() => { setEditingBank(null); setBankOpen(true); }}><Plus /> Add bank account</Button>
+          {tab === 'overview' || tab === 'expenses' ? <Button onClick={() => { setEditingExp(null); setExpOpen(true); }}><Plus /> Add expense</Button> : null}
+          {tab === 'transactions' ? <Button onClick={() => { setEditingInv(null); setInvOpen(true); }}><Plus /> Add ledger entry</Button> : null}
+          {tab === 'banks' ? (<><Button onClick={() => { setEditingBank(null); setBankOpen(true); }}><Plus /> Add bank account</Button>{bankAccounts.length >= 2 ? <Button variant="secondary" onClick={() => setTransferOpen(true)}><ArrowLeftRight /> Transfer between accounts</Button> : null}</>) : null}
+          {tab === 'partners' ? <Button onClick={() => { setEditingPartner(null); setPartnerOpen(true); }}><Plus /> Add partner</Button> : null}
         </div>
       ) : null} />
 
+      <div className="mb-6 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Accounts sections">
+        {ACCOUNT_TABS.map((t) => (
+          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={navTabClass(tab === t.key)}>{t.label}</button>
+        ))}
+      </div>
+
+      {tab === 'overview' ? (
+      <>
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-6">
         <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Total invested</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{money(totalInvested)}</p></CardContent></Card>
         <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Sales income</p><p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600">{money(salesTotals.income)}</p></CardContent></Card>
@@ -282,13 +311,17 @@ export function AccountsClient({ initial, canWrite }: {
           </CardContent>
         </Card>
       ) : null}
+      </>
+      ) : null}
 
+      {tab === 'banks' ? (
+      <>
       {/* Bank accounts */}
       <Card className="mb-6">
         <CardContent className="p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2"><Landmark className="h-4 w-4" /><h2 className="text-sm font-semibold text-ink">Bank accounts</h2></div>
-            {canWrite && bankAccounts.length >= 2 ? <Button size="sm" variant="secondary" onClick={() => setTransferOpen(true)}><ArrowLeftRight className="h-4 w-4" /> Transfer between accounts</Button> : null}
+            <p className="text-xs text-neutral-500">Opening balance plus money in, minus money out.</p>
           </div>
           {bankAccounts.length === 0 ? <EmptyState icon={Landmark} title="No bank accounts" description="Add the business bank account details." /> : (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -352,6 +385,11 @@ export function AccountsClient({ initial, canWrite }: {
         </CardContent>
       </Card>
 
+      </>
+      ) : null}
+
+      {tab === 'transactions' ? (
+      <>
       {/* Supplier payables, COD settlements, recurring expenses and statement check */}
       <AccountsExtras
         bankAccounts={bankAccounts.map((b) => ({ id: b.id, bankName: b.bankName, accountNumber: b.accountNumber }))}
@@ -402,7 +440,10 @@ export function AccountsClient({ initial, canWrite }: {
         </CardContent>
       </Card>
 
-      {/* Partners */}
+      </>
+      ) : null}
+
+      {tab === 'partners' ? (
       <Card className="mb-6">
         <CardContent className="p-5">
           <div className="mb-3 flex items-center gap-2"><Building2 className="h-4 w-4" /><h2 className="text-sm font-semibold text-ink">Partners</h2></div>
@@ -434,6 +475,10 @@ export function AccountsClient({ initial, canWrite }: {
         </CardContent>
       </Card>
 
+      ) : null}
+
+      {tab === 'expenses' ? (
+      <>
       {/* Expenses */}
       <h2 className="mb-2 text-lg font-semibold text-ink">Expenses</h2>
       <div className="mb-3 grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
@@ -480,7 +525,11 @@ export function AccountsClient({ initial, canWrite }: {
         )}
       </div>
       <div className="mb-6 text-xs text-neutral-500">Showing {filteredExp.length} of {expenses.length} expenses · Total {money(filteredExp.reduce((s, e) => s + e.amount, 0))}</div>
+      </>
+      ) : null}
 
+      {tab === 'transactions' ? (
+      <>
       {/* Partner ledger entries */}
       <h2 className="mb-2 text-lg font-semibold text-ink">Partner ledger entries</h2>
       <div className="mb-3 flex flex-wrap items-end gap-2">
@@ -522,7 +571,11 @@ export function AccountsClient({ initial, canWrite }: {
         )}
       </div>
       <div className="mt-2 text-xs text-neutral-500">Showing {filteredInv.length} of {investments.length} ledger entries · Total {money(filteredInv.reduce((s, i) => s + i.amount, 0))}</div>
+      </>
+      ) : null}
 
+      {tab === 'overview' ? (
+      <>
       {/* Expense by category summary */}
       <Card className="mt-6">
         <CardContent className="p-5">
@@ -537,6 +590,8 @@ export function AccountsClient({ initial, canWrite }: {
           </div>
         </CardContent>
       </Card>
+      </>
+      ) : null}
 
       {invOpen ? <InvestmentDialog partners={partners} bankAccounts={bankAccounts} initial={editingInv} onClose={() => { setInvOpen(false); setEditingInv(null); }} onSaved={() => { setInvOpen(false); setEditingInv(null); router.refresh(); }} /> : null}
       {expOpen ? <ExpenseDialog bankAccounts={bankAccounts} purchases={purchases} initial={editingExp} onClose={() => { setExpOpen(false); setEditingExp(null); }} onSaved={() => { setExpOpen(false); setEditingExp(null); router.refresh(); }} /> : null}

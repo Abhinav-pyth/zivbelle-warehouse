@@ -70,6 +70,18 @@ export function BackupsTab({ backups, onedrive, notice, lastUpload: initialLastU
     catch { setError('Could not read the backup file.'); }
   }
 
+  async function restoreExisting(name: string) {
+    setError('');
+    try {
+      const res = await fetch(`/api/backups/${encodeURIComponent(name)}`);
+      if (!res.ok) throw new Error('Could not load the backup file.');
+      setRestoreText(await res.text());
+      setRestoreName(name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load the backup file.');
+    }
+  }
+
   async function restore() {
     if (!restoreText) return;
     setBusy(true); setError('');
@@ -148,7 +160,7 @@ export function BackupsTab({ backups, onedrive, notice, lastUpload: initialLastU
       </Card>
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-3">
-          <div><CardTitle>Backups</CardTitle><CardDescription>Saved on this computer in storage/backups. A daily backup can also be run with the command: npm run db:backup</CardDescription></div>
+          <div><CardTitle>Backups ({backups.length})</CardTitle><CardDescription>Saved on this computer in storage/backups. Download a copy or restore a saved backup. A daily backup can also be run with the command: npm run db:backup</CardDescription></div>
           <Button loading={busy && !restoreText} onClick={create}><Archive /> Create backup now</Button>
         </CardHeader>
         <CardContent>
@@ -157,8 +169,9 @@ export function BackupsTab({ backups, onedrive, notice, lastUpload: initialLastU
               {backups.map((name) => (
                 <li key={name} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
                   <span className="font-mono text-xs">{name}</span>
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     {onedrive.connected ? <Button size="sm" variant="ghost" loading={uploadName === name} disabled={Boolean(uploadName)} onClick={() => uploadExisting(name)}><CloudUpload /> Upload to OneDrive</Button> : null}
+                    <Button size="sm" variant="ghost" onClick={() => void restoreExisting(name)} title="Load this backup and ask for confirmation before restoring">Restore</Button>
                     <a href={`/api/backups/${name}`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink underline underline-offset-2"><Download className="h-3.5 w-3.5" /> Download</a>
                   </div>
                 </li>
@@ -168,7 +181,7 @@ export function BackupsTab({ backups, onedrive, notice, lastUpload: initialLastU
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Restore from a backup file</CardTitle><CardDescription>Choose a backup JSON file. You will be asked to confirm before any data changes.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Restore from a file on this computer</CardTitle><CardDescription>Choose a backup JSON file you downloaded earlier. You will be asked to confirm before any data changes.</CardDescription></CardHeader>
         <CardContent>
           <input type="file" accept=".json,application/json" onChange={(e) => { void pickRestore(e.target.files?.[0]); e.target.value = ''; }} className="block w-full rounded-lg border border-dashed border-neutral-300 bg-neutral-50 px-3 py-3 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white" />
         </CardContent>

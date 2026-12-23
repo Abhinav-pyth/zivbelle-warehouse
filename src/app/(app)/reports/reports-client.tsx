@@ -1,8 +1,10 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { CalendarDays, Download, FileSpreadsheet, FileText, Lock, RefreshCw, Search, Sheet } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { FinanceNav } from '@/components/ui/finance-nav';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader, Spinner } from '@/components/ui/feedback';
@@ -15,12 +17,13 @@ interface ReportResult { type: string; title: string; description: string; finan
 
 const PREVIEW_LIMIT = 200;
 
-export function ReportsClient({ types, defaultFrom, defaultTo, canViewFinancial }: { types: ReportTypeInfo[]; defaultFrom: string; defaultTo: string; canViewFinancial: boolean }) {
+export function ReportsClient({ types, defaultFrom, defaultTo, canViewFinancial, initialType, initialFrom, initialTo, initialSearch }: { types: ReportTypeInfo[]; defaultFrom: string; defaultTo: string; canViewFinancial: boolean; initialType?: string; initialFrom?: string; initialTo?: string; initialSearch?: string }) {
   const { toast } = useToast();
-  const [selected, setSelected] = React.useState('inventory-current');
-  const [from, setFrom] = React.useState(defaultFrom);
-  const [to, setTo] = React.useState(defaultTo);
-  const [search, setSearch] = React.useState('');
+  const initialRef = React.useRef({ type: initialType ?? 'inventory-current', from: initialFrom ?? defaultFrom, to: initialTo ?? defaultTo, search: initialSearch ?? '' });
+  const [selected, setSelected] = React.useState(initialRef.current.type);
+  const [from, setFrom] = React.useState(initialRef.current.from);
+  const [to, setTo] = React.useState(initialRef.current.to);
+  const [search, setSearch] = React.useState(initialRef.current.search);
   const [report, setReport] = React.useState<ReportResult | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -41,13 +44,26 @@ export function ReportsClient({ types, defaultFrom, defaultTo, canViewFinancial 
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not load report.'); setReport(null); } finally { setLoading(false); }
   }, []);
 
-  React.useEffect(() => { void load('inventory-current', defaultFrom, defaultTo, ''); }, [load, defaultFrom, defaultTo]);
+  React.useEffect(() => {
+    const init = initialRef.current;
+    void load(init.type, init.from, init.to, init.search);
+  }, [load]);
+
+  function syncUrl(type: string, f: string, t: string, s: string) {
+    const params = new URLSearchParams();
+    params.set('type', type);
+    const info = types.find((x) => x.type === type);
+    if (info?.needsDates) { if (f) params.set('from', f); if (t) params.set('to', t); }
+    if (s.trim()) params.set('search', s.trim());
+    window.history.replaceState(null, '', `/reports?${params.toString()}`);
+  }
 
   function choose(type: string) {
     const info = types.find((t) => t.type === type);
     if (!info) return;
     if (info.financial && !canViewFinancial) { toast('Your role cannot view financial reports.', 'warning'); return; }
     setSelected(type); setSearch(''); setReport(null);
+    syncUrl(type, from, to, '');
     void load(type, from, to, '');
   }
 
@@ -66,6 +82,7 @@ export function ReportsClient({ types, defaultFrom, defaultTo, canViewFinancial 
   return (
     <div>
       <PageHeader title="Reports" description="Operational and stock reports with CSV, Excel and printable PDF exports. Date filters apply to time-based reports." />
+      <FinanceNav />
       <div className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
         <aside>
           <Card className="xl:sticky xl:top-20">
@@ -95,11 +112,18 @@ export function ReportsClient({ types, defaultFrom, defaultTo, canViewFinancial 
         <div className="min-w-0 space-y-4">
           <Card>
             <CardContent className="space-y-3 px-4 py-4">
-              <div>
-                <h2 className="text-lg font-bold tracking-tight text-ink">{meta.label}</h2>
-                <p className="mt-0.5 text-sm text-neutral-500">{meta.description}{meta.financial ? ' Financial report.' : ''}</p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold tracking-tight text-ink">{meta.label}</h2>
+                  <p className="mt-0.5 text-sm text-neutral-500">{meta.description}{meta.financial ? ' Financial report.' : ''}</p>
+                </div>
+                {meta.group === 'Accounts' ? (
+                  <Link href={meta.type === 'gst-summary' ? '/gst-invoices' : meta.type === 'expenses' ? '/accounts?tab=expenses' : '/accounts'} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                    {meta.type === 'gst-summary' ? 'Open GST invoices' : meta.type === 'expenses' ? 'Open Accounts expenses' : 'Open Accounts'}
+                  </Link>
+                ) : null}
               </div>
-              <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void load(selected, from, to, search); }}>
+              <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); syncUrl(selected, from, to, search); void load(selected, from, to, search); }}>
                 {meta.needsDates ? (
                   <>
                     <div><label htmlFor="rep-from" className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-neutral-500">From</label><Input id="rep-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 w-[146px]" /></div>
