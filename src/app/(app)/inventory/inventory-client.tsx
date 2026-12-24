@@ -13,7 +13,9 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
+import { formatLocation } from '@/lib/location';
 import { cn, formatDate } from '@/lib/utils';
+import { ProductQuickView, invalidateProductQuickView } from '@/components/product-quick-view';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader } from '@/components/ui/table-sort';
 
@@ -24,7 +26,7 @@ interface InventoryRow {
 }
 interface CountRow { id: string; countNumber: string; status: string; notes: string | null; createdAt: string; warehouse: { name: string; code: string }; createdBy: { name: string }; approvedBy: { name: string } | null; _count: { items: number } }
 interface ListData { items: InventoryRow[]; total: number; page: number; pageSize: number; search: string; filter: string; categoryId: string; colourId: string }
-interface Meta { categories: { id: string; name: string }[]; colours: { id: string; name: string }[]; locations: { id: string; code: string; description: string | null; warehouse: { code: string; name: string } }[] }
+interface Meta { categories: { id: string; name: string }[]; colours: { id: string; name: string }[]; locations: { id: string; code: string; rack: string | null; shelf: string | null; bin: string | null; description: string | null; warehouse: { code: string; name: string } }[] }
 
 export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust, canCount, canTransfer }: { initial: ListData; counts: CountRow[]; meta: Meta; canStockOut: boolean; canAdjust: boolean; canCount: boolean; canTransfer: boolean }) {
   const router = useRouter();
@@ -145,7 +147,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                       </td>
                       <td colSpan={1}>
                         <div className="min-w-[180px]">
-                          <p className="font-semibold text-ink">{g.name}</p>
+                          <p className="font-semibold text-ink"><ProductQuickView productId={g.pid}>{g.name}</ProductQuickView></p>
                           <p className="text-xs text-neutral-500">{g.category} · {g.rows.length} SKU{g.rows.length === 1 ? '' : 's'} · {totalOnHand} on hand · {totalAvail} available</p>
                         </div>
                       </td>
@@ -154,7 +156,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                     {isOpen && g.rows.map((v) => (
                       <tr key={v.id}>
                         <td></td>
-                        <td><div className="min-w-[180px] pl-2"><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link><p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products/${v.productId}`} className="hover:underline">{v.productName}</Link></p></div></td>
+                        <td><div className="min-w-[180px] pl-2"><ProductQuickView variantId={v.id}><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link></ProductQuickView><p className="mt-0.5 text-sm text-neutral-700"><ProductQuickView variantId={v.id}><Link href={`/products/${v.productId}`} className="hover:underline">{v.productName}</Link></ProductQuickView></p></div></td>
                         <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                         <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
                         <td className="text-right tabular-nums text-neutral-600">{v.openingStock}</td>
@@ -204,7 +206,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
             <tbody>
               {sorted.map((v) => (
                 <tr key={v.id}>
-                  <td><div className="min-w-[180px]"><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link><p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products/${v.productId}`} className="hover:underline">{v.productName}</Link></p></div></td>
+                  <td><div className="min-w-[180px]"><ProductQuickView variantId={v.id}><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link></ProductQuickView><p className="mt-0.5 text-sm text-neutral-700"><ProductQuickView variantId={v.id}><Link href={`/products/${v.productId}`} className="hover:underline">{v.productName}</Link></ProductQuickView></p></div></td>
                   <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                   <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
                   <td className="text-right tabular-nums text-neutral-600">{v.openingStock}</td>
@@ -295,6 +297,7 @@ function StockOutDialog({ variant, onClose, onDone }: { variant: InventoryRow; o
     setBusy(true);
     try {
       const res = await apiFetch<{ message: string }>('/api/inventory/stock-out', { method: 'POST', json: { variantId: variant.id, quantity: qty, reason, reference: reference || null } });
+      invalidateProductQuickView(variant.productId, variant.id);
       onDone(res.message);
     } catch (err) { setError(err instanceof Error ? err.message : 'Stock out failed.'); } finally { setBusy(false); }
   }
@@ -329,6 +332,7 @@ function AdjustmentDialog({ variant, onClose, onDone }: { variant: InventoryRow;
     setBusy(true);
     try {
       const res = await apiFetch<{ message: string }>('/api/inventory/adjustment', { method: 'POST', json: { variantId: variant.id, quantityDelta: qty, reason, notes: notes || null, allowNegative } });
+      invalidateProductQuickView(variant.productId, variant.id);
       onDone(res.message);
     } catch (err) { setError(err instanceof Error ? err.message : 'Adjustment failed.'); } finally { setBusy(false); }
   }
@@ -357,7 +361,7 @@ function locationLabel(locations: Meta['locations'], id: string | null) {
   if (!id) return 'Not assigned';
   const loc = locations.find((l) => l.id === id);
   if (!loc) return id;
-  return `${loc.warehouse.code} / ${loc.code}${loc.description ? ` (${loc.description})` : ''}`;
+  return `${formatLocation(loc)}${loc.description ? ` (${loc.description})` : ''}`;
 }
 
 function LocationTransferDialog({ variant, locations, onClose, onDone }: { variant: InventoryRow; locations: Meta['locations']; onClose: () => void; onDone: (message: string) => void }) {
@@ -381,6 +385,7 @@ function LocationTransferDialog({ variant, locations, onClose, onDone }: { varia
         method: 'POST',
         json: { variantId: variant.id, toLocationId: toLocationId || null, quantity: qty, reason: reason.trim(), notes: notes.trim() || null },
       });
+      invalidateProductQuickView(variant.productId, variant.id);
       setResult(res);
     } catch (err) { setError(err instanceof Error ? err.message : 'Location transfer failed.'); } finally { setBusy(false); }
   }
@@ -419,7 +424,7 @@ function LocationTransferDialog({ variant, locations, onClose, onDone }: { varia
             {variant.locationId ? <option value="">No location (clear)</option> : null}
             {locations
               .filter((l) => l.id !== variant.locationId)
-              .map((l) => <option key={l.id} value={l.id}>{l.warehouse.code} / {l.code}{l.description ? ` — ${l.description}` : ''}</option>)}
+              .map((l) => <option key={l.id} value={l.id}>{formatLocation(l)}{l.description ? ` — ${l.description}` : ''}</option>)}
           </Select>
         </Field>
         <Field label="Quantity (optional)" htmlFor="tr-qty" hint="Leave blank to transfer all on-hand stock."><Input id="tr-qty" type="number" min={0} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder={String(variant.onHand)} /></Field>

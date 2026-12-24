@@ -15,7 +15,9 @@ import { Alert, PageHeader, Spinner } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatCurrency } from '@/lib/utils';
+import { ProductQuickView, invalidateProductQuickView } from '@/components/product-quick-view';
 import { scanTone } from '@/lib/scan-feedback';
+import { formatLocation } from '@/lib/location';
 
 const CameraScannerDialog = dynamic(() => import('@/components/scanner/camera-scanner-dialog').then((m) => m.CameraScannerDialog), {
   ssr: false,
@@ -41,11 +43,11 @@ interface ScanVariant {
 }
 interface QueueOrder {
   id: string; orderNumber: string; status: string; channel: { name: string }; customer: { name: string };
-  items: { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number }[];
+  items: { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; variant?: { location?: { code: string; rack: string | null; shelf: string | null; bin: string | null; warehouse: { code: string } } | null } | null }[];
 }
 interface QueueReturn {
   id: string; returnNumber: string; status: string; order: { orderNumber: string; customer: { name: string } };
-  items: { id: string; quantity: number; receivedQty: number; condition: string | null; variant: { sku: string; product: { name: string }; colour: { name: string }; size: { label: string } } }[];
+  items: { id: string; quantity: number; receivedQty: number; condition: string | null; variant: { id: string; sku: string; product: { name: string; id?: string }; colour: { name: string }; size: { label: string } } }[];
 }
 interface CountSummary { id: string; countNumber: string; warehouse: { name: string }; _count: { items: number } }
 interface Feedback { tone: 'success' | 'error' | 'info'; title: string; message: string; code?: string }
@@ -229,6 +231,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
           method: 'POST', json: stockInBody,
         });
         nextVariant = res.variant;
+        invalidateProductQuickView(res.variant.productId, res.variant.id);
         fb = { tone: 'success', title: 'Stock received', message: res.message };
       } else if (m === 'STOCK_OUT') {
         const quantity = Math.trunc(Number(sel.qtyOut));
@@ -240,6 +243,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
           method: 'POST', json: stockOutBody,
         });
         nextVariant = res.variant;
+        invalidateProductQuickView(res.variant.productId, res.variant.id);
         fb = { tone: 'success', title: 'Stock out recorded', message: res.message };
       } else if (m === 'PICKING' || m === 'PACKING') {
         if (!sel.orderId) throw new Error(m === 'PICKING' ? 'Select an order to pick before scanning.' : 'Select an order to pack before scanning.');
@@ -402,7 +406,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                           return (
                             <li key={item.id} className={cn('rounded-lg border px-3 py-2 text-sm', complete ? 'border-emerald-200 bg-emerald-50' : 'border-neutral-200 bg-white')}>
                               <div className="flex items-center justify-between gap-3">
-                                <div className="min-w-0"><p className="truncate font-semibold"><Link href={`/products?search=${encodeURIComponent(item.productNameSnapshot)}`} className="hover:underline">{item.productNameSnapshot}</Link></p><p className="font-mono text-[11px] text-neutral-500"><Link href={`/inventory?search=${encodeURIComponent(item.skuSnapshot)}`} className="hover:underline">{item.skuSnapshot}</Link> · {item.variantLabelSnapshot}</p></div>
+                                <div className="min-w-0"><p className="truncate font-semibold"><Link href={`/products?search=${encodeURIComponent(item.productNameSnapshot)}`} className="hover:underline">{item.productNameSnapshot}</Link></p><p className="font-mono text-[11px] text-neutral-500"><Link href={`/inventory?search=${encodeURIComponent(item.skuSnapshot)}`} className="hover:underline">{item.skuSnapshot}</Link> · {item.variantLabelSnapshot}</p><p className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"><MapPin className="h-3 w-3" />{formatLocation(item.variant?.location) ?? 'Picking location not assigned'}</p></div>
                                 <span className={cn('shrink-0 text-sm font-bold tabular-nums', complete ? 'text-emerald-700' : 'text-ink')}>{done}/{item.quantity} {complete ? '✓' : ''}</span>
                               </div>
                             </li>
@@ -440,7 +444,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                       <ul className="space-y-2">
                         {activeReturn.items.map((item) => (
                           <li key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm">
-                            <div className="min-w-0"><p className="truncate font-semibold"><Link href={`/products?search=${encodeURIComponent(item.variant.product.name)}`} className="hover:underline">{item.variant.product.name}</Link></p><p className="font-mono text-[11px] text-neutral-500"><Link href={`/inventory?search=${encodeURIComponent(item.variant.sku)}`} className="hover:underline">{item.variant.sku}</Link> · {item.variant.colour.name} / {item.variant.size.label}</p></div>
+                            <div className="min-w-0"><p className="truncate font-semibold"><ProductQuickView variantId={item.variant.id}><Link href={`/products?search=${encodeURIComponent(item.variant.product.name)}`} className="hover:underline">{item.variant.product.name}</Link></ProductQuickView></p><p className="font-mono text-[11px] text-neutral-500"><ProductQuickView variantId={item.variant.id}><Link href={`/inventory?search=${encodeURIComponent(item.variant.sku)}`} className="hover:underline">{item.variant.sku}</Link></ProductQuickView> · {item.variant.colour.name} / {item.variant.size.label}</p></div>
                             <span className="shrink-0 text-sm font-bold tabular-nums">{item.receivedQty}/{item.quantity}</span>
                           </li>
                         ))}
@@ -527,8 +531,8 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                       ) : <Package className="h-9 w-9 text-neutral-300" />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-base font-bold leading-tight text-ink"><Link href={`/products/${variant.productId}`} className="hover:underline">{variant.productName}</Link></p>
-                      <p className="mt-1 font-mono text-xs font-semibold text-neutral-700"><Link href={`/variants/${variant.id}`} className="hover:underline">{variant.sku}</Link></p>
+                                             <p className="text-base font-bold leading-tight text-ink"><ProductQuickView variantId={variant.id}><Link href={`/products/${variant.productId}`} className="hover:underline">{variant.productName}</Link></ProductQuickView></p>
+                       <p className="mt-1 font-mono text-xs font-semibold text-neutral-700"><ProductQuickView variantId={variant.id}><Link href={`/variants/${variant.id}`} className="hover:underline">{variant.sku}</Link></ProductQuickView></p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         <Badge variant="neutral">{variant.category}</Badge>
                         <Badge variant={variant.available <= 0 ? 'danger' : variant.available <= variant.reorderLevel ? 'warning' : 'success'}>{variant.available <= 0 ? 'Out of stock' : variant.available <= variant.reorderLevel ? 'Low stock' : 'In stock'}</Badge>
@@ -541,7 +545,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                     <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Barcode</dt><dd className="mt-0.5 break-all font-mono text-xs font-semibold">{variant.barcodeValue}</dd></div>
                     <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Colour</dt><dd className="mt-0.5 font-medium">{variant.colour}</dd></div>
                     <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Size</dt><dd className="mt-0.5 font-medium">{variant.size}</dd></div>
-                    <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Warehouse location</dt><dd className="mt-0.5 flex items-center gap-1 font-medium"><MapPin className="h-3.5 w-3.5 text-neutral-400" />{variant.location ?? 'Not assigned'}</dd></div>
+                    <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Picking location</dt><dd className="mt-0.5 flex items-center gap-1 font-medium"><MapPin className="h-3.5 w-3.5 text-neutral-400" />{variant.location ?? 'Not assigned'}</dd></div>
                   </dl>
 
                   <div className="mt-3 grid grid-cols-3 gap-2.5">

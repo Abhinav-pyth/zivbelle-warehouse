@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import type { DashboardData } from '@/lib/dashboard';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { ProductQuickView } from '@/components/product-quick-view';
 
 const DashboardCharts = dynamic(() => import('./dashboard-charts').then((m) => m.DashboardCharts), {
   ssr: false,
@@ -257,8 +258,8 @@ export function DashboardClient({ user, data, denied, announcement, includeFinan
                   <tbody>
                     {data.lowStockItems.map((row) => (
                       <tr key={row.variantId}>
-                        <td className="truncate font-mono text-xs font-bold"><Link href={`/variants/${row.variantId}`} className="hover:underline">{row.sku}</Link></td>
-                        <td className="truncate text-sm"><Link href={`/products/${row.productId}`} className="hover:underline">{row.productName}</Link></td>
+                        <td className="truncate font-mono text-xs font-bold"><ProductQuickView variantId={row.variantId}><Link href={`/variants/${row.variantId}`} className="hover:underline">{row.sku}</Link></ProductQuickView></td>
+                        <td className="truncate text-sm"><ProductQuickView variantId={row.variantId}><Link href={`/products/${row.productId}`} className="hover:underline">{row.productName}</Link></ProductQuickView></td>
                         <td className="truncate text-sm">{row.colour} / {row.size}</td>
                         <td className="text-right tabular-nums">{row.onHand}</td>
                         <td className="text-right tabular-nums">{row.reserved}</td>

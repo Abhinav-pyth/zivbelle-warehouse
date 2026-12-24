@@ -11,13 +11,15 @@ import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
+import { ProductQuickView } from '@/components/product-quick-view';
 import { apiFetch, apiUpload } from '@/lib/client';
+import { formatLocation } from '@/lib/location';
 import { cn, formatCurrency } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader } from '@/components/ui/table-sort';
 
 interface ProductRow {
-  id: string; productCode: string; name: string; designCode: string; brand: string; description: string | null; imageUrl: string | null;
+  id: string; productCode: string; aliasName: string | null; name: string; designCode: string; brand: string; description: string | null; imageUrl: string | null;
   categoryId: string; categoryName: string; manufacturerId: string | null; manufacturerName: string | null; costPrice: number; sellingPrice: number; mrp: number; hsnCode: string; gstRate: number;
   isActive: boolean; variantCount: number; activeVariantCount: number; totalStock: number; availableStock: number;
 }
@@ -26,7 +28,7 @@ interface Meta {
   manufacturers: { id: string; name: string }[];
   colours: { id: string; name: string; code: string }[];
   sizes: { id: string; label: string; sortOrder: number }[];
-  locations: { id: string; code: string; warehouse: { code: string } }[];
+  locations: { id: string; code: string; rack: string | null; shelf: string | null; bin: string | null; warehouse: { code: string } }[];
 }
 interface ListData { items: ProductRow[]; total: number; page: number; pageSize: number; search: string; categoryId: string; manufacturerId: string; active: string }
 
@@ -137,13 +139,15 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
               {sorted.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- product images can be any uploaded or external URL */}
-                    {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="h-10 w-10 rounded-lg object-cover" /> : <div className="h-10 w-10 rounded-lg bg-neutral-100" />}
+                    <ProductQuickView productId={p.id}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- product images can be any uploaded or external URL */}
+                      {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="h-10 w-10 rounded-lg object-cover" /> : <div className="h-10 w-10 rounded-lg bg-neutral-100" />}
+                    </ProductQuickView>
                   </td>
                   <td>
                     <div className="min-w-[200px]">
-                      <p className="font-semibold text-ink"><Link href={`/products/${p.id}`} className="hover:underline">{p.name}</Link></p>
-                      <p className="text-xs text-neutral-500">{p.productCode} · {p.brand}</p>
+                      <p className="font-semibold text-ink"><ProductQuickView productId={p.id}><Link href={`/products/${p.id}`} className="hover:underline">{p.name}</Link></ProductQuickView></p>
+                      <p className="text-xs text-neutral-500"><ProductQuickView productId={p.id}>{p.productCode}</ProductQuickView>{p.aliasName ? <> · alias {p.aliasName}</> : null} · {p.brand}</p>
                     </div>
                   </td>
                   <td className="font-mono text-xs font-semibold">{p.designCode}</td>
@@ -286,7 +290,7 @@ function ProductFormDialog({ open, product, meta, onClose, onSaved }: { open: bo
               {/* eslint-disable-next-line @next/next/no-img-element -- preview of local or external product image */}
               {imagePreview || form.imageUrl ? <img src={imagePreview || form.imageUrl || ''} alt="Product" className="h-16 w-16 rounded-lg border border-neutral-200 object-cover" /> : <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-xs text-neutral-400">No image</div>}
               <div className="flex-1 space-y-2">
-                <Input id="p-image" type="url" value={form.imageUrl} onChange={(e) => { set('imageUrl', e.target.value); setImagePreview(e.target.value || null); }} placeholder="https://… or upload a file" />
+                <Input id="p-image" type="text" value={form.imageUrl} onChange={(e) => { set('imageUrl', e.target.value); setImagePreview(e.target.value || null); }} placeholder="https://… or /products/image.jpg" />
                 <input type="file" accept="image/*" onChange={(e) => {
                   const file = e.target.files?.[0] ?? null;
                   setImageFile(file);
@@ -336,7 +340,7 @@ function ProductFormDialog({ open, product, meta, onClose, onSaved }: { open: bo
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Field label="Opening stock per SKU" htmlFor="p-open" hint="Starting units for every variant created. Record as an OPENING movement."><Input id="p-open" type="number" min="0" step="1" value={openingStock} onChange={(e) => setOpeningStock(e.target.value)} /></Field>
               <Field label="Reorder level" htmlFor="p-reorder"><Input id="p-reorder" type="number" min="0" step="1" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} /></Field>
-              <Field label="Warehouse location" htmlFor="p-loc"><Select id="p-loc" value={locationId} onChange={(e) => setLocationId(e.target.value)}><option value="">Not assigned</option>{meta.locations.map((l) => <option key={l.id} value={l.id}>{l.warehouse.code} / {l.code}</option>)}</Select></Field>
+              <Field label="Warehouse location" htmlFor="p-loc"><Select id="p-loc" value={locationId} onChange={(e) => setLocationId(e.target.value)}><option value="">Not assigned</option>{meta.locations.map((l) => <option key={l.id} value={l.id}>{formatLocation(l)}</option>)}</Select></Field>
             </div>
             <p className="mt-3 text-sm font-semibold text-ink">{comboCount > 0 ? `${comboCount} variant${comboCount === 1 ? '' : 's'} will be created: ${colourIds.length} colour${colourIds.length === 1 ? '' : 's'} × ${sizeIds.length} size${sizeIds.length === 1 ? '' : 's'}.` : 'Select colours and sizes to create variants.'}</p>
             <p className="mt-1 text-xs text-neutral-500">Opening stock is recorded as an OPENING stock movement, not written directly to the balance.</p>

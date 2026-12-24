@@ -14,6 +14,7 @@ import { useToast } from '@/components/ui/toast';
 import type { LabelData } from '@/components/barcode/product-label';
 import { apiFetch, downloadFrom } from '@/lib/client';
 import { cn } from '@/lib/utils';
+import { ProductQuickView } from '@/components/product-quick-view';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
 
@@ -249,8 +250,8 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
                           </button>
                         </td>
                         <td>
-                          <Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link>
-                          <p className="mt-0.5 text-sm text-neutral-700"><Link href={`/products/${v.productId}`} className="hover:underline">{v.productName}</Link></p>
+                          <ProductQuickView variantId={v.id}><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link></ProductQuickView>
+                          <p className="mt-0.5 text-sm text-neutral-700"><ProductQuickView variantId={v.id}><Link href={`/products/${v.productId}`} className="hover:underline">{v.productName}</Link></ProductQuickView></p>
                         </td>
                         <td className="whitespace-nowrap text-sm">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                         <td className="text-right tabular-nums"><span className="font-semibold">{v.available}</span><br /><span className="text-xs text-neutral-500">{v.onHand} on hand</span></td>

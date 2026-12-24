@@ -7,7 +7,7 @@ import { getShippingAdapter, providerConfigured, SHIPPING_ADAPTERS } from '@/lib
 import { getMarketplaceSyncStatus } from '@/lib/marketplace-sync';
 import { flipkartConfigured, getFlipkartSyncState } from '@/lib/flipkart';
 import { getMarketplaceAdapter } from '@/lib/marketplace-adapter';
-import { listBackups } from '@/lib/backup';
+import { listBackupRecords } from '@/lib/backup';
 import { getOnedriveStatus } from '@/lib/onedrive';
 import { getAppConfig } from '@/lib/app-config-server';
 import { getCategories, getColours } from '@/lib/reference-data';
@@ -27,7 +27,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const needsBackups = initialTab === 'backups';
 
   // Load only the data for the open tab. Other tabs load when you open them.
-  const [users, skuRules, companyRow, categories, colours, configs, logs, syncState, backups, flipkartRecent, onedrive, lastUploadRow, appConfig] = await Promise.all([
+  const [users, skuRules, companyRow, categories, colours, configs, logs, syncState, backupRecords, flipkartRecent, onedrive, lastUploadRow, appConfig] = await Promise.all([
     initialTab === 'users'
       ? prisma.user.findMany({
           where: { deletedAt: null },
@@ -46,7 +46,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       ? prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 40, include: { user: { select: { name: true, email: true } } } })
       : Promise.resolve([]),
     needsIntegrations ? getFlipkartSyncState() : Promise.resolve(null),
-    needsBackups ? listBackups() : Promise.resolve([]),
+    needsBackups ? listBackupRecords() : Promise.resolve([]),
     needsIntegrations
       ? prisma.auditLog.findMany({
           where: { OR: [{ action: { contains: 'FLIPKART' } }, { entityType: 'FLIPKART' }] },
@@ -128,7 +128,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         website: { webhookPath: '/api/webhooks/orders', secretConfigured: Boolean(process.env.WEBSITE_WEBHOOK_SECRET) },
         logs: logs.map((l) => ({ id: l.id, createdAt: l.createdAt, user: l.user ? { name: l.user.name, email: l.user.email } : null, action: l.action, entityType: l.entityType, entityId: l.entityId, details: l.details })),
         availableAdapters: Object.keys(SHIPPING_ADAPTERS),
-        backups,
+        backups: backupRecords.map((record) => record.name),
+        backupLocations: Object.fromEntries(backupRecords.map((record) => [record.name, record.locations])),
         flipkartRecent,
         syncStatus: needsIntegrations ? await getMarketplaceSyncStatus() : [],
       })}

@@ -108,6 +108,23 @@ The app can create a JSON backup of the database and bill files and upload it to
 
 The command-line backup (`npm run db:backup`) also uploads to OneDrive when an account is connected (or when `ONEDRIVE_REFRESH_TOKEN` is set in the environment). Keep the refresh token private: it gives access to the connected OneDrive files. Click **Disconnect** to remove the saved connection.
 
+## 2c. S3-compatible upload (Backup & restore page)
+
+The app can also upload each backup to any S3-compatible object store (AWS S3, Cloudflare R2, Backblaze B2, MinIO). Set these variables in `.env` and restart the server:
+
+```env
+S3_ENDPOINT="https://s3.eu-central-1.amazonaws.com"   # or your provider endpoint
+S3_BUCKET="zivbelle-backups"
+S3_REGION="eu-central-1"
+S3_ACCESS_KEY="..."
+S3_SECRET_KEY="..."
+S3_PREFIX="zivbelle-backups"   # optional folder prefix
+```
+
+When these are set, **Create backup now** uploads to S3 after writing the local copy and reports success or failure separately. The backup list shows `Durable` when a copy exists in S3 or OneDrive, and `Local only` when only the local (or ephemeral) copy exists. On Vercel the local copy is ephemeral, so configure at least one durable store before relying on backups.
+
+S3 listing and download are used automatically when a local file is missing, so a backup created on one serverless instance can still be listed and downloaded later.
+
 ## 3. Restoring a backup
 
 > **Warning**: restoring overwrites current data in the target database. Stop the application first and take a fresh backup of the current state if it may still be needed.

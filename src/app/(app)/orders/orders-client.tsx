@@ -13,6 +13,7 @@ import { Alert, EmptyState, PageHeader, Spinner } from '@/components/ui/feedback
 import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
+import { ProductQuickView } from '@/components/product-quick-view';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
@@ -316,7 +317,7 @@ function OrderDetailDialog({ order, loading, perms, bankAccounts, onClose, onUpd
             <tbody>
               {order.items.map((i) => (
                 <tr key={i.id}>
-                  <td><Link href={`/variants/${i.variant.id}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products/${i.variant.product.id}`} className="hover:underline">{i.productNameSnapshot}</Link></p></td>
+                                     <td><ProductQuickView variantId={i.variant.id}><Link href={`/variants/${i.variant.id}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link></ProductQuickView><p className="text-sm"><ProductQuickView variantId={i.variant.id}><Link href={`/products/${i.variant.product.id}`} className="hover:underline">{i.productNameSnapshot}</Link></ProductQuickView></p></td>
                   <td className="whitespace-nowrap text-sm">{i.variantLabelSnapshot}</td>
                   <td className="text-right font-semibold tabular-nums">{i.quantity}</td>
                   <td className={`text-right tabular-nums ${i.pickedQty >= i.quantity ? 'font-semibold text-emerald-700' : 'text-neutral-600'}`}>{i.pickedQty}/{i.quantity}</td>

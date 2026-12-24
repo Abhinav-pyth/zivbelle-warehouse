@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, FileText, PackageCheck, ScanLine, ShoppingCart } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, FileText, MapPin, PackageCheck, ScanLine, ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
@@ -11,9 +11,11 @@ import { EmptyState, PageHeader, Spinner } from '@/components/ui/feedback';
 import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
 import { scanTone } from '@/lib/scan-feedback';
+import { formatLocation } from '@/lib/location';
+import { ProductQuickView } from '@/components/product-quick-view';
 import { useSortable } from '@/lib/use-sortable';
 
-interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; variant: { id: string; sku: string; barcodeValue: string; product: { id: string; name: string } } }
+interface OrderItemRow { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; pickedQty: number; packedQty: number; variant: { id: string; sku: string; barcodeValue: string; product: { id: string; name: string }; location: { code: string; rack: string | null; shelf: string | null; bin: string | null; warehouse: { code: string } } | null } }
 interface QueueOrder { id: string; orderNumber: string; externalOrderId: string | null; status: string; orderDate: string; channel: { name: string }; customer: { name: string; city: string; state: string }; notes: string | null; items: OrderItemRow[] }
 type Tab = 'picking' | 'packing';
 interface Feedback { tone: 'success' | 'error'; title: string; message: string; code?: string }
@@ -52,6 +54,7 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
     const get = (k: string) => (colFilters[k] ?? '').trim().toLowerCase();
     if (get('sku') && !`${i.skuSnapshot} ${i.productNameSnapshot}`.toLowerCase().includes(get('sku'))) return false;
     if (get('variant') && !`${i.variantLabelSnapshot}`.toLowerCase().includes(get('variant'))) return false;
+    if (get('location') && !`${formatLocation(i.variant.location) ?? 'not assigned'}`.toLowerCase().includes(get('location'))) return false;
     return true;
   });
   const canScan = tab === 'picking' ? permissions.pick : permissions.pack;
@@ -190,8 +193,8 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
                   <div className="overflow-x-auto rounded-xl border border-neutral-200">
                     <table className="data-table">
                       <thead>
-                        <tr><th className="cursor-pointer select-none hover:bg-neutral-50" onClick={() => pickToggle('skuSnapshot')}>SKU / Product{pickSortKey === 'skuSnapshot' ? (pickSortDir === 'asc' ? ' ▲' : ' ▼') : ''}</th><th className="cursor-pointer select-none hover:bg-neutral-50" onClick={() => pickToggle('variantLabelSnapshot')}>Variant{pickSortKey === 'variantLabelSnapshot' ? (pickSortDir === 'asc' ? ' ▲' : ' ▼') : ''}</th><th className="text-right">Ordered</th><th className="text-right">{tab === 'picking' ? 'Picked' : 'Packed'}</th><th>Progress</th></tr>
-                        <tr><th className="p-1"><input className="w-full rounded border border-neutral-200 px-1.5 py-1 text-xs" value={colFilters['sku'] ?? ''} onChange={(e) => setColFilters((f) => ({ ...f, sku: e.target.value }))} placeholder="Filter" /></th><th className="p-1"><input className="w-full rounded border border-neutral-200 px-1.5 py-1 text-xs" value={colFilters['variant'] ?? ''} onChange={(e) => setColFilters((f) => ({ ...f, variant: e.target.value }))} placeholder="Filter" /></th><th></th><th></th><th></th></tr>
+                        <tr><th className="cursor-pointer select-none hover:bg-neutral-50" onClick={() => pickToggle('skuSnapshot')}>SKU / Product{pickSortKey === 'skuSnapshot' ? (pickSortDir === 'asc' ? ' ▲' : ' ▼') : ''}</th><th className="cursor-pointer select-none hover:bg-neutral-50" onClick={() => pickToggle('variantLabelSnapshot')}>Variant{pickSortKey === 'variantLabelSnapshot' ? (pickSortDir === 'asc' ? ' ▲' : ' ▼') : ''}</th><th>Picking location</th><th className="text-right">Ordered</th><th className="text-right">{tab === 'picking' ? 'Picked' : 'Packed'}</th><th>Progress</th></tr>
+                        <tr><th className="p-1"><input className="w-full rounded border border-neutral-200 px-1.5 py-1 text-xs" value={colFilters['sku'] ?? ''} onChange={(e) => setColFilters((f) => ({ ...f, sku: e.target.value }))} placeholder="Filter" /></th><th className="p-1"><input className="w-full rounded border border-neutral-200 px-1.5 py-1 text-xs" value={colFilters['variant'] ?? ''} onChange={(e) => setColFilters((f) => ({ ...f, variant: e.target.value }))} placeholder="Filter" /></th><th className="p-1"><input className="w-full rounded border border-neutral-200 px-1.5 py-1 text-xs" value={colFilters['location'] ?? ''} onChange={(e) => setColFilters((f) => ({ ...f, location: e.target.value }))} placeholder="Filter" /></th><th></th><th></th><th></th></tr>
                       </thead>
                       <tbody>
                         {sortedItems.map((i) => {
@@ -199,8 +202,9 @@ export function PickingClient({ pickingQueue, packingQueue, initialOrderId, init
                           const complete = done >= i.quantity;
                           return (
                             <tr key={i.id} className={complete ? 'bg-emerald-50/50' : undefined}>
-                              <td><Link href={`/variants/${i.variant.id}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products/${i.variant.product.id}`} className="hover:underline">{i.productNameSnapshot}</Link></p></td>
+                                                             <td><ProductQuickView variantId={i.variant.id}><Link href={`/variants/${i.variant.id}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link></ProductQuickView><p className="text-sm"><ProductQuickView variantId={i.variant.id}><Link href={`/products/${i.variant.product.id}`} className="hover:underline">{i.productNameSnapshot}</Link></ProductQuickView></p></td>
                               <td className="whitespace-nowrap text-sm">{i.variantLabelSnapshot}</td>
+                              <td className="whitespace-nowrap text-xs">{formatLocation(i.variant.location) ? <span className="inline-flex items-center gap-1 font-semibold"><MapPin className="h-3.5 w-3.5 text-neutral-400" />{formatLocation(i.variant.location)}</span> : <span className="text-neutral-400">Not assigned</span>}</td>
                               <td className="text-right font-semibold tabular-nums">{i.quantity}</td>
                               <td className={cn('text-right font-bold tabular-nums', complete ? 'text-emerald-700' : 'text-ink')}>{done}/{i.quantity}</td>
                               <td className="min-w-[120px]"><div className="flex items-center gap-2"><div className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-100"><div className={cn('h-full rounded-full', complete ? 'bg-emerald-600' : 'bg-ink')} style={{ width: `${Math.min(100, (done / i.quantity) * 100)}%` }} /></div>{complete ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /> : null}</div></td>

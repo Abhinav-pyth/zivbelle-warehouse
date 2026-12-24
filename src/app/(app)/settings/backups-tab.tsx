@@ -14,7 +14,7 @@ import { apiFetch } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
 import type { BackupNotice, LastUpload, OnedriveStatus } from './settings-types';
 
-export function BackupsTab({ backups, onedrive, notice, lastUpload: initialLastUpload, defaultAutoUpload }: { backups: string[]; onedrive: OnedriveStatus; notice: BackupNotice | null; lastUpload: LastUpload | null; defaultAutoUpload: boolean }) {
+export function BackupsTab({ backups, backupLocations, onedrive, notice, lastUpload: initialLastUpload, defaultAutoUpload }: { backups: string[]; backupLocations?: Record<string, { local: boolean; s3: boolean; oneDrive: boolean }>; onedrive: OnedriveStatus; notice: BackupNotice | null; lastUpload: LastUpload | null; defaultAutoUpload: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
@@ -29,14 +29,19 @@ export function BackupsTab({ backups, onedrive, notice, lastUpload: initialLastU
   async function create() {
     setBusy(true); setError('');
     try {
-      const res = await apiFetch<{ fileName: string; rows: number; receiptFiles: number; oneDrive?: { uploaded: boolean; webUrl?: string | null; error?: string } | null }>('/api/backups', {
+      const res = await apiFetch<{ fileName: string; rows: number; receiptFiles: number; remote?: { oneDrive?: { uploaded: boolean; webUrl?: string | null; error?: string }; s3?: { uploaded: boolean; url?: string; error?: string } } }>('/api/backups', {
         method: 'POST', json: { uploadToOneDrive: onedrive.connected && uploadToOneDrive },
       });
-      if (res.oneDrive?.uploaded) {
-        setLastUpload({ fileName: res.fileName, webUrl: res.oneDrive.webUrl ?? null, at: new Date().toISOString() });
-        toast(`Backup created and uploaded to OneDrive: ${res.rows} rows and ${res.receiptFiles} bill file(s).`, 'success');
-      } else if (res.oneDrive && !res.oneDrive.uploaded) {
-        toast(`Backup saved on this computer, but OneDrive upload failed: ${res.oneDrive.error ?? 'unknown error'}`, 'error');
+      const oneDrive = res.remote?.oneDrive;
+      const s3 = res.remote?.s3;
+      const uploaded = Boolean(oneDrive?.uploaded || s3?.uploaded);
+      if (uploaded) {
+        if (oneDrive?.uploaded && oneDrive.webUrl) setLastUpload({ fileName: res.fileName, webUrl: oneDrive.webUrl ?? null, at: new Date().toISOString() });
+        toast(`Backup created${oneDrive?.uploaded ? ' and uploaded to OneDrive' : ''}${s3?.uploaded ? ' and uploaded to S3' : ''}: ${res.rows} rows and ${res.receiptFiles} bill file(s).`, 'success');
+      } else if (oneDrive && !oneDrive.uploaded) {
+        toast(`Backup saved on this computer, but OneDrive upload failed: ${oneDrive.error ?? 'unknown error'}`, 'error');
+      } else if (s3 && !s3.uploaded) {
+        toast(`Backup saved on this computer, but S3 upload failed: ${s3.error ?? 'unknown error'}`, 'error');
       } else {
         toast(`Backup created: ${res.rows} rows and ${res.receiptFiles} bill file(s).`, 'success');
       }
@@ -169,6 +174,12 @@ export function BackupsTab({ backups, onedrive, notice, lastUpload: initialLastU
               {backups.map((name) => (
                 <li key={name} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
                   <span className="font-mono text-xs">{name}</span>
+                  {(() => {
+                    const loc = backupLocations?.[name];
+                    if (!loc) return null;
+                    const durable = loc.s3 || loc.oneDrive;
+                    return <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${durable ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{durable ? 'Durable' : 'Local only'}</span>;
+                  })()}
                   <div className="flex flex-wrap items-center gap-2">
                     {onedrive.connected ? <Button size="sm" variant="ghost" loading={uploadName === name} disabled={Boolean(uploadName)} onClick={() => uploadExisting(name)}><CloudUpload /> Upload to OneDrive</Button> : null}
                     <Button size="sm" variant="ghost" onClick={() => void restoreExisting(name)} title="Load this backup and ask for confirmation before restoring">Restore</Button>

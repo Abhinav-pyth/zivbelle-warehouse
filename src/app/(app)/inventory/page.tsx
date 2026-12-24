@@ -33,7 +33,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 { barcodeValue: { contains: search, mode: 'insensitive' } },
                 { product: { name: { contains: search, mode: 'insensitive' } } },
                 { product: { designCode: { contains: search, mode: 'insensitive' } } },
-                { location: { code: { contains: search, mode: 'insensitive' } } },
+                { location: { OR: [{ code: { contains: search, mode: 'insensitive' } }, { rack: { contains: search, mode: 'insensitive' } }, { shelf: { contains: search, mode: 'insensitive' } }, { bin: { contains: search, mode: 'insensitive' } }] } },
               ],
             }
           : {}),

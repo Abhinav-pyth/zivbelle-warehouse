@@ -10,10 +10,12 @@ import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
+import { invalidateProductQuickView } from '@/components/product-quick-view';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { ProductQuickView } from '@/components/product-quick-view';
 
 interface SupplierOpt { id: string; name: string; gstin?: string | null }
-interface VariantOpt { id: string; sku: string; costPrice: number; label: string }
+interface VariantOpt { id: string; productId: string; sku: string; costPrice: number; label: string }
 interface PurchaseRow { id: string; purchaseNumber: string; invoiceNumber: string | null; purchaseDate: string; notes: string | null; totalAmount: number; supplier: string; createdBy: string; createdAt: string; items: { id: string; variantId: string; productId: string; sku: string; quantity: number; unitCost: number; productName: string }[] }
 interface Line { key: number; sku: string; quantity: string; unitCost: string }
 
@@ -82,6 +84,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
       });
       setLastResult({ purchaseNumber: res.purchase.purchaseNumber, units: res.purchase.items.reduce((s, i) => s + i.quantity, 0), total: totalValue, expenseRecorded: linkExpense });
       toast(res.message, 'success');
+      for (const it of items) { const v = variantBySku.get(it.sku); if (v) invalidateProductQuickView(v.productId, v.id); }
       setInvoiceNumber(''); setNotes(''); setLines([newLine()]); setRecordExpense(false); setPaidBy(''); setBankAccountId((bankAccounts.find((b) => /hdfc/i.test(b.label)) ?? bankAccounts[0])?.id ?? ''); setExpenseTxnId('');
       router.refresh();
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not receive purchase.'); } finally { setBusy(false); }
@@ -175,7 +178,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
                     </div>
                     <p className="mt-1 text-xs text-neutral-500">{formatDate(p.purchaseDate)} · {p.invoiceNumber ? `Invoice ${p.invoiceNumber}` : 'No invoice number'} · by {p.createdBy}</p>
                     <ul className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-xs text-neutral-600">
-                      {p.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="truncate"><Link href={`/variants/${i.variantId}`} className="font-mono font-semibold text-neutral-800 hover:underline">{i.sku}</Link> · <Link href={`/products/${i.productId}`} className="hover:underline">{i.productName}</Link></span><span className="shrink-0 font-semibold tabular-nums">{i.quantity} × {formatCurrency(i.unitCost)}</span></li>)}
+                      {p.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="truncate"><ProductQuickView variantId={i.variantId}><Link href={`/variants/${i.variantId}`} className="font-mono font-semibold text-neutral-800 hover:underline">{i.sku}</Link></ProductQuickView> · <ProductQuickView productId={i.productId}><Link href={`/products/${i.productId}`} className="hover:underline">{i.productName}</Link></ProductQuickView></span><span className="shrink-0 font-semibold tabular-nums">{i.quantity} × {formatCurrency(i.unitCost)}</span></li>)}
                     </ul>
                     {p.notes ? <p className="mt-1.5 text-xs text-neutral-500">{p.notes}</p> : null}
                   </div>

@@ -107,7 +107,7 @@ Return status flow: `REQUESTED → RECEIVED → INSPECTED → RESTOCKED / DAMAGE
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
 | GET | `/api/returns` | `returns.read` | Query: search, status, pagination. |
-| POST | `/api/returns` | `returns.create` | Body `{ orderId, reason, items[{ orderItemId, quantity }] }`. Only SHIPPED/DELIVERED orders; quantity cannot exceed sold quantity less active returns. |
+| POST | `/api/returns` | `returns.create` | Body `{ orderId, reason, reasonCode?, reasonNote?, items[{ orderItemId, quantity }] }`. Send `reason` (free text) or `reasonCode` (one of the fixed return reasons, see `src/lib/returns.ts`); the server builds `reason` from the code and note when a code is sent. Returns without a code are shown as not classified. Only SHIPPED/DELIVERED orders; quantity cannot exceed sold quantity less active returns. |
 | GET | `/api/returns/[id]` | `returns.read` | Return detail with items, order/customer, inspection info. |
 | POST | `/api/returns/[id]/receive` | `returns.receive` | Body `{ sku, quantity? }`. Records receipt; wrong SKU → `WRONG_SKU`. Return stays `REQUESTED` until every item is fully received, then becomes `RECEIVED`. |
 | POST | `/api/returns/[id]/inspect` | `returns.inspect` | Body `{ inspectionNotes?, items[{ itemId, condition: RESALABLE|DAMAGED|REJECTED, inspectedQty? }] }`. Every item must be received and inspected; status becomes `INSPECTED`. |

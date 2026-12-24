@@ -168,6 +168,17 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
   // debounce preview
   React.useEffect(() => {
     const timer = window.setTimeout(async () => {
+      const hasMeaningfulInput =
+        form.title.trim().length > 0 ||
+        (form.type === 'WHATSAPP' && form.whatsappPhone.trim().length > 0) ||
+        (form.type === 'VCARD' && form.vcardFirst.trim().length > 0) ||
+        (form.type !== 'WHATSAPP' && form.type !== 'VCARD' && form.destinationUrl.trim().length > 0);
+      if (!hasMeaningfulInput) {
+        setPreviewError('');
+        setPreviewUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return null; });
+        setPreviewLoading(false);
+        return;
+      }
       setPreviewLoading(true);
       setPreviewError('');
       try {

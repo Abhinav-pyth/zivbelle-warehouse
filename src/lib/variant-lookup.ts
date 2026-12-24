@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { variantInclude } from './products';
+import { formatLocation } from './location';
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -44,7 +45,7 @@ export function variantPublic(v: Awaited<ReturnType<typeof findVariantByCode>>) 
     weightGrams: v.weightGrams,
     reorderLevel: v.reorderLevel,
     isActive: v.isActive && v.product.isActive,
-    location: v.location ? `${v.location.warehouse.code} / ${v.location.code}` : null,
+    location: formatLocation(v.location),
     locationId: v.locationId,
     openingStock: balance?.openingStock ?? 0,
     onHand,

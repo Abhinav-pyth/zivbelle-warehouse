@@ -57,7 +57,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   ]);
 
   const items = products.map((p) => ({
-    id: p.id, productCode: p.productCode, name: p.name, designCode: p.designCode, brand: p.brand, description: p.description,
+    id: p.id, productCode: p.productCode, aliasName: p.aliasName, name: p.name, designCode: p.designCode, brand: p.brand, description: p.description,
     imageUrl: p.imageUrl, categoryId: p.categoryId, categoryName: p.category.name,
     manufacturerId: p.manufacturerId, manufacturerName: p.manufacturer?.name ?? null, costPrice: Number(p.costPrice),
     sellingPrice: Number(p.sellingPrice), mrp: Number(p.mrp), hsnCode: p.hsnCode, gstRate: Number(p.gstRate), isActive: p.isActive,

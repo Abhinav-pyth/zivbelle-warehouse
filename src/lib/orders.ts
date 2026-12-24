@@ -24,6 +24,7 @@ export const orderInclude = {
           product: { select: { id: true, name: true, designCode: true, hsnCode: true, gstRate: true } },
           colour: { select: { name: true } },
           size: { select: { label: true } },
+          location: { include: { warehouse: { select: { code: true, name: true } } } },
         },
       },
     },

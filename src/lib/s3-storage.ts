@@ -105,6 +105,29 @@ export async function downloadBackupFromS3(fileName: string): Promise<string> {
 
 export async function listBackupsS3(): Promise<string[]> {
   if (!s3Configured()) return [];
-  // Minimal: return empty list (listing requires XML parsing). Keep simple.
-  return [];
+  const c = cfg();
+  const prefix = `${c.prefix}/`;
+  const url = new URL(`${c.endpoint}/${c.bucket}`);
+  url.searchParams.set('list-type', '2');
+  url.searchParams.set('prefix', prefix);
+  url.searchParams.set('max-keys', '1000');
+  const headers: Record<string, string> = {};
+  signRequest('GET', url, headers, '', c.region, c.accessKey, c.secretKey);
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), { method: 'GET', headers, signal: AbortSignal.timeout(30000) });
+  } catch {
+    return [];
+  }
+  if (!res.ok) return [];
+  const xml = await res.text();
+  const keys: string[] = [];
+  const regex = /<Key>([^<]+)<\/Key>/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(xml)) !== null) {
+    const key = decodeURIComponent(match[1]);
+    const name = key.slice(key.lastIndexOf('/') + 1);
+    if (BACKUP_NAME.test(name)) keys.push(name);
+  }
+  return [...new Set(keys)];
 }

@@ -30,6 +30,9 @@ export const PERMISSIONS = [
   'shipping.upload',
   'suppliers.read',
   'suppliers.write',
+  'reorder.read',
+  'reorder.manage',
+  'purchase-orders.approve',
   'reports.read',
   'reports.financial',
   'users.manage',
@@ -63,6 +66,7 @@ const STAFF: PermissionCode[] = [
   'shipping.read',
   'shipping.upload',
   'suppliers.read',
+  'reorder.read',
   'reports.read',
 ];
 
@@ -80,6 +84,8 @@ const MANAGER: PermissionCode[] = [
   'returns.inspect',
   'returns.restock',
   'suppliers.write',
+  'reorder.manage',
+  'purchase-orders.approve',
   'reports.financial',
   'qr.manage',
 ];

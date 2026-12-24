@@ -88,6 +88,167 @@ export interface GstInvoiceCompanyInfo {
   email?: string;
 }
 
+export interface PurchaseOrderPdfData {
+  poNumber: string;
+  status: string;
+  orderDate: Date | string;
+  expectedDeliveryDate: Date | string | null;
+  notes: string | null;
+  totalAmount: number | string | { toString(): string };
+  supplier: {
+    name: string;
+    contactPerson: string | null;
+    phone: string | null;
+    email: string | null;
+    gstin: string | null;
+    address: string | null;
+  };
+  createdBy: { name: string } | null;
+  approvedBy: { name: string } | null;
+  items: {
+    quantity: number;
+    receivedQty: number;
+    unitCost: number | string | { toString(): string };
+    variant: { sku: string; product: { name: string }; colour: { name: string }; size: { label: string } };
+  }[];
+}
+
+/** A4 purchase order PDF that can be sent to a supplier. */
+export async function generatePurchaseOrderPdf(po: PurchaseOrderPdfData, company?: GstInvoiceCompanyInfo): Promise<Uint8Array> {
+  const seller = {
+    name: company?.name || process.env.COMPANY_NAME || 'ZIVBELLE LIFESTYLE PRIVATE LIMITED',
+    address: company?.address || process.env.COMPANY_ADDRESS || 'Indore, Madhya Pradesh, India',
+    gstin: company?.gstin || process.env.COMPANY_GSTIN || '',
+    phone: company?.phone || process.env.COMPANY_PHONE || '',
+    email: company?.email || process.env.COMPANY_EMAIL || '',
+  };
+
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const black = rgb(0, 0, 0);
+  const grey = rgb(0.35, 0.35, 0.35);
+  const m = 42;
+  let page = pdf.addPage([A4.width, A4.height]);
+  let y = A4.height - 48;
+
+  const text = (t: string, x: number, yy: number, size = 10, f = font, color = black) =>
+    page.drawText(pdfSafe(t), { x, y: yy, size, font: f, color });
+  const rule = (yy: number) => page.drawLine({ start: { x: m, y: yy }, end: { x: A4.width - m, y: yy }, thickness: 0.7, color: rgb(0.8, 0.8, 0.8) });
+
+  const cols = { no: m, sku: m + 24, product: m + 120, variant: m + 272, qty: 420, rate: 466, amount: 506 };
+  const drawTableHeader = () => {
+    text('#', cols.no, y, 8.5, bold, grey);
+    text('SKU', cols.sku, y, 8.5, bold, grey);
+    text('PRODUCT', cols.product, y, 8.5, bold, grey);
+    text('VARIANT', cols.variant, y, 8.5, bold, grey);
+    text('QTY', cols.qty, y, 8.5, bold, grey);
+    text('RATE', cols.rate, y, 8.5, bold, grey);
+    text('AMOUNT', cols.amount, y, 8.5, bold, grey);
+    y -= 8;
+    rule(y);
+    y -= 15;
+  };
+
+  text(seller.name, m, y, 15, bold);
+  text('PURCHASE ORDER', A4.width - m - 126, y, 14, bold);
+  y -= 15;
+  text(seller.address, m, y, 9, font, grey);
+  y -= 12;
+  if (seller.gstin) text(`GSTIN: ${seller.gstin}`, m, y, 9, font, grey);
+  if (seller.phone) text(`Phone: ${seller.phone}`, 310, y, 9, font, grey);
+  y -= 12;
+  if (seller.email) text(`Email: ${seller.email}`, m, y, 9, font, grey);
+  y -= 14;
+  rule(y);
+  y -= 18;
+
+  text(`PO no.: ${po.poNumber}`, m, y, 10, bold);
+  text(`Status: ${po.status.replace(/_/g, ' ')}`, 310, y, 9.5, font);
+  y -= 14;
+  text(`Order date: ${new Date(po.orderDate).toLocaleDateString('en-IN')}`, m, y, 9.5, font);
+  text(
+    `Expected delivery: ${po.expectedDeliveryDate ? new Date(po.expectedDeliveryDate).toLocaleDateString('en-IN') : 'As agreed'}`,
+    310,
+    y,
+    9.5,
+    font,
+  );
+  y -= 20;
+
+  text('SUPPLIER', m, y, 9, bold, grey);
+  y -= 14;
+  const supplier = po.supplier;
+  const supplierLines = [
+    supplier.name,
+    supplier.contactPerson ? `Contact: ${supplier.contactPerson}` : '',
+    supplier.address ?? '',
+    supplier.phone ? `Phone: ${supplier.phone}` : '',
+    supplier.email ? `Email: ${supplier.email}` : '',
+    supplier.gstin ? `GSTIN: ${supplier.gstin}` : '',
+  ].filter(Boolean);
+  supplierLines.slice(0, 8).forEach((line, i) => text(String(line).slice(0, 70), m, y - i * 12.5, i === 0 ? 10 : 9, i === 0 ? bold : font));
+  y -= Math.max(supplierLines.slice(0, 8).length * 12.5 + 12, 46);
+  rule(y);
+  y -= 16;
+
+  drawTableHeader();
+
+  let totalUnits = 0;
+  let totalValue = 0;
+  po.items.forEach((item, index) => {
+    if (y < 110) {
+      page = pdf.addPage([A4.width, A4.height]);
+      y = A4.height - 48;
+      text(`PO ${po.poNumber} (continued)`, m, y, 10, bold);
+      y -= 22;
+      drawTableHeader();
+    }
+    const unitCost = Number(item.unitCost);
+    const lineTotal = unitCost * item.quantity;
+    totalUnits += item.quantity;
+    totalValue += lineTotal;
+    text(String(index + 1), cols.no, y, 8.5, font);
+    text(item.variant.sku, cols.sku, y, 8.5, bold);
+    text(item.variant.product.name.slice(0, 30), cols.product, y, 8.5, font);
+    text(`${item.variant.colour.name} / ${item.variant.size.label}`.slice(0, 22), cols.variant, y, 8.5, font);
+    text(String(item.quantity), cols.qty, y, 8.5, font);
+    text(unitCost.toFixed(2), cols.rate, y, 8.5, font);
+    text(lineTotal.toFixed(2), cols.amount, y, 8.5, font);
+    y -= 14;
+  });
+
+  y -= 4;
+  rule(y);
+  y -= 16;
+  text(`Total quantity: ${totalUnits} units`, m, y, 9.5, font);
+  text(`Total amount: Rs. ${totalValue.toFixed(2)}`, 330, y, 11, bold);
+  y -= 6;
+  if (Number(po.totalAmount) !== totalValue) {
+    y -= 12;
+    text(`Order total: Rs. ${Number(po.totalAmount).toFixed(2)}`, 330, y, 9.5, font);
+  }
+  y -= 16;
+
+  if (po.notes) {
+    rule(y);
+    y -= 14;
+    text('NOTES', m, y, 8.5, bold, grey);
+    y -= 12;
+    for (const line of po.notes.split('\n').slice(0, 6)) {
+      if (y < 70) break;
+      text(line.slice(0, 100), m, y, 8.5, font);
+      y -= 11;
+    }
+    y -= 6;
+  }
+
+  text(`Prepared by: ${po.createdBy?.name ?? 'Zivbelle Inventory Manager'}`, m, Math.max(y, 62), 8.5, font, grey);
+  text('This is a computer-generated purchase order. Please confirm quantity, rate and delivery date.', m, 48, 8, font, grey);
+
+  return pdf.save();
+}
+
 /** A4 GST tax invoice PDF for an order. */
 export async function generateGstInvoicePdf(order: OrderDetail, company?: GstInvoiceCompanyInfo): Promise<Uint8Array> {
   const seller = {

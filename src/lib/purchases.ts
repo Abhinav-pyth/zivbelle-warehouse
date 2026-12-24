@@ -13,6 +13,8 @@ export interface PurchaseInput {
   items: { variantId?: string; sku?: string; quantity: number; unitCost: number }[];
   /** When true, also record a STOCK expense linked to this purchase. */
   recordExpense?: boolean;
+  /** Links this receipt to a purchase order and updates its received quantities. */
+  purchaseOrderId?: string | null;
   paidBy?: string | null;
   bankAccountId?: string | null;
   expenseTransactionId?: string | null;
@@ -23,6 +25,24 @@ export async function createPurchase(input: PurchaseInput, user: SessionUser) {
   return prisma.$transaction(async (tx) => {
     const supplier = await tx.supplier.findFirst({ where: { id: input.supplierId, deletedAt: null } });
     if (!supplier) throw new ApiError(422, 'Select a valid supplier.', 'INVALID_SUPPLIER');
+
+    let purchaseOrder = null;
+    if (input.purchaseOrderId) {
+      purchaseOrder = await tx.purchaseOrder.findUnique({ where: { id: input.purchaseOrderId }, include: { items: true } });
+      if (!purchaseOrder) throw new ApiError(404, 'Purchase order not found.', 'PO_NOT_FOUND');
+      // Lock the order and its lines before validating or changing received quantities.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${purchaseOrder.id}))`;
+      await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${purchaseOrder.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "PurchaseOrderItem" WHERE "purchaseOrderId" = ${purchaseOrder.id} FOR UPDATE`;
+      purchaseOrder = await tx.purchaseOrder.findUnique({ where: { id: purchaseOrder.id }, include: { items: true } });
+      if (!purchaseOrder) throw new ApiError(404, 'Purchase order not found.', 'PO_NOT_FOUND');
+      if (!['APPROVED', 'PARTIALLY_RECEIVED'].includes(purchaseOrder.status)) {
+        throw new ApiError(409, 'Only approved purchase orders can be received.', 'INVALID_PO_STATUS');
+      }
+      if (purchaseOrder.supplierId !== supplier.id) {
+        throw new ApiError(422, 'The purchase order belongs to a different supplier.', 'PO_SUPPLIER_MISMATCH');
+      }
+    }
     const purchaseDate = input.purchaseDate ? new Date(input.purchaseDate) : new Date();
     if (Number.isNaN(purchaseDate.getTime())) throw new ApiError(422, 'Purchase date is invalid.', 'INVALID_DATE');
 
@@ -45,12 +65,21 @@ export async function createPurchase(input: PurchaseInput, user: SessionUser) {
       else merged.set(variant.id, { variantId: variant.id, quantity, unitCost: new Prisma.Decimal(unitCost) });
     }
     const lines = [...merged.values()].sort((a, b) => a.variantId.localeCompare(b.variantId));
+    if (purchaseOrder) {
+      for (const line of lines) {
+        const poItem = purchaseOrder.items.find((item) => item.variantId === line.variantId);
+        if (!poItem) throw new ApiError(422, `Variant ${line.variantId} is not on purchase order ${purchaseOrder.poNumber}.`, 'PO_ITEM_MISSING');
+        const remaining = poItem.quantity - poItem.receivedQty;
+        if (line.quantity > remaining) throw new ApiError(422, `Received quantity exceeds the remaining quantity for purchase order ${purchaseOrder.poNumber}.`, 'PO_OVER_RECEIPT');
+      }
+    }
     const totalAmount = lines.reduce((sum, l) => sum.add(l.unitCost.mul(l.quantity)), new Prisma.Decimal(0));
     const purchaseNumber = await nextDocumentNumber(tx, 'PUR');
     const purchase = await tx.purchase.create({
       data: {
         purchaseNumber,
         supplierId: supplier.id,
+        purchaseOrderId: purchaseOrder?.id ?? null,
         invoiceNumber: input.invoiceNumber?.trim() || null,
         purchaseDate,
         notes: input.notes?.trim() || null,
@@ -73,6 +102,26 @@ export async function createPurchase(input: PurchaseInput, user: SessionUser) {
         idempotencyKey: `PURCHASE:${purchase.id}:${line.variantId}`,
       });
     }
+    if (purchaseOrder) {
+      const increments = new Map(lines.map((line) => [line.variantId, line.quantity]));
+      for (const line of lines) {
+        const poItem = purchaseOrder.items.find((item) => item.variantId === line.variantId)!;
+        await tx.purchaseOrderItem.update({
+          where: { id: poItem.id },
+          data: { receivedQty: { increment: line.quantity } },
+        });
+      }
+      const updatedItems = purchaseOrder.items.map((item) => ({
+        ...item,
+        receivedQty: item.receivedQty + (increments.get(item.variantId) ?? 0),
+      }));
+      const allReceived = updatedItems.every((item) => item.receivedQty >= item.quantity);
+      await tx.purchaseOrder.update({
+        where: { id: purchaseOrder.id },
+        data: { status: allReceived ? 'COMPLETED' : 'PARTIALLY_RECEIVED' },
+      });
+    }
+
     if (input.recordExpense) {
       const bankAccountId = input.bankAccountId?.trim() || null;
       if (bankAccountId) {

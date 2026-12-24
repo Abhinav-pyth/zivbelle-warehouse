@@ -23,6 +23,7 @@ export const variantInclude = {
   location: { include: { warehouse: true } },
   balance: true,
   barcodes: true,
+  preferredSupplier: true,
 } satisfies Prisma.ProductVariantInclude;
 
 export type VariantWithRelations = Prisma.ProductVariantGetPayload<{ include: typeof variantInclude }>;

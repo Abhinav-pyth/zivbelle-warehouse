@@ -15,6 +15,8 @@ const updateSchema = z.object({
   gstin: z.string().trim().max(20).nullable().optional(),
   address: z.string().trim().max(500).nullable().optional(),
   isActive: z.boolean().optional(),
+  leadTimeDays: z.number().int().min(0).max(365).optional(),
+  safetyStockDays: z.number().int().min(0).max(365).optional(),
 });
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -46,6 +48,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ...(body.gstin !== undefined ? { gstin: body.gstin?.toUpperCase() || null } : {}),
         ...(body.address !== undefined ? { address: body.address || null } : {}),
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+        ...(body.leadTimeDays !== undefined ? { leadTimeDays: body.leadTimeDays } : {}),
+        ...(body.safetyStockDays !== undefined ? { safetyStockDays: body.safetyStockDays } : {}),
       },
     });
     dropCache(CACHE_TAGS.suppliers);

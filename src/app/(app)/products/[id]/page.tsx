@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { requirePageUser } from '@/lib/auth';
 import { serialize, formatCurrency, formatDate } from '@/lib/utils';
+import { formatLocation } from '@/lib/location';
 import { Badge } from '@/components/ui/badge';
+import { ProductQuickView } from '@/components/product-quick-view';
 import { PageHeader } from '@/components/ui/feedback';
 
 export const metadata: Metadata = { title: 'Product detail' };
@@ -36,7 +38,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       </div>
       <PageHeader
         title={p.name}
-        description={`${p.productCode} · ${p.brand} · ${p.category.name} · Design ${p.designCode}`}
+        description={`${p.productCode}${p.aliasName ? ` · alias ${p.aliasName}` : ''} · ${p.brand} · ${p.category.name} · Design ${p.designCode}`}
         actions={<Badge variant={p.isActive ? 'success' : 'muted'}>{p.isActive ? 'Active' : 'Inactive'}</Badge>}
       />
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start">
@@ -66,13 +68,13 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           <tbody>
             {p.variants.map((v) => (
               <tr key={v.id}>
-                <td><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold hover:underline">{v.sku}</Link></td>
+                <td><ProductQuickView variantId={v.id}><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold hover:underline">{v.sku}</Link></ProductQuickView></td>
                 <td>{v.colour.name}</td>
                 <td>{v.size.label}</td>
                 <td className="text-right tabular-nums">{v.balance?.onHand ?? 0}</td>
                 <td className="text-right tabular-nums">{v.balance?.reserved ?? 0}</td>
                 <td className="text-right tabular-nums">{(v.balance?.onHand ?? 0) - (v.balance?.reserved ?? 0)}</td>
-                <td className="text-xs">{v.location ? `${v.location.warehouse.code} / ${v.location.code}` : '—'}</td>
+                <td className="text-xs">{formatLocation(v.location) ?? '—'}</td>
                 <td>{v.isActive ? 'Active' : 'Inactive'}</td>
               </tr>
             ))}

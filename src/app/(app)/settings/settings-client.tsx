@@ -65,7 +65,7 @@ export function SettingsClient({ currentUserId, initial, initialTab, notice, one
           {tab === 'sku' ? <SkuCompanyTab initial={initial} /> : null}
           {tab === 'integrations' ? <IntegrationsTab initial={initial.integrations} website={initial.website} availableAdapters={initial.availableAdapters} flipkartRecent={initial.flipkartRecent} syncStatus={initial.syncStatus} /> : null}
           {tab === 'activity' ? <ActivityTab logs={initial.logs} /> : null}
-          {tab === 'backups' ? <BackupsTab backups={initial.backups} onedrive={onedrive} notice={notice} lastUpload={lastUpload} defaultAutoUpload={appConfig.options.backupAutoUpload} /> : null}
+          {tab === 'backups' ? <BackupsTab backups={initial.backups} backupLocations={initial.backupLocations} onedrive={onedrive} notice={notice} lastUpload={lastUpload} defaultAutoUpload={appConfig.options.backupAutoUpload} /> : null}
         </>
       )}
     </div>

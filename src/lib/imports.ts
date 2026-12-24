@@ -23,7 +23,7 @@ function toNumber(value: string, label: string, opts: { required?: boolean; min?
 
 function normaliseSizeLabel(value: string) {
   const v = value.trim().replace(/\s+/g, ' ');
-  if (/^\d+(\.\d+)?$/.test(v)) return `UK ${v}`;
+  if (/^\d+(\.\d+)?$/.test(v)) return Number(v) < 30 ? `UK ${v}` : v;
   return v.toUpperCase().replace(/^UK\s*/i, 'UK ').replace(/\s+/g, ' ');
 }
 

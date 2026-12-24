@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { requirePageUser } from '@/lib/auth';
 import { serialize, formatCurrency, formatDate } from '@/lib/utils';
+import { formatLocation } from '@/lib/location';
 import { Badge } from '@/components/ui/badge';
+import { ProductQuickView } from '@/components/product-quick-view';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/feedback';
 
@@ -47,8 +49,8 @@ export default async function VariantDetailPage({ params }: { params: Promise<{ 
           <span>MRP {formatCurrency(v.mrp)}</span>
           <span>Reorder level {v.reorderLevel}</span>
         </div>
-        <p className="mt-2 text-sm text-neutral-600">Product: <Link href={`/products/${v.product.id}`} className="font-semibold hover:underline">{v.product.name}</Link></p>
-        {v.location ? <p className="mt-1 text-sm text-neutral-600">Location: {v.location.warehouse.code} / {v.location.code}</p> : null}
+        <p className="mt-2 text-sm text-neutral-600">Product: <ProductQuickView variantId={v.id}><Link href={`/products/${v.product.id}`} className="font-semibold hover:underline">{v.product.name}</Link></ProductQuickView></p>
+        {v.location ? <p className="mt-1 text-sm text-neutral-600">Picking location: {formatLocation(v.location)}</p> : null}
         <p className="mt-2 text-xs text-neutral-500">Created {formatDate(v.createdAt, true)}</p>
       </div>
 

@@ -20,7 +20,7 @@ export default async function StockInPage({ searchParams }: { searchParams: Prom
     prisma.productVariant.findMany({
       where: { deletedAt: null, isActive: true, product: { deletedAt: null, isActive: true } },
       orderBy: { sku: 'asc' },
-      select: { id: true, sku: true, costPrice: true, product: { select: { name: true } }, colour: { select: { name: true } }, size: { select: { label: true } } },
+      select: { id: true, sku: true, costPrice: true, product: { select: { id: true, name: true } }, colour: { select: { name: true } }, size: { select: { label: true } } },
     }),
     prisma.purchase.findMany({
       orderBy: { createdAt: 'desc' }, take: 30,
@@ -28,7 +28,7 @@ export default async function StockInPage({ searchParams }: { searchParams: Prom
     }),
     prisma.bankAccount.findMany({ orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], select: { id: true, bankName: true, accountNumber: true } }),
   ]);
-  const options = variants.map((v) => ({ id: v.id, sku: v.sku, costPrice: Number(v.costPrice), label: `${v.product.name} · ${v.colour.name} / ${v.size.label}` }));
+  const options = variants.map((v) => ({ id: v.id, productId: v.product.id, sku: v.sku, costPrice: Number(v.costPrice), label: `${v.product.name} · ${v.colour.name} / ${v.size.label}` }));
   const recent = purchases.map((p) => ({
     id: p.id, purchaseNumber: p.purchaseNumber, invoiceNumber: p.invoiceNumber, purchaseDate: p.purchaseDate, notes: p.notes,
     totalAmount: Number(p.totalAmount), supplier: p.supplier.name, createdBy: p.createdBy.name, createdAt: p.createdAt,

@@ -12,6 +12,8 @@ import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
+import { formatLocation } from '@/lib/location';
+import { ProductQuickView } from '@/components/product-quick-view';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader } from '@/components/ui/table-sort';
 
@@ -25,7 +27,7 @@ interface Meta {
   products: { id: string; name: string; designCode: string; costPrice: number; sellingPrice: number; mrp: number; category: { code: string; name: string } }[];
   colours: { id: string; name: string; code: string }[];
   sizes: { id: string; label: string; sortOrder: number }[];
-  locations: { id: string; code: string; warehouse: { code: string } }[];
+  locations: { id: string; code: string; rack: string | null; shelf: string | null; bin: string | null; warehouse: { code: string } }[];
   categories: { id: string; name: string }[];
 }
 interface ListData { items: VariantRow[]; total: number; page: number; pageSize: number; search: string; stock: string; categoryId: string; colourId: string }
@@ -126,10 +128,10 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
               {sorted.map((v) => (
                 <tr key={v.id}>
                   <td>
-                    <Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link>
+                    <ProductQuickView variantId={v.id}><Link href={`/variants/${v.id}`} className="font-mono text-xs font-bold text-ink hover:underline">{v.sku}</Link></ProductQuickView>
                     <p className="mt-0.5 break-all text-[11px] text-neutral-500">Barcode: {v.barcodeValue}{v.gtin ? ` · GTIN ${v.gtin}` : ''}</p>
                   </td>
-                  <td><div className="min-w-[110px]"><Link href={`/products/${v.productId}`} className="font-semibold hover:underline">{v.productName}</Link><p className="text-xs text-neutral-500">{v.category} · Design {v.designCode}</p></div></td>
+                  <td><div className="min-w-[110px]"><ProductQuickView variantId={v.id}><Link href={`/products/${v.productId}`} className="font-semibold hover:underline">{v.productName}</Link></ProductQuickView><p className="text-xs text-neutral-500"><ProductQuickView variantId={v.id}>{v.category} · Design {v.designCode}</ProductQuickView></p></div></td>
                   <td className="whitespace-nowrap">{v.colour}<br /><span className="text-xs text-neutral-500">{v.size}</span></td>
                   <td className="whitespace-nowrap text-xs">{v.location ?? <span className="text-neutral-400">Not assigned</span>}</td>
                   <td className="text-right font-semibold tabular-nums">{v.onHand}</td>
@@ -258,7 +260,7 @@ function VariantFormDialog({ open, variant, meta, canEditSku, onClose, onSaved }
           <Field label="Reorder level" htmlFor="v-reorder"><Input id="v-reorder" type="number" min="0" step="1" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} /></Field>
           {!isEdit ? <Field label="Opening stock" htmlFor="v-opening" hint="Starting units for this SKU. Recorded as an OPENING movement."><Input id="v-opening" type="number" min="0" step="1" value={openingStock} onChange={(e) => setOpeningStock(e.target.value)} /></Field> : null}
           <Field label="Weight (grams)" htmlFor="v-weight"><Input id="v-weight" type="number" min="0" step="1" value={weightGrams} onChange={(e) => setWeightGrams(e.target.value)} placeholder={product ? 'Optional' : ''} /></Field>
-          <Field label="Warehouse location" htmlFor="v-location"><Select id="v-location" value={locationId} onChange={(e) => setLocationId(e.target.value)}><option value="">Not assigned</option>{meta.locations.map((l) => <option key={l.id} value={l.id}>{l.warehouse.code} / {l.code}</option>)}</Select></Field>
+          <Field label="Warehouse location" htmlFor="v-location"><Select id="v-location" value={locationId} onChange={(e) => setLocationId(e.target.value)}><option value="">Not assigned</option>{meta.locations.map((l) => <option key={l.id} value={l.id}>{formatLocation(l)}</option>)}</Select></Field>
           <Field label="GTIN for EAN-13 (optional)" htmlFor="v-gtin" hint="Only a legitimately allocated 13-digit GTIN."><Input id="v-gtin" value={gtin} onChange={(e) => setGtin(e.target.value.replace(/\D/g, '').slice(0, 13))} placeholder="13 digits" className="font-mono" /></Field>
           <Field label="Variant image URL (optional)" htmlFor="v-image"><Input id="v-image" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" /></Field>
         </div>

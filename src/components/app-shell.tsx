@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity, BarChart3, Barcode, Bell, BookOpen, Building2, ChevronDown, ClipboardCheck, Compass, Factory, FileText, FolderOpen, HandCoins, HelpCircle, History, KeyRound, LayoutDashboard, Loader2, LogOut, Menu, Package,
-  PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, QrCode, Receipt, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X,
+  MapPin, PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, QrCode, Receipt, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
 import { Button } from '@/components/ui/button';
@@ -43,11 +43,15 @@ const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> =
   'assets': Package,
   scanner: ScanLine,
   inventory: Warehouse,
+  locations: MapPin,
   'stock-in': PackagePlus,
+  'reorder-planner': ClipboardCheck,
+  'purchase-orders': FileText,
   orders: ShoppingCart,
   customers: Users,
   picking: ClipboardCheck,
   returns: Undo2,
+  'returns-intelligence': BarChart3,
   shipping: Truck,
   suppliers: Building2,
   accounts: HandCoins,
@@ -578,7 +582,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                 <Bell className="h-[18px] w-[18px]" />
                 {alertCount > 0 ? (
                   <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white" aria-hidden="true">
-                    {alertCount > 99 ? '99+' : alertCount}
+                    {alertCount}
                   </span>
                 ) : null}
               </button>

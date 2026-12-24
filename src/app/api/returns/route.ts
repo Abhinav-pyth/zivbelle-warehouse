@@ -5,14 +5,17 @@ import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
 import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { createReturn, returnInclude } from '@/lib/commerce';
+import { RETURN_REASON_CODE_VALUES } from '@/lib/returns';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
 
 const createSchema = z.object({
   orderId: z.string().min(1),
-  reason: z.string().trim().min(3).max(500),
+  reason: z.string().trim().min(3).max(500).optional(),
+  reasonCode: z.enum(RETURN_REASON_CODE_VALUES).optional(),
+  reasonNote: z.string().trim().max(300).optional(),
   items: z.array(z.object({ orderItemId: z.string().min(1), quantity: z.number().int().min(1).max(10_000) })).min(1).max(100),
-});
+}).refine((v) => Boolean(v.reason || v.reasonCode), { message: 'Select a return reason or enter a reason.', path: ['reason'] });
 
 export async function GET(request: Request) {
   try {
@@ -48,7 +51,7 @@ export async function POST(request: Request) {
     const ret = await createReturn(body, user);
     await auditSafe({
       userId: user.id, action: 'RETURN_CREATED', entityType: 'RETURN', entityId: ret.id,
-      details: { returnNumber: ret.returnNumber, orderNumber: ret.order.orderNumber, items: body.items },
+      details: { returnNumber: ret.returnNumber, orderNumber: ret.order.orderNumber, reasonCode: ret.reasonCode, items: body.items },
     });
     return NextResponse.json(serialize({ return: ret }), { status: 201 });
   } catch (error) {

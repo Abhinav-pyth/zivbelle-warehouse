@@ -14,13 +14,15 @@ import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch, ClientApiError } from '@/lib/client';
 import { cn, formatDate } from '@/lib/utils';
+import { ProductQuickView, invalidateProductQuickView } from '@/components/product-quick-view';
 import { scanTone } from '@/lib/scan-feedback';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader, useFilterHeader } from '@/components/ui/table-sort';
+import { RETURN_REASON_CODES, returnReasonLabel } from '@/lib/returns';
 
 interface ReturnItemRow { id: string; orderItemId: string; variantId: string; quantity: number; receivedQty: number; inspectedQty: number; restockedQty: number; condition: string | null; variant: { id: string; sku: string; product: { id: string; name: string }; colour: { name: string }; size: { label: string } }; orderItem: { skuSnapshot: string; variantLabelSnapshot: string; productNameSnapshot: string } }
 interface ReturnRow {
-  id: string; returnNumber: string; status: string; reason: string; inspectionNotes: string | null; createdAt: string; receivedAt: string | null; inspectedAt: string | null; restockedAt: string | null;
+  id: string; returnNumber: string; status: string; reason: string; reasonCode: string | null; reasonNote: string | null; inspectionNotes: string | null; createdAt: string; receivedAt: string | null; inspectedAt: string | null; restockedAt: string | null;
   order: { id: string; orderNumber: string; externalOrderId: string | null; status: string; courier: string | null; awbNumber: string | null; orderDate: string; channel: { name: string }; customer: { name: string; phone: string; city: string } };
   createdBy: { name: string }; receivedBy: { name: string } | null; inspectedBy: { name: string } | null; restockedBy: { name: string } | null; items: ReturnItemRow[];
 }
@@ -88,8 +90,8 @@ export function ReturnsClient({ initial, perms }: { initial: { items: ReturnRow[
                 <tr key={r.id}>
                   <td><p className="font-mono text-xs font-bold text-ink">{r.returnNumber}</p><p className="mt-0.5 text-xs text-neutral-500">Order {r.order.orderNumber} · {r.order.channel.name}</p>{r.order.externalOrderId ? <p className="text-[11px] text-neutral-400">{r.order.externalOrderId}</p> : null}</td>
                   <td><p className="font-semibold">{r.order.customer.name}</p><p className="text-xs text-neutral-500">{r.order.customer.phone} · {r.order.customer.city}</p></td>
-                  <td className="max-w-[240px]"><p className="text-xs font-semibold">{r.items.reduce((s, i) => s + i.quantity, 0)} unit(s) · {r.items.length} line(s)</p><p className="truncate text-xs text-neutral-500">{r.items.map((i, idx) => (<React.Fragment key={i.id}>{idx > 0 ? ', ' : null}<Link href={`/variants/${i.variant.id}`} className="hover:underline">{i.variant.sku}</Link> × {i.quantity}</React.Fragment>))}</p></td>
-                  <td className="max-w-[180px] truncate text-sm">{r.reason}</td>
+                  <td className="max-w-[240px]"><p className="text-xs font-semibold">{r.items.reduce((s, i) => s + i.quantity, 0)} unit(s) · {r.items.length} line(s)</p><p className="truncate text-xs text-neutral-500">{r.items.map((i, idx) => (<React.Fragment key={i.id}>{idx > 0 ? ', ' : null}<ProductQuickView variantId={i.variant.id}><Link href={`/variants/${i.variant.id}`} className="hover:underline">{i.variant.sku}</Link></ProductQuickView> × {i.quantity}</React.Fragment>))}</p></td>
+                  <td className="max-w-[180px] text-sm"><p className="truncate">{r.reason}</p>{r.reasonCode ? null : <p className="text-[11px] text-neutral-400">Not classified</p>}</td>
                   <td><Badge variant={statusVariant(r.status)}>{r.status}</Badge></td>
                   <td className="whitespace-nowrap text-xs">{formatDate(r.createdAt, true)}<br /><span className="text-neutral-500">by {r.createdBy.name}</span></td>
                   <td className="text-right"><Button size="sm" variant="secondary" onClick={() => openReturn(r)}><Eye /> Process</Button></td>
@@ -145,6 +147,7 @@ function ReturnDetailDialog({ ret: initialRet, perms, onClose, onUpdated }: { re
     try {
       const res = await apiFetch<{ return: ReturnRow; message: string }>(`/api/returns/${ret.id}/receive`, { method: 'POST', json: { sku: code, quantity: 1 } });
       scanTone('success');
+      for (const i of res.return.items) invalidateProductQuickView(i.variant.product.id, i.variant.id);
       apply(res.return, res.message, 'success', res.return.status === 'RECEIVED' ? 'All return items received' : 'Return item received');
     } catch (err) {
       const apiCode = err instanceof ClientApiError ? err.code : '';
@@ -169,6 +172,7 @@ function ReturnDetailDialog({ ret: initialRet, perms, onClose, onUpdated }: { re
     try {
       const res = await apiFetch<{ return: ReturnRow; message: string }>(`/api/returns/${ret.id}/restock`, { method: 'POST' });
       setConfirmApprove(false);
+      for (const i of res.return.items) invalidateProductQuickView(i.variant.product.id, i.variant.id);
       apply(res.return, res.message, 'success', res.return.status === 'RESTOCKED' ? 'Return approved and restocked' : res.return.status === 'DAMAGED' ? 'Return closed as damaged' : 'Return closed as rejected');
     } catch (err) { setConfirmApprove(false); setFeedback({ tone: 'error', title: 'Could not approve return', message: err instanceof Error ? err.message : 'Approval failed.' }); } finally { setBusy(null); }
   }
@@ -196,7 +200,11 @@ function ReturnDetailDialog({ ret: initialRet, perms, onClose, onUpdated }: { re
         ) : null}
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-neutral-200 p-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Return reason</p><p className="mt-1 text-sm">{ret.reason}</p></div>
+          <div className="rounded-xl border border-neutral-200 p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Return reason</p>
+            <p className="mt-1 text-sm font-medium">{ret.reasonCode ? returnReasonLabel(ret.reasonCode) : 'Not classified'}</p>
+            {ret.reasonCode ? (ret.reasonNote ? <p className="mt-1 text-xs text-neutral-600">{ret.reasonNote}</p> : null) : <p className="mt-1 text-xs text-neutral-600">{ret.reason}</p>}
+          </div>
           <div className="rounded-xl border border-neutral-200 p-3.5 text-xs text-neutral-600">
             <p>Requested by <strong>{ret.createdBy.name}</strong></p>
             {ret.receivedBy ? <p>Received by <strong>{ret.receivedBy.name}</strong>{ret.receivedAt ? ` · ${formatDate(ret.receivedAt, true)}` : ''}</p> : null}
@@ -305,7 +313,7 @@ function ReturnDetailDialog({ ret: initialRet, perms, onClose, onUpdated }: { re
   );
 }
 
-interface SearchOrder { id: string; orderNumber: string; externalOrderId: string | null; status: string; orderDate: string; channel: { name: string }; customer: { name: string; phone: string; city: string }; items: { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number }[] }
+interface SearchOrder { id: string; orderNumber: string; externalOrderId: string | null; status: string; orderDate: string; channel: { name: string }; customer: { name: string; phone: string; city: string }; items: { id: string; skuSnapshot: string; productNameSnapshot: string; variantLabelSnapshot: string; quantity: number; variant?: { id: string } }[] }
 
 function CreateReturnDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (ret: ReturnRow) => void }) {
   const [orderSearch, setOrderSearch] = React.useState('');
@@ -313,7 +321,8 @@ function CreateReturnDialog({ onClose, onCreated }: { onClose: () => void; onCre
   const [ordersLoading, setOrdersLoading] = React.useState(false);
   const [selected, setSelected] = React.useState<SearchOrder | null>(null);
   const [qty, setQty] = React.useState<Record<string, string>>({});
-  const [reason, setReason] = React.useState('');
+  const [reasonCode, setReasonCode] = React.useState('');
+  const [reasonNote, setReasonNote] = React.useState('');
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
 
@@ -337,10 +346,10 @@ function CreateReturnDialog({ onClose, onCreated }: { onClose: () => void; onCre
     const items = Object.entries(qty).filter(([, q]) => Number(q) > 0).map(([orderItemId, q]) => ({ orderItemId, quantity: Number(q) }));
     if (items.length === 0) { setError('Enter a return quantity of at least 1 for one or more items.'); return; }
     if (items.some((i) => !Number.isInteger(i.quantity))) { setError('Return quantities must be whole numbers.'); return; }
-    if (reason.trim().length < 3) { setError('Enter a return reason.'); return; }
+    if (!reasonCode) { setError('Select a return reason.'); return; }
     setBusy(true);
     try {
-      const res = await apiFetch<{ return: ReturnRow }>('/api/returns', { method: 'POST', json: { orderId: selected.id, reason, items } });
+      const res = await apiFetch<{ return: ReturnRow }>('/api/returns', { method: 'POST', json: { orderId: selected.id, reasonCode, reasonNote: reasonNote.trim() || undefined, items } });
       onCreated(res.return);
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not create return.'); } finally { setBusy(false); }
   }
@@ -377,13 +386,16 @@ function CreateReturnDialog({ onClose, onCreated }: { onClose: () => void; onCre
               <div className="space-y-2">
                 {selected.items.map((i) => (
                   <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 p-3">
-                    <div><Link href={`/inventory?search=${encodeURIComponent(i.skuSnapshot)}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link><p className="text-sm"><Link href={`/products?search=${encodeURIComponent(i.productNameSnapshot)}`} className="hover:underline">{i.productNameSnapshot}</Link> · {i.variantLabelSnapshot}</p><p className="text-xs text-neutral-500">Ordered quantity: {i.quantity}</p></div>
+                    <div>{i.variant?.id ? <ProductQuickView variantId={i.variant.id}><Link href={`/inventory?search=${encodeURIComponent(i.skuSnapshot)}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link></ProductQuickView> : <Link href={`/inventory?search=${encodeURIComponent(i.skuSnapshot)}`} className="font-mono text-xs font-bold hover:underline">{i.skuSnapshot}</Link>}<p className="text-sm">{i.variant?.id ? <ProductQuickView variantId={i.variant.id}><Link href={`/products?search=${encodeURIComponent(i.productNameSnapshot)}`} className="hover:underline">{i.productNameSnapshot}</Link></ProductQuickView> : <Link href={`/products?search=${encodeURIComponent(i.productNameSnapshot)}`} className="hover:underline">{i.productNameSnapshot}</Link>} · {i.variantLabelSnapshot}</p><p className="text-xs text-neutral-500">Ordered quantity: {i.quantity}</p></div>
                     <div className="w-[120px]"><label htmlFor={`ret-qty-${i.id}`} className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-neutral-500">Return qty</label><Input id={`ret-qty-${i.id}`} type="number" min={0} max={i.quantity} step={1} value={qty[i.id] ?? '0'} onChange={(e) => setQty((q) => ({ ...q, [i.id]: e.target.value }))} className="text-right" /></div>
                   </div>
                 ))}
               </div>
             </div>
-            <Field label="Return reason" htmlFor="ret-reason"><Textarea id="ret-reason" rows={2} required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Size too small, damaged in transit, wrong item sent…" /></Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Return reason" htmlFor="ret-reason-code"><Select id="ret-reason-code" required value={reasonCode} onChange={(e) => setReasonCode(e.target.value)}><option value="">Select reason</option>{RETURN_REASON_CODES.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}</Select></Field>
+              <Field label="Note (optional)" htmlFor="ret-reason-note"><Input id="ret-reason-note" maxLength={300} value={reasonNote} onChange={(e) => setReasonNote(e.target.value)} placeholder="Extra detail, e.g. left shoe tight" /></Field>
+            </div>
             <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}><Plus /> Create return request</Button></div>
           </>
         )}

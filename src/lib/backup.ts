@@ -269,18 +269,83 @@ export async function createBackup(client: unknown = prisma) {
   };
 }
 
-export async function listBackups() {
+export interface BackupLocationStatus {
+  local: boolean;
+  s3: boolean;
+  oneDrive: boolean;
+}
+
+export interface BackupRecord {
+  name: string;
+  locations: BackupLocationStatus;
+  durable: boolean;
+}
+
+async function listLocalBackupNames(): Promise<string[]> {
   try {
-    const names = (await readdir(backupDir())).filter((n) => BACKUP_NAME.test(n)).sort().reverse();
-    return names;
+    return (await readdir(backupDir())).filter((n) => BACKUP_NAME.test(n));
   } catch {
     return [];
   }
 }
 
-export function readBackupFile(fileName: string) {
+async function listRemoteBackupNames(): Promise<{ s3: string[]; oneDrive: string[] }> {
+  const result = { s3: [] as string[], oneDrive: [] as string[] };
+  try {
+    const mod = await import('./s3-storage');
+    if (typeof mod.listBackupsS3 === 'function') result.s3 = await mod.listBackupsS3();
+  } catch {
+    // Remote listing is optional; never break local listing.
+  }
+  try {
+    const mod = await import('./onedrive');
+    if (typeof mod.listBackupsOneDrive === 'function') result.oneDrive = await mod.listBackupsOneDrive();
+  } catch {
+    // Remote listing is optional; never break local listing.
+  }
+  return result;
+}
+
+export async function listBackupRecords(): Promise<BackupRecord[]> {
+  const local = new Set(await listLocalBackupNames());
+  const remote = await listRemoteBackupNames();
+  const s3 = new Set(remote.s3);
+  const oneDrive = new Set(remote.oneDrive);
+  const all = new Set([...local, ...s3, ...oneDrive]);
+  return [...all]
+    .sort()
+    .reverse()
+    .map((name) => {
+      const locations = { local: local.has(name), s3: s3.has(name), oneDrive: oneDrive.has(name) };
+      return { name, locations, durable: locations.s3 || locations.oneDrive };
+    });
+}
+
+export async function listBackups() {
+  return (await listBackupRecords()).map((record) => record.name);
+}
+
+export async function readBackupFile(fileName: string) {
   if (!BACKUP_NAME.test(fileName)) throw new ApiError(422, 'Backup file name is not valid.', 'INVALID_BACKUP_NAME');
-  return readFile(path.join(backupDir(), fileName), 'utf8');
+  const localPath = path.join(backupDir(), fileName);
+  try {
+    return await readFile(localPath, 'utf8');
+  } catch {
+    // Fall back to durable storage when the local copy is missing (for example after an ephemeral serverless instance restarts).
+  }
+  try {
+    const mod = await import('./s3-storage');
+    if (typeof mod.downloadBackupFromS3 === 'function') return await mod.downloadBackupFromS3(fileName);
+  } catch {
+    // Try the next provider.
+  }
+  try {
+    const mod = await import('./onedrive');
+    if (typeof mod.downloadBackupFromOneDrive === 'function') return await mod.downloadBackupFromOneDrive(fileName);
+  } catch {
+    // Fall through to the original error below.
+  }
+  throw new ApiError(404, 'Backup file not found.', 'BACKUP_NOT_FOUND');
 }
 
 export interface BackupPreview {

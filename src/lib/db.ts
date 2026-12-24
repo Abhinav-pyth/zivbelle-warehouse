@@ -78,16 +78,16 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isTransientDbError(error: unknown): boolean {
+export function isTransientDbError(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code;
   if (code && ['P1001', 'P1008', 'P1017', 'P2024', 'P2034'].includes(code)) return true;
   const message = error instanceof Error ? error.message : String(error ?? '');
   return /connection|timeout|ECONNRESET|ETIMEDOUT|terminat|could not connect|pool/i.test(message);
 }
 
-const MAX_DB_RETRIES = 2;
+export const MAX_DB_RETRIES = 2;
 
-async function withDbRetry<T>(operation: string, run: () => Promise<T>): Promise<T> {
+export async function withDbRetry<T>(operation: string, run: () => Promise<T>): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= MAX_DB_RETRIES; attempt += 1) {
     try {
@@ -146,14 +146,11 @@ const extended = base.$extends({
   },
 }) as unknown as PrismaClient;
 
-// Wrap raw queries too, since dashboard and reports use prisma.$queryRaw heavily.
-const rawQuery = extended.$queryRaw.bind(extended);
-(extended as unknown as { $queryRaw: (...args: unknown[]) => Promise<unknown> }).$queryRaw = (...args: unknown[]) =>
-  withDbRetry('$queryRaw', () => (base as unknown as { $queryRaw: (...a: unknown[]) => Promise<unknown> }).$queryRaw(...args));
+// Raw queries are intentionally left unwrapped. Wrapping them on the extended
+// client previously either bypassed the active transaction (binding to `base`)
+// or crashed the Prisma query engine (patching the prototype). Keeping them
+// unwrapped preserves transactional behaviour for locks and numbering.
 
-const rawExecute = extended.$executeRaw.bind(extended);
-(extended as unknown as { $executeRaw: (...args: unknown[]) => Promise<unknown> }).$executeRaw = (...args: unknown[]) =>
-  withDbRetry('$executeRaw', () => (base as unknown as { $executeRaw: (...a: unknown[]) => Promise<unknown> }).$executeRaw(...args));
 
 export const prisma = extended;
 

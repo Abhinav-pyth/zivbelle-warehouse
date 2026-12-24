@@ -4,6 +4,7 @@ import { ApiError } from './http';
 import { applyMovement, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
 import { claimScanKey } from './scan-idempotency';
+import { buildReturnReason, isReturnReasonCode } from './returns';
 import type { SessionUser } from './auth';
 
 // ---------------------------------------------------------------------------
@@ -41,11 +42,19 @@ export const returnInclude = {
 export type ReturnDetail = Prisma.ReturnGetPayload<{ include: typeof returnInclude }>;
 
 export async function createReturn(
-  input: { orderId: string; reason: string; items: { orderItemId: string; quantity: number }[] },
+  input: { orderId: string; reason?: string; reasonCode?: string | null; reasonNote?: string | null; items: { orderItemId: string; quantity: number }[] },
   user: SessionUser,
 ) {
   if (!input.items?.length) throw new ApiError(422, 'Select at least one order item to return.', 'EMPTY_RETURN');
-  if (!input.reason?.trim() || input.reason.trim().length < 3) throw new ApiError(422, 'Enter a return reason.', 'REASON_REQUIRED');
+  const reasonText = input.reason?.trim() ?? '';
+  const rawReasonCode = input.reasonCode?.trim() || null;
+  const reasonNote = input.reasonNote?.trim() || null;
+  if (rawReasonCode && !isReturnReasonCode(rawReasonCode)) throw new ApiError(422, 'Select a valid return reason.', 'INVALID_REASON_CODE');
+  const reasonCode = rawReasonCode && isReturnReasonCode(rawReasonCode) ? rawReasonCode : null;
+  if (reasonNote && reasonNote.length > 300) throw new ApiError(422, 'Reason note is too long (300 characters max).', 'REASON_NOTE_TOO_LONG');
+  if (!reasonCode && reasonText.length < 3) throw new ApiError(422, 'Enter a return reason.', 'REASON_REQUIRED');
+  const reason = reasonCode ? buildReturnReason(reasonCode, reasonNote) : reasonText;
+  if (reason.length > 500) throw new ApiError(422, 'Return reason is too long (500 characters max).', 'REASON_TOO_LONG');
   return prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id: input.orderId },
@@ -75,7 +84,9 @@ export async function createReturn(
         returnNumber,
         orderId: order.id,
         status: 'REQUESTED',
-        reason: input.reason.trim(),
+        reason,
+        reasonCode,
+        reasonNote,
         createdById: user.id,
         items: { create: rows },
       },

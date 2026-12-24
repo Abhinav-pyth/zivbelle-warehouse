@@ -232,6 +232,44 @@ export async function uploadBackupToOneDrive(fileName: string): Promise<UploadRe
   };
 }
 
+export async function listBackupsOneDrive(): Promise<string[]> {
+  if (!onedriveConfigured()) return [];
+  let auth: StoredAuth | null;
+  try { auth = await readStoredAuth(); } catch { return []; }
+  if (!auth) return [];
+  let accessToken: string;
+  try { accessToken = await getAccessToken(); } catch { return []; }
+  const folder = encodeURIComponent(onedriveFolder());
+  const url = `${graphBase()}/me/drive/root:/${folder}:/children?$select=name&$top=1000`;
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(30000) });
+  } catch {
+    return [];
+  }
+  if (!res.ok) return [];
+  const data = (await res.json().catch(() => ({}))) as { value?: { name?: string }[] };
+  const names = (data.value ?? []).map((item) => item.name).filter((name): name is string => typeof name === 'string' && BACKUP_NAME.test(name));
+  return [...new Set(names)];
+}
+
+export async function downloadBackupFromOneDrive(fileName: string): Promise<string> {
+  if (!BACKUP_NAME.test(fileName)) throw new ApiError(422, 'Backup file name is not valid.', 'INVALID_BACKUP_NAME');
+  if (!onedriveConfigured()) throw new ApiError(422, 'OneDrive is not configured.', 'ONEDRIVE_NOT_CONFIGURED');
+  const accessToken = await getAccessToken();
+  const folder = encodeURIComponent(onedriveFolder());
+  const name = encodeURIComponent(fileName);
+  const url = `${graphBase()}/me/drive/root:/${folder}/${name}:/content`;
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(120000) });
+  } catch {
+    throw new ApiError(502, 'Could not reach OneDrive.', 'ONEDRIVE_UNAVAILABLE');
+  }
+  if (!res.ok) throw new ApiError(502, `OneDrive download failed: HTTP ${res.status}`, 'ONEDRIVE_DOWNLOAD_FAILED');
+  return await res.text();
+}
+
 export async function disconnectOnedrive() {
   await prisma.setting.deleteMany({ where: { key: SETTING_KEY } });
   tokenCache = null;

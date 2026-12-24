@@ -40,7 +40,7 @@ export async function POST(request: Request) {
         isActive: true,
         product: { deletedAt: null, isActive: true },
       },
-      include: { product: { include: { category: true } }, colour: true, size: true, location: { include: { warehouse: true } }, balance: true, barcodes: true },
+      include: { product: { include: { category: true } }, colour: true, size: true, location: { include: { warehouse: true } }, balance: true, barcodes: true, preferredSupplier: true },
     });
     const byId = new Map(variants.map((v) => [v.id, v]));
     const bySku = new Map(variants.flatMap((v) => [[v.sku, v], [v.barcodeValue, v]]));

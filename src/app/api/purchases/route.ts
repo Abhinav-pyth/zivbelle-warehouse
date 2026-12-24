@@ -24,6 +24,7 @@ const schema = z.object({
   paidBy: z.string().trim().max(120).nullable().optional(),
   bankAccountId: z.string().trim().nullable().optional(),
   expenseTransactionId: z.string().trim().max(120).nullable().optional(),
+  purchaseOrderId: z.string().trim().nullable().optional(),
 });
 
 export async function GET(request: Request) {

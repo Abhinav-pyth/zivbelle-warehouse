@@ -15,9 +15,9 @@ export type GroupKey = (typeof MENU_GROUPS)[number]['key'];
 
 export const MENU_KEYS = [
   'dashboard', 'contacts', 'documents', 'gst-invoices', 'invoices',
-  'products', 'manufacturers', 'variants', 'barcodes', 'scanner', 'inventory', 'stock-in',
+  'products', 'manufacturers', 'variants', 'barcodes', 'scanner', 'inventory', 'locations', 'stock-in', 'reorder-planner', 'purchase-orders',
   'qr-codes', 'assets',
-  'orders', 'customers', 'picking', 'returns', 'shipping',
+  'orders', 'customers', 'picking', 'returns', 'returns-intelligence', 'shipping',
   'suppliers', 'accounts', 'reports',
   'printer', 'audit', 'settings', 'tutorial', 'system-health',
 ] as const;
@@ -39,11 +39,15 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { key: 'manufacturers', group: 'catalog', label: 'Manufacturers', href: '/manufacturers', permission: 'products.read' },
   { key: 'barcodes', group: 'catalog', label: 'Barcode Generator', href: '/barcodes', permission: 'barcodes.generate' },
   { key: 'inventory', group: 'warehouse', label: 'Inventory', href: '/inventory', permission: 'inventory.read' },
+  { key: 'locations', group: 'warehouse', label: 'Rack & Bin Locations', href: '/locations', permission: 'inventory.read' },
   { key: 'stock-in', group: 'warehouse', label: 'Purchase / Stock In', href: '/stock-in', permission: 'inventory.receive' },
+  { key: 'reorder-planner', group: 'warehouse', label: 'Smart Reorder Planner', href: '/reorder-planner', permission: 'reorder.read' },
+  { key: 'purchase-orders', group: 'warehouse', label: 'Purchase Orders', href: '/purchase-orders', permission: 'reorder.read' },
   { key: 'scanner', group: 'warehouse', label: 'Barcode Scanner', href: '/scanner', permission: 'products.read' },
   { key: 'orders', group: 'orders', label: 'Orders', href: '/orders', permission: 'orders.read' },
   { key: 'picking', group: 'orders', label: 'Picking & Packing', href: '/picking', permission: 'orders.read' },
   { key: 'returns', group: 'orders', label: 'Returns', href: '/returns', permission: 'returns.read' },
+  { key: 'returns-intelligence', group: 'orders', label: 'Returns Intelligence', href: '/returns-intelligence', permission: 'returns.read' },
   { key: 'shipping', group: 'orders', label: 'Shipping Labels', href: '/shipping', permission: 'shipping.read' },
   { key: 'customers', group: 'customers', label: 'Customers', href: '/customers', permission: 'customers.read' },
   { key: 'contacts', group: 'customers', label: 'Important Contacts', href: '/contacts' },
