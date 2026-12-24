@@ -42,6 +42,38 @@ export const CHANGELOG: ReleaseNote[] = [
   },
 ];
 
+export function validateChangelog(): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const versions = new Set<string>();
+  for (const entry of CHANGELOG) {
+    if (!entry.version || !entry.version.trim()) errors.push('an entry is missing a version');
+    if (entry.version && versions.has(entry.version)) errors.push(`duplicate changelog entry for version ${entry.version}`);
+    if (entry.version) versions.add(entry.version);
+    if (!entry.date || !entry.date.trim()) errors.push(`${entry.version || '(unknown)'}: missing date`);
+    if (!entry.title || !entry.title.trim()) errors.push(`${entry.version || '(unknown)'}: missing title`);
+    if (!Array.isArray(entry.changes) || entry.changes.length === 0) {
+      errors.push(`${entry.version || '(unknown)'}: missing changes`);
+    } else if (entry.changes.some((c) => !c || !c.trim())) {
+      errors.push(`${entry.version || '(unknown)'}: contains an empty change`);
+    }
+  }
+  if (!versions.has(APP_VERSION)) {
+    errors.push(`no changelog entry for the current version ${APP_VERSION}`);
+  }
+  if (CHANGELOG.length > 0 && CHANGELOG[0]?.version !== APP_VERSION) {
+    errors.push(`the latest changelog entry must be version ${APP_VERSION}, found ${CHANGELOG[0]?.version ?? 'none'}`);
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+export function assertChangelog(): void {
+  const { ok, errors } = validateChangelog();
+  if (!ok) {
+    throw new Error(`Changelog validation failed:\n- ${errors.join('\n- ')}`);
+  }
+}
+
+
 export function getRelease(version: string): ReleaseNote | undefined {
   return CHANGELOG.find((r) => r.version === version);
 }
