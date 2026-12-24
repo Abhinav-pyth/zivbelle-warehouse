@@ -1,6 +1,6 @@
 {
   "name": "zivbelle-inventory-manager",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Zivbelle Inventory Manager - barcode, warehouse and order management for ZIVBELLE LIFESTYLE PRIVATE LIMITED",
   "scripts": {

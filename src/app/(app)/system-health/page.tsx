@@ -3,6 +3,7 @@ import { requirePageAdmin } from '@/lib/auth';
 import { runReadinessChecks } from '@/lib/health';
 import { getMonitoringSnapshot, getRecentDbErrorCount } from '@/lib/monitoring';
 import { APP_VERSION } from '@/lib/version';
+import { CURRENT_RELEASE, CHANGELOG } from '@/lib/changelog';
 import { getSetupChecks } from '@/lib/setup-checks';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -37,6 +38,23 @@ export default async function SystemHealthPage() {
             <p>Version: {APP_VERSION}</p>
             <p>Uptime: {Math.round(process.uptime())} seconds</p>
             <p>Overall: {ok ? 'OK' : 'ERROR'}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Release notes (v{APP_VERSION})</CardTitle>
+            <CardDescription>{CURRENT_RELEASE ? CURRENT_RELEASE.title : 'No release notes available.'}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {CURRENT_RELEASE ? (
+              <ul className="list-disc space-y-1 pl-5 text-sm text-neutral-700">
+                {CURRENT_RELEASE.changes.map((change, i) => (
+                  <li key={i}>{change}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-neutral-500">No release notes available.</p>
+            )}
           </CardContent>
         </Card>
         <Card>
