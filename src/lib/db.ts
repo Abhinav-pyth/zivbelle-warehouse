@@ -29,6 +29,11 @@ export function databaseUrl(raw = process.env.DATABASE_URL): string | undefined 
       // Helps Neon wake from idle without being mistaken for a pool timeout.
       url.searchParams.set('connect_timeout', '10');
     }
+    if (!url.searchParams.has('pgbouncer')) {
+      // Neon exposes a PgBouncer pooler; disabling prepared statements avoids
+      // "prepared statement does not exist" errors in transaction mode.
+      url.searchParams.set('pgbouncer', 'true');
+    }
     return url.toString();
   } catch {
     return raw;
@@ -80,9 +85,9 @@ function sleep(ms: number) {
 
 export function isTransientDbError(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code;
-  if (code && ['P1001', 'P1008', 'P1017', 'P2024', 'P2034'].includes(code)) return true;
+  if (code && ['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2034'].includes(code)) return true;
   const message = error instanceof Error ? error.message : String(error ?? '');
-  return /connection|timeout|ECONNRESET|ETIMEDOUT|terminat|could not connect|pool/i.test(message);
+  return /connection|timeout|ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|terminat|could not connect|pool|socket hang up|server closed/i.test(message);
 }
 
 export const MAX_DB_RETRIES = 2;
@@ -107,6 +112,30 @@ export async function withDbRetry<T>(operation: string, run: () => Promise<T>): 
 const extended = base.$extends({
   query: {
     $allModels: {
+      async findUnique({ model, args, query }) {
+        return withDbRetry(`findUnique:${model ?? 'unknown'}`, () => query(args));
+      },
+      async findUniqueOrThrow({ model, args, query }) {
+        return withDbRetry(`findUniqueOrThrow:${model ?? 'unknown'}`, () => query(args));
+      },
+      async findFirst({ model, args, query }) {
+        return withDbRetry(`findFirst:${model ?? 'unknown'}`, () => query(args));
+      },
+      async findFirstOrThrow({ model, args, query }) {
+        return withDbRetry(`findFirstOrThrow:${model ?? 'unknown'}`, () => query(args));
+      },
+      async findMany({ model, args, query }) {
+        return withDbRetry(`findMany:${model ?? 'unknown'}`, () => query(args));
+      },
+      async count({ model, args, query }) {
+        return withDbRetry(`count:${model ?? 'unknown'}`, () => query(args));
+      },
+      async aggregate({ model, args, query }) {
+        return withDbRetry(`aggregate:${model ?? 'unknown'}`, () => query(args));
+      },
+      async groupBy({ model, args, query }) {
+        return withDbRetry(`groupBy:${model ?? 'unknown'}`, () => query(args));
+      },
       async create({ model, args, query }) {
         const result = await withDbRetry(`create:${model ?? 'unknown'}`, () => query(args));
         invalidate('create', model);
