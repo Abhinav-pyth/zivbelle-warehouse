@@ -99,6 +99,17 @@ export function invalidateProductQuickView(productId?: string, variantId?: strin
 
 const HOVER_OPEN_DELAY = 300;
 const CLOSE_DELAY = 150;
+const CARD_MAX_WIDTH = 360;
+const CARD_DEFAULT_HEIGHT = 420;
+const VIEWPORT_MARGIN = 8;
+
+interface QuickViewPosition {
+  top: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+  placement: 'bottom' | 'top';
+}
 
 export function ProductQuickView({
   productId,
@@ -113,14 +124,30 @@ export function ProductQuickView({
 }) {
   const triggerRef = React.useRef<HTMLSpanElement>(null);
   const cardRef = React.useRef<HTMLDivElement>(null);
+  const cardId = React.useId();
   const [open, setOpen] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [data, setData] = React.useState<QuickViewData | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [pos, setPos] = React.useState<{ top: number; left: number; placement: 'bottom' | 'top' }>({ top: 0, left: 0, placement: 'bottom' });
+  const [attempt, setAttempt] = React.useState(0);
+  const [pos, setPos] = React.useState<QuickViewPosition>({
+    top: 0,
+    left: 0,
+    width: CARD_MAX_WIDTH,
+    maxHeight: CARD_DEFAULT_HEIGHT,
+    placement: 'bottom',
+  });
 
   const openTimer = React.useRef<number | null>(null);
   const closeTimer = React.useRef<number | null>(null);
+  const suppressFocusOpen = React.useRef(false);
+
+  const focusTrigger = React.useCallback(() => {
+    // Restoring focus must not re-open the card through the focus handler.
+    suppressFocusOpen.current = true;
+    triggerRef.current?.focus({ preventScroll: true });
+    suppressFocusOpen.current = false;
+  }, []);
 
   const clearTimers = React.useCallback(() => {
     if (openTimer.current) { window.clearTimeout(openTimer.current); openTimer.current = null; }
@@ -129,22 +156,34 @@ export function ProductQuickView({
 
   const computePos = React.useCallback(() => {
     const el = triggerRef.current;
-    if (!el) return;
+    if (!el || typeof window === 'undefined') return;
     const rect = el.getBoundingClientRect();
-    const cardWidth = 360;
-    const cardHeight = 420;
-    const margin = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = VIEWPORT_MARGIN;
+    const width = Math.max(0, Math.min(CARD_MAX_WIDTH, vw - margin * 2));
+    const naturalHeight = cardRef.current?.offsetHeight || CARD_DEFAULT_HEIGHT;
+    const spaceBelow = vh - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+
     let placement: 'bottom' | 'top' = 'bottom';
-    let top = rect.bottom + margin;
-    if (top + cardHeight > window.innerHeight - margin) {
-      placement = 'top';
-      top = rect.top - cardHeight - margin;
-      if (top < margin) { top = margin; placement = 'bottom'; }
-    }
-    let left = rect.left;
-    if (left + cardWidth > window.innerWidth - margin) left = window.innerWidth - cardWidth - margin;
-    if (left < margin) left = margin;
-    setPos({ top, left, placement });
+    if (spaceBelow >= naturalHeight) placement = 'bottom';
+    else if (spaceAbove >= naturalHeight) placement = 'top';
+    else if (spaceAbove > spaceBelow) placement = 'top';
+
+    const available = placement === 'bottom' ? spaceBelow : spaceAbove;
+    const maxHeight = Math.max(120, Math.min(naturalHeight, available, vh - margin * 2));
+    const height = Math.min(naturalHeight, maxHeight);
+
+    let top = placement === 'bottom' ? rect.bottom + margin : rect.top - margin - height;
+    top = Math.max(margin, Math.min(top, vh - margin - height));
+    const left = Math.max(margin, Math.min(rect.left, vw - margin - width));
+
+    setPos((prev) =>
+      prev.top === top && prev.left === left && prev.width === width && prev.maxHeight === maxHeight && prev.placement === placement
+        ? prev
+        : { top, left, width, maxHeight, placement }
+    );
   }, []);
 
   const doOpen = React.useCallback(() => {
@@ -167,7 +206,13 @@ export function ProductQuickView({
     }, CLOSE_DELAY);
   }, [clearTimers]);
 
-  // Fetch data when opened
+  // Clear stale details when the target changes
+  React.useEffect(() => {
+    setData(null);
+    setError(null);
+  }, [productId, variantId]);
+
+  // Fetch data when opened (and on retry)
   React.useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -177,7 +222,14 @@ export function ProductQuickView({
       .then((d) => { if (!cancelled) { setData(d); setLoading(false); } })
       .catch((e) => { if (!cancelled) { setError(e instanceof Error ? e.message : 'Failed to load'); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [open, productId, variantId]);
+  }, [open, productId, variantId, attempt]);
+
+  // Re-measure after the card content changes size
+  React.useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => computePos());
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, loading, data, error, computePos]);
 
   // Reposition on scroll/resize while open
   React.useEffect(() => {
@@ -191,34 +243,80 @@ export function ProductQuickView({
     };
   }, [open, computePos]);
 
-  // Escape to close
+  // Close when pointer goes down outside, or when Escape is pressed
   React.useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+    const onPointerDown = (e: Event) => {
+      const target = e.target as Node | null;
+      if (target && (cardRef.current?.contains(target) || triggerRef.current?.contains(target))) return;
+      setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const focusInCard = !!cardRef.current?.contains(document.activeElement);
+      setOpen(false);
+      if (focusInCard) focusTrigger();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, focusTrigger]);
 
-  // Mobile/tap toggle
+  const closeIfFocusLeft = React.useCallback((relatedTarget: EventTarget | null) => {
+    const next = relatedTarget as Node | null;
+    if (next && (cardRef.current?.contains(next) || triggerRef.current?.contains(next))) return;
+    window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active && (cardRef.current?.contains(active) || triggerRef.current?.contains(active))) return;
+      // A control inside the card may unmount (for example Retry); keep the card open.
+      if (!active || active === document.body) return;
+      setOpen(false);
+    }, 0);
+  }, []);
+
+  // Mobile/tap/click toggle
   function handleClick(e: React.MouseEvent) {
     const target = e.target as HTMLElement;
     if (target.closest('a, button')) return;
     e.preventDefault();
     if (open) setOpen(false);
-    else { computePos(); setOpen(true); }
+    else {
+      doOpen();
+      window.requestAnimationFrame(() => cardRef.current?.focus({ preventScroll: true }));
+    }
+  }
+
+  function handleTriggerKeyDown(e: React.KeyboardEvent<HTMLSpanElement>) {
+    const target = e.target as HTMLElement;
+    if (target !== e.currentTarget && target.closest('a, button')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (open) setOpen(false);
+      else {
+        doOpen();
+        window.requestAnimationFrame(() => cardRef.current?.focus({ preventScroll: true }));
+      }
+    }
   }
 
   const handleMouseEnterTrigger = () => scheduleOpen();
   const handleMouseLeaveTrigger = () => scheduleClose();
   const handleMouseEnterCard = () => clearTimers();
   const handleMouseLeaveCard = () => scheduleClose();
-  const handleFocus = () => { computePos(); setOpen(true); };
-  const handleBlur = (e: React.FocusEvent) => {
-    if (!cardRef.current?.contains(e.relatedTarget as Node) && !triggerRef.current?.contains(e.relatedTarget as Node)) {
-      setOpen(false);
-    }
+  const handleFocus = (e: React.FocusEvent<HTMLSpanElement>) => {
+    if (suppressFocusOpen.current) return;
+    // Open on keyboard focus only; mouse/touch focus is handled by click and hover.
+    if (!e.currentTarget.matches(':focus-visible')) return;
+    doOpen();
+  };
+  const handleBlur = (e: React.FocusEvent) => closeIfFocusLeft(e.relatedTarget);
+  const handleRetry = () => {
+    setData(null);
+    setError(null);
+    setAttempt((n) => n + 1);
   };
 
   const detailsHref = data
@@ -227,30 +325,58 @@ export function ProductQuickView({
       : `/products/${data.product.id}`
     : (variantId ? `/variants/${variantId}` : productId ? `/products/${productId}` : '#');
 
+  const cardLabel = data?.product.name ? `Product details: ${data.product.name}` : 'Product quick view';
+
   const card = open ? (
     <div
       ref={cardRef}
-      role="tooltip"
+      id={cardId}
+      role="dialog"
+      aria-label={cardLabel}
+      aria-modal={false}
+      aria-busy={loading}
+      tabIndex={-1}
       onMouseEnter={handleMouseEnterCard}
       onMouseLeave={handleMouseLeaveCard}
-      style={{ position: 'fixed', top: pos.top, left: pos.left, width: 360, zIndex: 1000 }}
-      className="animate-fade-in rounded-xl border border-neutral-200 bg-white shadow-2xl"
+      onFocus={handleMouseEnterCard}
+      onBlur={handleBlur}
+      style={{
+        position: 'fixed',
+        top: pos.top,
+        left: pos.left,
+        width: pos.width,
+        maxHeight: pos.maxHeight,
+        zIndex: 1000,
+      }}
+      className="animate-fade-in flex flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl outline-none"
     >
       {loading && !data ? (
-        <div className="space-y-3 p-4">
-          <div className="flex items-center gap-3">
-            <div className="h-14 w-14 animate-pulse rounded-lg bg-neutral-200" />
-            <div className="flex-1 space-y-2">
-              <div className="h-4 w-3/4 animate-pulse rounded bg-neutral-200" />
-              <div className="h-3 w-1/2 animate-pulse rounded bg-neutral-200" />
+        <div className="min-h-0 flex-1 overflow-y-auto p-4" role="status" aria-live="polite">
+          <span className="sr-only">Loading product details…</span>
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="h-14 w-14 animate-pulse rounded-lg bg-neutral-200" />
+              <div className="flex-1 space-y-2">
+                <div className="h-4 w-3/4 animate-pulse rounded bg-neutral-200" />
+                <div className="h-3 w-1/2 animate-pulse rounded bg-neutral-200" />
+              </div>
             </div>
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-3 w-full animate-pulse rounded bg-neutral-100" />
+            ))}
           </div>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-3 w-full animate-pulse rounded bg-neutral-100" />
-          ))}
         </div>
       ) : error ? (
-        <div className="p-4 text-sm text-red-600">{error}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm text-red-600" role="alert">
+          <p className="break-words">{error}</p>
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="mt-2 rounded-md border border-neutral-200 px-2.5 py-1 text-xs font-semibold text-ink hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
+          >
+            Retry
+          </button>
+        </div>
       ) : data ? (
         <QuickViewBody data={data} detailsHref={detailsHref} />
       ) : null}
@@ -267,8 +393,11 @@ export function ProductQuickView({
         onFocus={handleFocus}
         onBlur={handleBlur}
         onClick={handleClick}
+        onKeyDown={handleTriggerKeyDown}
         tabIndex={0}
         aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? cardId : undefined}
       >
         {children}
       </span>
@@ -299,7 +428,7 @@ function QuickViewBody({ data, detailsHref }: { data: QuickViewData; detailsHref
   const v = data.variant;
   const img = v?.imageUrl ?? p.imageUrl;
   return (
-    <div className="max-h-[70vh] overflow-y-auto p-4">
+    <div className="min-h-0 flex-1 overflow-y-auto p-4">
       <div className="flex gap-3">
         {img ? (
           // eslint-disable-next-line @next/next/no-img-element
