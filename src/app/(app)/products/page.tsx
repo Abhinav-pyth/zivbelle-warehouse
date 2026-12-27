@@ -27,10 +27,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     ...(search
       ? {
           OR: [
-            { name: { contains: search, mode: 'insensitive' as const } },
-            { designCode: { contains: search, mode: 'insensitive' as const } },
-            { productCode: { contains: search, mode: 'insensitive' as const } },
-            { variants: { some: { sku: { contains: search, mode: 'insensitive' as const } } } },
+            { name: { contains: search } },
+            { designCode: { contains: search } },
+            { productCode: { contains: search } },
+            { variants: { some: { sku: { contains: search } } } },
           ],
         }
       : {}),

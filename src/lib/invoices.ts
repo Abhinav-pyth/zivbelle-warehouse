@@ -1,4 +1,5 @@
-import { Prisma, type InvoiceStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+type InvoiceStatus = string;
 import { prisma } from './db';
 import { ApiError } from './http';
 import { auditSafe } from './audit';

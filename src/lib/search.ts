@@ -22,7 +22,7 @@ export async function globalSearch(rawQuery: string, limit = DEFAULT_SEARCH_LIMI
   if (q.length < 2) return { groups: [] };
   const max = Math.min(MAX_SEARCH_LIMIT, Math.max(1, Math.trunc(Number(limit) || DEFAULT_SEARCH_LIMIT)));
   const take = Math.min(PER_GROUP_SEARCH_LIMIT, max);
-  const like = { contains: q, mode: 'insensitive' as const };
+  const like = { contains: q };
 
   const [products, variants, orders, customers, suppliers, manufacturers, contacts, documents] = await Promise.all([
     prisma.product.findMany({ where: { deletedAt: null, OR: [{ name: like }, { productCode: like }, { designCode: like }] }, select: { id: true, name: true, productCode: true }, take, orderBy: { name: 'asc' } }),

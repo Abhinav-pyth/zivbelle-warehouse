@@ -28,11 +28,11 @@ export async function GET(request: Request) {
     const where: Prisma.ShipmentWhereInput = search
       ? {
           OR: [
-            { awbNumber: { contains: search, mode: 'insensitive' } },
-            { courier: { contains: search, mode: 'insensitive' } },
-            { order: { orderNumber: { contains: search, mode: 'insensitive' } } },
-            { order: { externalOrderId: { contains: search, mode: 'insensitive' } } },
-            { order: { customer: { name: { contains: search, mode: 'insensitive' } } } },
+            { awbNumber: { contains: search } },
+            { courier: { contains: search } },
+            { order: { orderNumber: { contains: search } } },
+            { order: { externalOrderId: { contains: search } } },
+            { order: { customer: { name: { contains: search } } } },
           ],
         }
       : {};

@@ -42,20 +42,20 @@ export async function GET(request: Request) {
 
     const where: Record<string, unknown> = {};
     if (category) where.category = category;
-    if (paidBy) where.paidBy = { equals: paidBy, mode: 'insensitive' };
+    if (paidBy) where.paidBy = { equals: paidBy };
     if (bankAccountId) where.bankAccountId = bankAccountId;
     if (manufacturerId) where.manufacturerId = manufacturerId;
-    if (transactionId) where.transactionId = { contains: transactionId, mode: 'insensitive' };
+    if (transactionId) where.transactionId = { contains: transactionId };
     if (from || to) {
       where.spentOn = {};
       if (from) (where.spentOn as Record<string, unknown>).gte = new Date(from);
       if (to) (where.spentOn as Record<string, unknown>).lte = new Date(to);
     }
     if (q) where.OR = [
-      { description: { contains: q, mode: 'insensitive' } },
-      { notes: { contains: q, mode: 'insensitive' } },
-      { paidBy: { contains: q, mode: 'insensitive' } },
-      { transactionId: { contains: q, mode: 'insensitive' } },
+      { description: { contains: q } },
+      { notes: { contains: q } },
+      { paidBy: { contains: q } },
+      { transactionId: { contains: q } },
     ];
 
     const [count, items] = await Promise.all([

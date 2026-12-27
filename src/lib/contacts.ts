@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { ImportantContact, RoleCode } from '@prisma/client';
+import type { ImportantContact } from '@prisma/client';
+type RoleCode = string;
 import { prisma } from './db';
 import { ApiError } from './http';
 import { auditSafe } from './audit';
@@ -71,12 +72,12 @@ export async function listContacts(
   const where = search
     ? {
         OR: [
-          { name: { contains: search, mode: 'insensitive' as const } },
-          { role: { contains: search, mode: 'insensitive' as const } },
-          { company: { contains: search, mode: 'insensitive' as const } },
+          { name: { contains: search } },
+          { role: { contains: search } },
+          { company: { contains: search } },
           { phone: { contains: search } },
           { altPhone: { contains: search } },
-          { email: { contains: search, mode: 'insensitive' as const } },
+          { email: { contains: search } },
         ],
       }
     : {};

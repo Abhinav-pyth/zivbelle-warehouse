@@ -175,7 +175,7 @@ export async function findDuplicateCustomers(
       ...(excludeId ? { NOT: { id: excludeId } } : {}),
       OR: [
         ...(normalizedPhone ? [{ phone: { contains: normalizedPhone.slice(-4) } }] : []),
-        ...(email ? [{ email: { equals: input.email?.trim() ?? '', mode: 'insensitive' as const } }] : []),
+        ...(email ? [{ email: { equals: input.email?.trim() ?? '' as const } }] : []),
       ],
     },
     take: 100,

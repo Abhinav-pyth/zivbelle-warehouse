@@ -12,5 +12,13 @@
       "binding": "FILES",
       "bucket_name": "zivbelle-files"
     }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zivbelle-crm",
+      "database_id": "PLACEHOLDER_REPLACE_WITH_REAL_ID",
+      "migrations_dir": "d1/migrations"
+    }
   ]
 }

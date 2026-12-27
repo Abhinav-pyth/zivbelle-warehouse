@@ -22,10 +22,10 @@ export default async function BarcodesPage({ searchParams }: { searchParams: Pro
     ...(search
       ? {
           OR: [
-            { sku: { contains: search, mode: 'insensitive' as const } },
-            { barcodeValue: { contains: search, mode: 'insensitive' as const } },
-            { product: { name: { contains: search, mode: 'insensitive' as const } } },
-            { product: { designCode: { contains: search, mode: 'insensitive' as const } } },
+            { sku: { contains: search } },
+            { barcodeValue: { contains: search } },
+            { product: { name: { contains: search } } },
+            { product: { designCode: { contains: search } } },
           ],
         }
       : {}),

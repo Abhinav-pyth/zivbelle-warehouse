@@ -15,7 +15,7 @@ export default async function ManufacturersPage({ searchParams }: { searchParams
   const search = (sp.search ?? '').trim();
   const where: Prisma.ManufacturerWhereInput = {
     deletedAt: null,
-    ...(search ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { contactPerson: { contains: search, mode: 'insensitive' } }, { phone: { contains: search } }] } : {}),
+    ...(search ? { OR: [{ name: { contains: search } }, { contactPerson: { contains: search } }, { phone: { contains: search } }] } : {}),
   };
   const manufacturers = await prisma.manufacturer.findMany({
     where,

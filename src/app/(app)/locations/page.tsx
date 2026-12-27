@@ -25,10 +25,10 @@ export default async function LocationsPage({ searchParams }: { searchParams: Pr
     ...(search
       ? {
           OR: [
-            { sku: { contains: search, mode: 'insensitive' } },
-            { barcodeValue: { contains: search, mode: 'insensitive' } },
-            { product: { name: { contains: search, mode: 'insensitive' } } },
-            { product: { designCode: { contains: search, mode: 'insensitive' } } },
+            { sku: { contains: search } },
+            { barcodeValue: { contains: search } },
+            { product: { name: { contains: search } } },
+            { product: { designCode: { contains: search } } },
           ],
         }
       : {}),

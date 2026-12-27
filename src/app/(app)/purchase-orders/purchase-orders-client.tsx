@@ -25,7 +25,7 @@ interface PoItem {
 interface PurchaseOrderRow {
   id: string;
   poNumber: string;
-  status: 'DRAFT' | 'APPROVED' | 'PARTIALLY_RECEIVED' | 'COMPLETED' | 'CANCELLED';
+  status: string;
   totalAmount: number;
   orderDate: string;
   expectedDeliveryDate: string | null;

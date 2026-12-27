@@ -173,10 +173,10 @@ export async function calculateReorderPlan(options: ReorderFilters = {}): Promis
       ...(options.search
         ? {
             OR: [
-              { sku: { contains: options.search, mode: 'insensitive' } },
-              { barcodeValue: { contains: options.search, mode: 'insensitive' } },
-              { product: { name: { contains: options.search, mode: 'insensitive' } } },
-              { product: { designCode: { contains: options.search, mode: 'insensitive' } } },
+              { sku: { contains: options.search } },
+              { barcodeValue: { contains: options.search } },
+              { product: { name: { contains: options.search } } },
+              { product: { designCode: { contains: options.search } } },
             ],
           }
         : {}),

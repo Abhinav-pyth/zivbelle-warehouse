@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     const where: Prisma.ManufacturerWhereInput = {
       deletedAt: null,
       ...(search
-        ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { contactPerson: { contains: search, mode: 'insensitive' } }, { phone: { contains: search } }] }
+        ? { OR: [{ name: { contains: search } }, { contactPerson: { contains: search } }, { phone: { contains: search } }] }
         : {}),
     };
     const [total, manufacturers] = await Promise.all([

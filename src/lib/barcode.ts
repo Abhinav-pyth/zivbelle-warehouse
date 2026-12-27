@@ -1,6 +1,6 @@
 import bwipjs from 'bwip-js/node';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import type { BarcodeFormat } from '@prisma/client';
+type BarcodeFormat = string;
 import { validateBarcodeValue, isValidEan13 } from './sku';
 import { getQrLogoBuffer } from './qr';
 

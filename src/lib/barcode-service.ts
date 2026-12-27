@@ -1,4 +1,5 @@
-import type { BarcodeFormat, Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
+type BarcodeFormat = string;
 import { prisma } from './db';
 import { ApiError } from './http';
 import { isValidEan13, validateBarcodeValue } from './sku';

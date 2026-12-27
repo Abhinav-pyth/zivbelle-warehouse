@@ -21,11 +21,11 @@ export async function GET(request: Request) {
       ...(search
         ? {
             OR: [
-              { sku: { contains: search, mode: 'insensitive' } },
-              { barcodeValue: { contains: search, mode: 'insensitive' } },
-              { product: { name: { contains: search, mode: 'insensitive' } } },
-              { product: { designCode: { contains: search, mode: 'insensitive' } } },
-              { location: { OR: [{ code: { contains: search, mode: 'insensitive' } }, { rack: { contains: search, mode: 'insensitive' } }, { shelf: { contains: search, mode: 'insensitive' } }, { bin: { contains: search, mode: 'insensitive' } }] } },
+              { sku: { contains: search } },
+              { barcodeValue: { contains: search } },
+              { product: { name: { contains: search } } },
+              { product: { designCode: { contains: search } } },
+              { location: { OR: [{ code: { contains: search } }, { rack: { contains: search } }, { shelf: { contains: search } }, { bin: { contains: search } }] } },
             ],
           }
         : {}),

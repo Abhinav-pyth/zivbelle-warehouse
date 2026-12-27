@@ -1,4 +1,5 @@
-import { Prisma, type OrderStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+type OrderStatus = string;
 import { prisma } from './db';
 import { deleteFileAsset } from './file-assets';
 import { normalizePhone } from './customers';

@@ -1,5 +1,6 @@
 import path from 'path';
-import type { Prisma, RoleCode } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
+type RoleCode = string;
 import { prisma } from './db';
 import { ApiError } from './http';
 import { auditSafe } from './audit';
@@ -118,9 +119,9 @@ export async function listCompanyDocuments(
   if (category) where.category = category;
   if (search) {
     where.OR = [
-      { title: { contains: search, mode: 'insensitive' } },
-      { fileName: { contains: search, mode: 'insensitive' } },
-      { description: { contains: search, mode: 'insensitive' } },
+      { title: { contains: search } },
+      { fileName: { contains: search } },
+      { description: { contains: search } },
     ];
   }
 

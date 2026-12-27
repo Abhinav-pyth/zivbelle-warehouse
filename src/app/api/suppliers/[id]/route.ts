@@ -40,7 +40,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const existing = await prisma.supplier.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new ApiError(404, 'Supplier not found.', 'SUPPLIER_NOT_FOUND');
     if (body.name && body.name.toLowerCase() !== existing.name.toLowerCase()) {
-      const dup = await prisma.supplier.findFirst({ where: { name: { equals: body.name, mode: 'insensitive' }, deletedAt: null, id: { not: id } } });
+      const dup = await prisma.supplier.findFirst({ where: { name: { equals: body.name }, deletedAt: null, id: { not: id } } });
       if (dup) throw new ApiError(409, 'A supplier with this name already exists.', 'DUPLICATE_SUPPLIER');
     }
     const supplier = await prisma.supplier.update({

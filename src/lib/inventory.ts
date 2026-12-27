@@ -1,4 +1,6 @@
-import { Prisma, MovementType, type InventoryBalance, type InventoryMovement, type RoleCode } from '@prisma/client';
+import { Prisma, type InventoryBalance, type InventoryMovement } from '@prisma/client';
+type MovementType = string;
+type RoleCode = string;
 import { ApiError } from './http';
 
 type Tx = Prisma.TransactionClient;
@@ -148,7 +150,7 @@ export async function applyMovement(tx: Tx, input: MovementInput) {
 export const TX_OPTIONS = {
   maxWait: 10_000,
   timeout: 30_000,
-  isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+  isolationLevel: undefined,
 } as const;
 
 export function availableOf(balance: { onHand: number; reserved: number }) {
@@ -218,7 +220,7 @@ export async function transferLocation(tx: Tx, input: LocationTransferInput) {
     data: {
       variantId: balance.variantId,
       warehouseId,
-      type: MovementType.TRANSFER,
+      type: 'TRANSFER',
       quantity,
       onHandDelta: 0,
       reservedDelta: 0,

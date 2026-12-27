@@ -27,6 +27,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@prisma/adapter-d1": "^6.19.3",
     "@prisma/adapter-pg": "^6.19.3",
     "@prisma/client": "6.19.3",
     "@types/qrcode": "^1.5.6",

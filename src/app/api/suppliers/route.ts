@@ -32,7 +32,7 @@ export async function GET(request: Request) {
     const where: Prisma.SupplierWhereInput = {
       deletedAt: null,
       ...(search
-        ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { contactPerson: { contains: search, mode: 'insensitive' } }, { phone: { contains: search } }, { gstin: { contains: search, mode: 'insensitive' } }] }
+        ? { OR: [{ name: { contains: search } }, { contactPerson: { contains: search } }, { phone: { contains: search } }, { gstin: { contains: search } }] }
         : {}),
     };
     const [total, suppliers] = await Promise.all([
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   try {
     const user = await requireApiUser(request, { permission: 'suppliers.write' });
     const body = supplierSchema.parse(await readJson(request));
-    const dup = await prisma.supplier.findFirst({ where: { name: { equals: body.name, mode: 'insensitive' }, deletedAt: null } });
+    const dup = await prisma.supplier.findFirst({ where: { name: { equals: body.name }, deletedAt: null } });
     if (dup) throw new ApiError(409, 'A supplier with this name already exists.', 'DUPLICATE_SUPPLIER');
     const supplier = await prisma.supplier.create({
       data: {

@@ -15,7 +15,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
   const search = (sp.search ?? '').trim();
   const where: Prisma.SupplierWhereInput = {
     deletedAt: null,
-    ...(search ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { contactPerson: { contains: search, mode: 'insensitive' } }, { phone: { contains: search } }, { gstin: { contains: search, mode: 'insensitive' } }] } : {}),
+    ...(search ? { OR: [{ name: { contains: search } }, { contactPerson: { contains: search } }, { phone: { contains: search } }, { gstin: { contains: search } }] } : {}),
   };
   const suppliers = await prisma.supplier.findMany({ where, orderBy: { name: 'asc' }, include: { _count: { select: { purchases: true } } } });
   return <SuppliersClient initial={serialize({ items: suppliers, search })} canWrite={can(user.role, 'suppliers.write')} />;

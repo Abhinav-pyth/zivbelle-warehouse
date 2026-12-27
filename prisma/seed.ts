@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
-import { PrismaClient, type RoleCode } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
+type RoleCode = string;
 import bcrypt from 'bcryptjs';
 import { ROLE_LABELS, ROLE_PERMISSIONS } from '../src/lib/permissions';
 import { DEFAULT_SKU_SETTINGS as SKU_DEFAULTS } from '../src/lib/sku';

@@ -34,7 +34,7 @@ function normaliseSizeLabel(value: string) {
 async function resolveColour(nameRaw: string, settings: SkuSettings) {
   const name = nameRaw.trim().replace(/\s+/g, ' ');
   if (!name) throw new Error('Colour is required.');
-  const existing = await prisma.colour.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
+  const existing = await prisma.colour.findFirst({ where: { name: { equals: name } } });
   if (existing) return existing;
   const mapped = Object.entries(settings.colourCodes).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
   const base = (mapped ?? (name.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'CLR')).slice(0, 6);
@@ -52,7 +52,7 @@ async function resolveColour(nameRaw: string, settings: SkuSettings) {
 async function resolveSize(labelRaw: string) {
   const label = normaliseSizeLabel(labelRaw);
   if (!label) throw new Error('Size is required.');
-  const existing = await prisma.size.findFirst({ where: { label: { equals: label, mode: 'insensitive' } } });
+  const existing = await prisma.size.findFirst({ where: { label: { equals: label } } });
   if (existing) return existing;
   const num = Number(label.match(/\d+(?:\.\d+)?/)?.[0] ?? 0);
   const sortOrder = num ? Math.round(num * 10) : Date.now() % 100000;

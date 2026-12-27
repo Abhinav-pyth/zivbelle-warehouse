@@ -58,10 +58,10 @@ export async function GET(request: Request) {
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: 'insensitive' } },
-              { designCode: { contains: search, mode: 'insensitive' } },
-              { productCode: { contains: search, mode: 'insensitive' } },
-              { variants: { some: { sku: { contains: search, mode: 'insensitive' } } } },
+              { name: { contains: search } },
+              { designCode: { contains: search } },
+              { productCode: { contains: search } },
+              { variants: { some: { sku: { contains: search } } } },
             ],
           }
         : {}),

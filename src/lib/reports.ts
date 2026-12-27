@@ -173,7 +173,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
         { key: 'reference', label: 'Reference' }, { key: 'user', label: 'User' },
       ];
       const moves = await prisma.inventoryMovement.findMany({
-        where: { createdAt: created, ...(search ? { OR: [{ variant: { sku: { contains: search, mode: 'insensitive' } } }, { variant: { product: { name: { contains: search, mode: 'insensitive' } } } }, { reason: { contains: search, mode: 'insensitive' } }] } : {}) },
+        where: { createdAt: created, ...(search ? { OR: [{ variant: { sku: { contains: search } } }, { variant: { product: { name: { contains: search } } } }, { reason: { contains: search } }] } : {}) },
         orderBy: { createdAt: 'desc' }, take: 5000,
         include: { variant: { select: { sku: true, product: { select: { name: true } } } }, createdBy: { select: { name: true } } },
       });
@@ -190,7 +190,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
         { key: 'quantity', label: 'Quantity received' }, { key: 'balanceOnHand', label: 'Balance on hand' }, { key: 'reason', label: 'Reference' }, { key: 'notes', label: 'Supplier / notes' }, { key: 'user', label: 'Received by' },
       ];
       const moves = await prisma.inventoryMovement.findMany({
-        where: { type: 'STOCK_IN', createdAt: created, ...(search ? { OR: [{ variant: { sku: { contains: search, mode: 'insensitive' } } }, { variant: { product: { name: { contains: search, mode: 'insensitive' } } } }, { reason: { contains: search, mode: 'insensitive' } }] } : {}) },
+        where: { type: 'STOCK_IN', createdAt: created, ...(search ? { OR: [{ variant: { sku: { contains: search } } }, { variant: { product: { name: { contains: search } } } }, { reason: { contains: search } }] } : {}) },
         orderBy: { createdAt: 'desc' }, take: 5000,
         include: { variant: { select: { sku: true, colour: { select: { name: true } }, size: { select: { label: true } }, product: { select: { name: true } } } }, createdBy: { select: { name: true } } },
       });
@@ -209,7 +209,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
         where: {
           createdAt: created, onHandDelta: { lt: 0 },
           type: { in: ['STOCK_OUT', 'SALE', 'DAMAGE', 'ADJUSTMENT', 'STOCK_COUNT_ADJUSTMENT'] },
-          ...(search ? { OR: [{ variant: { sku: { contains: search, mode: 'insensitive' } } }, { variant: { product: { name: { contains: search, mode: 'insensitive' } } } }, { reason: { contains: search, mode: 'insensitive' } }] } : {}),
+          ...(search ? { OR: [{ variant: { sku: { contains: search } } }, { variant: { product: { name: { contains: search } } } }, { reason: { contains: search } }] } : {}),
         },
         orderBy: { createdAt: 'desc' }, take: 5000,
         include: { variant: { select: { sku: true, product: { select: { name: true } } } }, createdBy: { select: { name: true } } },
@@ -229,7 +229,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
       const items = await prisma.orderItem.findMany({
         where: {
           order: { orderDate: created, status: { not: 'CANCELLED' } },
-          ...(search ? { OR: [{ skuSnapshot: { contains: search, mode: 'insensitive' } }, { productNameSnapshot: { contains: search, mode: 'insensitive' } }, { order: { orderNumber: { contains: search, mode: 'insensitive' } } }, { order: { externalOrderId: { contains: search, mode: 'insensitive' } } }] } : {}),
+          ...(search ? { OR: [{ skuSnapshot: { contains: search } }, { productNameSnapshot: { contains: search } }, { order: { orderNumber: { contains: search } } }, { order: { externalOrderId: { contains: search } } }] } : {}),
         },
         orderBy: { order: { orderDate: 'desc' } }, take: 5000,
         include: { order: { include: { channel: true, customer: true } } },
@@ -244,7 +244,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
     case 'channel-orders': {
       columns = [{ key: 'channel', label: 'Channel' }, { key: 'orders', label: 'Orders' }, { key: 'units', label: 'Units' }, { key: 'orderValue', label: 'Order value' }, { key: 'shipped', label: 'Shipped / delivered' }, { key: 'cancelled', label: 'Cancelled' }];
       const orders = await prisma.order.findMany({
-        where: { orderDate: created, ...(search ? { channel: { name: { contains: search, mode: 'insensitive' } } } : {}) },
+        where: { orderDate: created, ...(search ? { channel: { name: { contains: search } } } : {}) },
         select: { channelId: true, status: true, totalAmount: true, channel: { select: { name: true } }, items: { select: { quantity: true } } },
       });
       const map = new Map<string, { channel: string; orders: number; units: number; orderValue: number; shipped: number; cancelled: number }>();
@@ -268,7 +268,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
         { key: 'condition', label: 'Condition' }, { key: 'reason', label: 'Reason' }, { key: 'createdBy', label: 'Created by' },
       ];
       const returns = await prisma.return.findMany({
-        where: { createdAt: created, ...(search ? { OR: [{ returnNumber: { contains: search, mode: 'insensitive' } }, { order: { orderNumber: { contains: search, mode: 'insensitive' } } }, { order: { externalOrderId: { contains: search, mode: 'insensitive' } } }] } : {}) },
+        where: { createdAt: created, ...(search ? { OR: [{ returnNumber: { contains: search } }, { order: { orderNumber: { contains: search } } }, { order: { externalOrderId: { contains: search } } }] } : {}) },
         include: returnInclude, orderBy: { createdAt: 'desc' }, take: 2000,
       });
       rows = returns.flatMap((r) => r.items.map((i) => ({
@@ -284,7 +284,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
         { key: 'variant', label: 'Variant' }, { key: 'damagedQty', label: 'Damaged qty' }, { key: 'reason', label: 'Return reason' }, { key: 'inspectionNotes', label: 'Inspection notes' },
       ];
       const returns = await prisma.return.findMany({
-        where: { status: { in: ['RESTOCKED', 'DAMAGED'] }, restockedAt: created, ...(search ? { OR: [{ returnNumber: { contains: search, mode: 'insensitive' } }, { order: { orderNumber: { contains: search, mode: 'insensitive' } } }] } : {}) },
+        where: { status: { in: ['RESTOCKED', 'DAMAGED'] }, restockedAt: created, ...(search ? { OR: [{ returnNumber: { contains: search } }, { order: { orderNumber: { contains: search } } }] } : {}) },
         include: returnInclude, orderBy: { restockedAt: 'desc' }, take: 2000,
       });
       rows = returns.flatMap((r) => r.items.filter((i) => i.condition === 'DAMAGED').map((i) => ({
@@ -299,7 +299,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
         { key: 'format', label: 'Format' }, { key: 'value', label: 'Barcode value' }, { key: 'printCount', label: 'Labels printed' }, { key: 'lastPrintedAt', label: 'Last printed' }, { key: 'generatedBy', label: 'Generated by' },
       ];
       const barcodes = await prisma.barcode.findMany({
-        where: { generatedAt: created, ...(search ? { OR: [{ variant: { sku: { contains: search, mode: 'insensitive' } } }, { value: { contains: search, mode: 'insensitive' } }] } : {}) },
+        where: { generatedAt: created, ...(search ? { OR: [{ variant: { sku: { contains: search } } }, { value: { contains: search } }] } : {}) },
         include: { variant: { select: { sku: true, product: { select: { name: true } }, colour: { select: { name: true } }, size: { select: { label: true } } } }, generatedBy: { select: { name: true } } },
         orderBy: { generatedAt: 'desc' }, take: 5000,
       });
@@ -386,7 +386,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
       const expenses = await prisma.expense.findMany({
         where: {
           spentOn: created,
-          ...(search ? { OR: [{ description: { contains: search, mode: 'insensitive' } }, { paidBy: { contains: search, mode: 'insensitive' } }, { transactionId: { contains: search, mode: 'insensitive' } }, { category: { contains: search, mode: 'insensitive' } }] } : {}),
+          ...(search ? { OR: [{ description: { contains: search } }, { paidBy: { contains: search } }, { transactionId: { contains: search } }, { category: { contains: search } }] } : {}),
         },
         orderBy: { spentOn: 'desc' }, take: 5000,
         include: { bankAccount: { select: { bankName: true } }, purchase: { select: { purchaseNumber: true } } },
@@ -405,7 +405,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
       const entries = await prisma.orderMoney.findMany({
         where: {
           occurredOn: created,
-          ...(search ? { OR: [{ order: { orderNumber: { contains: search, mode: 'insensitive' } } }, { order: { customer: { name: { contains: search, mode: 'insensitive' } } } }, { transactionId: { contains: search, mode: 'insensitive' } }, { kind: { contains: search, mode: 'insensitive' } }] } : {}),
+          ...(search ? { OR: [{ order: { orderNumber: { contains: search } } }, { order: { customer: { name: { contains: search } } } }, { transactionId: { contains: search } }, { kind: { contains: search } }] } : {}),
         },
         orderBy: { occurredOn: 'desc' }, take: 5000,
         include: { order: { select: { orderNumber: true, customer: { select: { name: true } } } }, bankAccount: { select: { bankName: true } } },
@@ -433,7 +433,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
         { key: 'total', label: 'Bill total' }, { key: 'paid', label: 'Paid' }, { key: 'outstanding', label: 'Outstanding' }, { key: 'status', label: 'Status' },
       ];
       const purchases = await prisma.purchase.findMany({
-        where: search ? { OR: [{ supplier: { name: { contains: search, mode: 'insensitive' } } }, { purchaseNumber: { contains: search, mode: 'insensitive' } }] } : undefined,
+        where: search ? { OR: [{ supplier: { name: { contains: search } } }, { purchaseNumber: { contains: search } }] } : undefined,
         orderBy: { purchaseDate: 'desc' }, take: 5000,
         include: { supplier: { select: { name: true } }, expense: { select: { amount: true } } },
       });
@@ -481,7 +481,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
       const logs = await prisma.auditLog.findMany({
         where: {
           createdAt: created,
-          ...(search ? { OR: [{ action: { contains: search, mode: 'insensitive' } }, { user: { name: { contains: search, mode: 'insensitive' } } }, { user: { email: { contains: search, mode: 'insensitive' } } }, { entityType: { contains: search, mode: 'insensitive' } }] } : {}),
+          ...(search ? { OR: [{ action: { contains: search } }, { user: { name: { contains: search } } }, { user: { email: { contains: search } } }, { entityType: { contains: search } }] } : {}),
         },
         include: { user: { select: { name: true, email: true, role: { select: { code: true } } } } },
         orderBy: { createdAt: 'desc' }, take: 5000,

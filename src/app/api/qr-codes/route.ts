@@ -22,9 +22,9 @@ export async function GET(request: Request) {
   if (search) {
     conditions.push({
       OR: [
-        { title: { contains: search, mode: 'insensitive' } },
-        { category: { contains: search, mode: 'insensitive' } },
-        { payload: { contains: search, mode: 'insensitive' } },
+        { title: { contains: search } },
+        { category: { contains: search } },
+        { payload: { contains: search } },
       ],
     });
   }

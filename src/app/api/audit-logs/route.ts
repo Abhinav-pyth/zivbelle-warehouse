@@ -22,11 +22,11 @@ export async function GET(request: Request) {
       ...(search
       ? {
           OR: [
-            { action: { contains: search, mode: 'insensitive' } },
-            { entityType: { contains: search, mode: 'insensitive' } },
-            { entityId: { contains: search, mode: 'insensitive' } },
-            { user: { name: { contains: search, mode: 'insensitive' } } },
-            { user: { email: { contains: search, mode: 'insensitive' } } },
+            { action: { contains: search } },
+            { entityType: { contains: search } },
+            { entityId: { contains: search } },
+            { user: { name: { contains: search } } },
+            { user: { email: { contains: search } } },
           ],
         } : {}),
     };

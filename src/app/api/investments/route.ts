@@ -35,20 +35,20 @@ export async function GET(request: Request) {
     const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
 
     const where: Record<string, unknown> = {};
-    if (partner) where.partnerName = { equals: partner, mode: 'insensitive' };
+    if (partner) where.partnerName = { equals: partner };
     if (partnerId) where.partnerId = partnerId;
     if (kind && (LEDGER_KINDS as readonly string[]).includes(kind)) where.kind = kind;
     if (bankAccountId) where.bankAccountId = bankAccountId;
-    if (transactionId) where.transactionId = { contains: transactionId, mode: 'insensitive' };
+    if (transactionId) where.transactionId = { contains: transactionId };
     if (from || to) {
       where.investedOn = {};
       if (from) (where.investedOn as Record<string, unknown>).gte = new Date(from);
       if (to) (where.investedOn as Record<string, unknown>).lte = new Date(to);
     }
     if (q) where.OR = [
-      { notes: { contains: q, mode: 'insensitive' } },
-      { partnerName: { contains: q, mode: 'insensitive' } },
-      { transactionId: { contains: q, mode: 'insensitive' } },
+      { notes: { contains: q } },
+      { partnerName: { contains: q } },
+      { transactionId: { contains: q } },
     ];
 
     const [count, items] = await Promise.all([

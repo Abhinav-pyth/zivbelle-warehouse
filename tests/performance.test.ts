@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OrderStatus } from '@prisma/client';
+type OrderStatus = string;
 import { prisma } from '@/lib/db';
 import { getAlertsSummary } from '@/lib/alerts';
 import { getDashboardData, parseDateRange } from '@/lib/dashboard';

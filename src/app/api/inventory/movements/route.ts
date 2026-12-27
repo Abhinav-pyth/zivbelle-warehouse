@@ -30,10 +30,10 @@ export async function GET(request: Request) {
       ...(search
         ? {
             OR: [
-              { variant: { sku: { contains: search, mode: 'insensitive' } } },
-              { variant: { product: { name: { contains: search, mode: 'insensitive' } } } },
-              { reason: { contains: search, mode: 'insensitive' } },
-              { referenceId: { contains: search, mode: 'insensitive' } },
+              { variant: { sku: { contains: search } } },
+              { variant: { product: { name: { contains: search } } } },
+              { reason: { contains: search } },
+              { referenceId: { contains: search } },
             ],
           }
         : {}),

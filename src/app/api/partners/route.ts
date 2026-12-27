@@ -22,7 +22,7 @@ export async function GET(request: Request) {
     const page = Math.max(1, Number(searchParams.get('page')) || 1);
     const requestedSize = Number(searchParams.get('pageSize')) || 25;
     const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
-    const where = q ? { name: { contains: q, mode: 'insensitive' as const } } : undefined;
+    const where = q ? { name: { contains: q } } : undefined;
     const [total, items] = await Promise.all([
       prisma.partner.count({ where }),
       prisma.partner.findMany({ where, orderBy: { name: 'asc' }, skip: (page - 1) * pageSize, take: pageSize }),

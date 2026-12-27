@@ -1,4 +1,4 @@
-import type { RoleCode } from '@prisma/client';
+type RoleCode = string;
 
 export const PERMISSIONS = [
   'products.read',

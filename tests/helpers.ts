@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
-import type { Prisma, RoleCode, User } from '@prisma/client';
+import type { Prisma, User } from '@prisma/client';
+type RoleCode = string;
 import { prisma } from '@/lib/db';
 import { PERMISSIONS, ROLE_LABELS, ROLE_PERMISSIONS, type PermissionCode } from '@/lib/permissions';
 import type { SessionUser } from '@/lib/auth';
@@ -183,7 +184,7 @@ export async function getBalance(variantId: string) {
   return prisma.inventoryBalance.findUniqueOrThrow({ where: { variantId } });
 }
 
-export async function countMovements(variantId: string, type?: Prisma.EnumMovementTypeFilter['equals']) {
+export async function countMovements(variantId: string, type?: string) {
   return prisma.inventoryMovement.count({ where: { variantId, ...(type ? { type } : {}) } });
 }
 

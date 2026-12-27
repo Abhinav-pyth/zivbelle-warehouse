@@ -22,11 +22,11 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   }
   if (q) {
     where.OR = [
-      { action: { contains: q, mode: 'insensitive' } },
-      { entityType: { contains: q, mode: 'insensitive' } },
-      { entityId: { contains: q, mode: 'insensitive' } },
-      { user: { name: { contains: q, mode: 'insensitive' } } },
-      { user: { email: { contains: q, mode: 'insensitive' } } },
+      { action: { contains: q } },
+      { entityType: { contains: q } },
+      { entityId: { contains: q } },
+      { user: { name: { contains: q } } },
+      { user: { email: { contains: q } } },
     ];
   }
   const logs = await prisma.auditLog.findMany({

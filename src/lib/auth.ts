@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import bcrypt from 'bcryptjs';
 import { argon2id, argon2Verify } from 'hash-wasm';
-import type { RoleCode } from '@prisma/client';
+type RoleCode = string;
 import { prisma } from './db';
 import { ApiError, assertSameOrigin } from './http';
 import { recordFailedAuth } from './monitoring';

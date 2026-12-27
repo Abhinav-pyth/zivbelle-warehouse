@@ -32,10 +32,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     ...(search
       ? {
           OR: [
-            { orderNumber: { contains: search, mode: 'insensitive' } },
-            { externalOrderId: { contains: search, mode: 'insensitive' } },
-            { awbNumber: { contains: search, mode: 'insensitive' } },
-            { customer: { name: { contains: search, mode: 'insensitive' } } },
+            { orderNumber: { contains: search } },
+            { externalOrderId: { contains: search } },
+            { awbNumber: { contains: search } },
+            { customer: { name: { contains: search } } },
             { customer: { phone: { contains: search } } },
           ],
         }
