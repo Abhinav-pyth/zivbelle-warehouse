@@ -28,7 +28,7 @@ Set `APP_CONFIG_FILE` to read a JSON file from another path.
 | `ANNOUNCEMENT` | Notice banner on the dashboard |
 | `DEFAULT_LANDING_PAGE` | Page opened after sign in (for example `/orders`) |
 | `SHOW_SCAN_BUTTON` | `true` or `false` for the top bar Scan Barcode button |
-| `BACKUP_AUTO_UPLOAD` | `true` or `false` for the default OneDrive upload tick box |
+| `BACKUP_AUTO_UPLOAD` | `true` or `false` for the default Google Drive upload tick box |
 | `DOCUMENTS_MAX_MB` | Maximum size of one company document, 1 to 50 MB (default 10) |
 
 Company legal details (`COMPANY_NAME`, `COMPANY_ADDRESS`, `COMPANY_GSTIN`, `COMPANY_PHONE`, `COMPANY_EMAIL`) are defaults for the company details form. Values saved in Settings override them.

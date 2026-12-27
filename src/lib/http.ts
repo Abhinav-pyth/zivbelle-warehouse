@@ -1,7 +1,54 @@
 import { NextResponse } from 'next/server';
-import { ZodError } from 'zod';
+import { ZodError, type ZodIssue } from 'zod';
 import { logger } from './logger';
 import { recordError } from './monitoring';
+
+// Zod default messages that are not clear enough for end users.
+const ZOD_DEFAULT_MESSAGE = /^(Required$|Invalid( |$)|Expected .+, received .+|String must contain |Number must be |Array must contain |Unrecognized key)/;
+
+const FIELD_LABELS: Record<string, string> = {
+  id: 'ID', sku: 'SKU', mrp: 'MRP', hsnCode: 'HSN code', gstRate: 'GST rate', gstin: 'GSTIN',
+  upiId: 'UPI ID', bankIfsc: 'Bank IFSC', awbNumber: 'AWB number',
+};
+
+function fieldLabel(path: (string | number)[]): string {
+  const key = [...path].reverse().find((part): part is string => typeof part === 'string');
+  if (!key) return '';
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[\s_-]+/).filter(Boolean);
+  return words.map((word) => FIELD_LABELS[word] ?? word.toLowerCase()).join(' ');
+}
+
+/** Turn raw Zod default messages into short, plain messages. Custom messages are kept. */
+export function friendlyZodMessage(issue: ZodIssue): string {
+  if (!ZOD_DEFAULT_MESSAGE.test(issue.message)) return issue.message;
+  const field = fieldLabel(issue.path);
+  switch (issue.code) {
+    case 'invalid_type':
+      if (issue.received === 'undefined') return field ? `The ${field} field is required.` : 'Some required information is missing.';
+      return field ? `The ${field} field is not valid.` : 'The request contains an invalid value.';
+    case 'too_small': {
+      if (issue.type === 'string') return `The ${field || 'text'} field must be at least ${issue.minimum} ${issue.minimum === 1 ? 'character' : 'characters'}.`;
+      if (issue.type === 'array') return `Select at least ${issue.minimum} ${issue.minimum === 1 ? 'item' : 'items'}${field ? ` for the ${field} list` : ''}.`;
+      return `The ${field || 'value'} field must be at least ${issue.minimum}.`;
+    }
+    case 'too_big': {
+      if (issue.type === 'string') return `The ${field || 'text'} field must be ${issue.maximum} ${issue.maximum === 1 ? 'character' : 'characters'} or fewer.`;
+      if (issue.type === 'array') return `Select no more than ${issue.maximum} ${issue.maximum === 1 ? 'item' : 'items'}${field ? ` for the ${field} list` : ''}.`;
+      return `The ${field || 'value'} field must be ${issue.maximum} or less.`;
+    }
+    case 'invalid_string':
+      if (issue.validation === 'email') return `Enter a valid email address${field ? ` in the ${field} field` : ''}.`;
+      if (issue.validation === 'url') return `Enter a valid link${field ? ` in the ${field} field` : ''}.`;
+      return field ? `The ${field} field has an invalid format.` : 'A value has an invalid format.';
+    case 'invalid_enum_value':
+    case 'invalid_literal':
+      return field ? `Select a valid option for the ${field} field.` : 'Select a valid option.';
+    case 'unrecognized_keys':
+      return 'The request contains an unexpected field.';
+    default:
+      return field ? `The ${field} field is not valid.` : 'The request contains an invalid value.';
+  }
+}
 
 export class ApiError extends Error {
   status: number;
@@ -25,11 +72,12 @@ export function jsonError(error: unknown) {
     );
   }
   if (error instanceof ZodError) {
+    const messages = error.issues.map((i) => friendlyZodMessage(i));
     return NextResponse.json(
       {
-        error: error.issues[0]?.message || 'Validation failed',
+        error: messages[0] || 'Check the form and try again.',
         code: 'VALIDATION_ERROR',
-        details: error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+        details: error.issues.map((i, index) => ({ path: i.path.join('.'), message: messages[index] })),
       },
       { status: 422 },
     );

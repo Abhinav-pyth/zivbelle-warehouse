@@ -63,7 +63,7 @@ The sidebar has these groups:
 - Audit Log – who changed what and when; export CSV.
 - Tutorial – step-by-step guide.
 - System Health – database checks, jobs and recent errors.
-- Users & Settings – manage users, roles, app configuration, company details, integrations and OneDrive backup. Each tab has its own link, for example `/settings?tab=backups`, and loads only when you open it.
+- Users & Settings – manage users, roles, app configuration, company details, integrations and Google Drive backup. Each tab has its own link, for example `/settings?tab=backups`, and loads only when you open it.
 
 ## Search (Ctrl+K)
 
@@ -142,12 +142,12 @@ The sidebar has these groups:
 - Maximum size is set in App configuration (default 10 MB, range 1–50 MB).
 - Documents are included in database backups.
 
-## OneDrive backup (administrator)
+## Google Drive backup (administrator)
 
-- In **Users & Settings → Backup & restore**, click **Connect OneDrive**.
+- In **Users & Settings → Backup & restore**, click **Connect Google Drive**.
 - Sign in with a Microsoft account. The refresh token is stored securely.
 - Use **Restore** on a saved backup to load it, then confirm. You can also restore from a backup file on this computer.
-- Click **Create backup now** to upload a JSON backup to your OneDrive folder.
+- Click **Create backup now** to upload a JSON backup to your Google Drive folder.
 - Set **BACKUP_AUTO_UPLOAD** in the environment to tick the box automatically on future backups.
 - To disconnect, click **Disconnect**.
 

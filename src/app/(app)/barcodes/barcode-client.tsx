@@ -318,10 +318,10 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
                   <div className="flex min-h-[150px] items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 p-4">
                     {format === 'QRCODE' && previewUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img key={previewUrl} src={previewUrl} alt={`QR code for ${focused.sku}`} className="h-[150px] w-[150px] object-contain" onError={() => setImgError(true)} />
+                      <img key={previewUrl} src={previewUrl} alt={`QR code for ${focused.sku}`} className="h-[150px] w-[150px] object-contain" onError={() => setImgError(true)} loading="lazy" decoding="async" />
                     ) : previewUrl && !imgError ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img key={previewUrl} src={previewUrl} alt={`${format} barcode for ${focused.sku}`} className="h-auto max-h-[130px] w-full max-w-[290px] object-contain" onError={() => setImgError(true)} />
+                      <img key={previewUrl} src={previewUrl} alt={`${format} barcode for ${focused.sku}`} className="h-auto max-h-[130px] w-full max-w-[290px] object-contain" onError={() => setImgError(true)} loading="lazy" decoding="async" />
                     ) : (
                       <p className="px-3 text-center text-xs text-neutral-500">{imgError ? 'Could not render this barcode. Check the value for the selected format.' : 'Add a valid GTIN to preview EAN-13.'}</p>
                     )}

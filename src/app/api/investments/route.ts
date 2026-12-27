@@ -30,6 +30,9 @@ export async function GET(request: Request) {
     const from = searchParams.get('from')?.trim();
     const to = searchParams.get('to')?.trim();
     const q = searchParams.get('q')?.trim();
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const requestedSize = Number(searchParams.get('pageSize')) || 25;
+    const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
 
     const where: Record<string, unknown> = {};
     if (partner) where.partnerName = { equals: partner, mode: 'insensitive' };
@@ -48,18 +51,25 @@ export async function GET(request: Request) {
       { transactionId: { contains: q, mode: 'insensitive' } },
     ];
 
-    const items = await prisma.investment.findMany({
-      where,
-      orderBy: { investedOn: 'desc' },
-      include: {
-        createdBy: { select: { name: true } },
-        partner: { select: { id: true, name: true, phone: true, email: true } },
-        bankAccount: { select: { id: true, bankName: true } },
-      },
-    });
-    const total = items.reduce((s, i) => s + Number(i.amount), 0);
+    const [count, items] = await Promise.all([
+      prisma.investment.count({ where }),
+      prisma.investment.findMany({
+        where,
+        orderBy: { investedOn: 'desc' },
+        include: {
+          createdBy: { select: { name: true } },
+          partner: { select: { id: true, name: true, phone: true, email: true } },
+          bankAccount: { select: { id: true, bankName: true } },
+        },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    const agg = await prisma.investment.aggregate({ where, _sum: { amount: true } });
+    const totalAmount = Number(agg._sum.amount ?? 0);
     const partners = await prisma.partner.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } });
     const distinct = await prisma.investment.findMany({ select: { partnerName: true }, distinct: ['partnerName'] });
+    const totalPages = pageSize > 0 ? Math.ceil(count / pageSize) : 0;
     return NextResponse.json({
       items: items.map((i) => ({
         id: i.id,
@@ -76,7 +86,11 @@ export async function GET(request: Request) {
         createdByName: i.createdBy?.name ?? null,
         createdAt: i.createdAt.toISOString(),
       })),
-      total,
+      total: count,
+      totalAmount,
+      page,
+      pageSize,
+      totalPages,
       partners,
       distinctPartners: distinct.map((p) => p.partnerName).sort(),
     });

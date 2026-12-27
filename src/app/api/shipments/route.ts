@@ -36,9 +36,14 @@ export async function GET(request: Request) {
           ],
         }
       : {};
-    const shipments = await prisma.shipment.findMany({ where, select: shipmentSelect, orderBy: { createdAt: 'desc' }, take: 200 });
+    const page = Math.max(1, Number(q.get('page') || 1));
+    const pageSize = Math.min(200, Math.max(1, Number(q.get('pageSize') || 200)));
+    const [shipments, total] = await Promise.all([
+      prisma.shipment.findMany({ where, select: shipmentSelect, orderBy: { createdAt: 'desc' }, take: pageSize, skip: (page - 1) * pageSize }),
+      prisma.shipment.count({ where }),
+    ]);
     const items = shipments.map((s) => ({ ...s, hasUploadedLabel: Boolean(s.labelFileName) }));
-    return NextResponse.json(serialize({ items }));
+    return NextResponse.json(serialize({ items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) }));
   } catch (error) {
     return jsonError(error);
   }

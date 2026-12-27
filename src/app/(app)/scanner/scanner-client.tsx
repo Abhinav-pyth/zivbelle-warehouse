@@ -527,7 +527,7 @@ export function ScannerClient({ suppliers, draftCounts, permissions }: { supplie
                     <div className="flex h-[104px] w-[104px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100">
                       {variant.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={variant.imageUrl} alt={variant.productName} className="h-full w-full object-cover" />
+                        <img src={variant.imageUrl} alt={variant.productName} className="h-full w-full object-cover" loading="lazy" decoding="async" />
                       ) : <Package className="h-9 w-9 text-neutral-300" />}
                     </div>
                     <div className="min-w-0 flex-1">

@@ -551,7 +551,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
             <div className="space-y-2 rounded-lg border border-neutral-200 p-2">
               <p className="text-xs font-medium text-neutral-600">Brand logo (used when enabled)</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={brandLogoUrl || '/black%20logo.png'} alt="Brand logo" className="h-12 w-12 rounded border border-neutral-200 object-contain" />
+              <img src={brandLogoUrl || '/black%20logo.png'} alt="Brand logo" className="h-12 w-12 rounded border border-neutral-200 object-contain" loading="lazy" decoding="async" />
               {!brandLogoUrl ? <p className="text-xs text-neutral-500">Using the official Zivbelle logo. Upload a PNG/JPEG/WebP/GIF up to 2 MB to override.</p> : null}
               <div className="flex gap-2">
                 <label className="cursor-pointer rounded-md border border-neutral-200 px-2 py-1 text-xs hover:bg-neutral-50">
@@ -615,7 +615,7 @@ export function QrCodeStudio({ initialItems, initialTotal, initialActive, compan
               </div>
             ) : previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={previewUrl} alt="QR preview" className="h-64 w-64 rounded-xl border border-neutral-200 bg-white object-contain" />
+              <img src={previewUrl} alt="QR preview" className="h-64 w-64 rounded-xl border border-neutral-200 bg-white object-contain" loading="lazy" decoding="async" />
             ) : (
               <div className="flex h-64 w-64 items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-sm text-neutral-500">Preview loading…</div>
             )}

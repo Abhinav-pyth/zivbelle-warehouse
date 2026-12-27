@@ -48,3 +48,32 @@ export function Spinner({ className }: { className?: string }) {
   return <span className={cn('inline-block h-5 w-5 animate-spin rounded-full border-2 border-neutral-300 border-t-ink', className)} aria-label="Loading" />;
 }
 
+function Skeleton({ className }: { className?: string }) {
+  return <div className={cn('animate-pulse rounded-md bg-neutral-200/80 dark:bg-neutral-700/60', className)} aria-hidden="true" />;
+}
+
+export function ListPageSkeleton() {
+  return (
+    <div className="space-y-5" aria-hidden="true">
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-44" />
+        <Skeleton className="h-4 w-80 max-w-full" />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-10 w-24" />
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+        <div className="h-11 border-b border-neutral-200 bg-neutral-50" />
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="flex h-14 items-center gap-4 border-b border-neutral-100 px-4 last:border-b-0">
+            {Array.from({ length: 5 }).map((_, j) => (
+              <Skeleton key={j} className={cn('h-4', j === 0 ? 'w-32' : 'flex-1')} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+

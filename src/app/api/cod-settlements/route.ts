@@ -22,7 +22,15 @@ const schema = z.object({
 export async function GET(request: Request) {
   try {
     await requireApiUser(request, { permission: 'reports.financial' });
-    const items = await prisma.codSettlement.findMany({ orderBy: { collectedOn: 'desc' } });
+    const { searchParams } = new URL(request.url);
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const requestedSize = Number(searchParams.get('pageSize')) || 25;
+    const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+    const [count, items] = await Promise.all([
+      prisma.codSettlement.count(),
+      prisma.codSettlement.findMany({ orderBy: { collectedOn: 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
+    ]);
+    const totalPages = pageSize > 0 ? Math.ceil(count / pageSize) : 0;
     return NextResponse.json({
       items: items.map((c) => ({
         id: c.id, courier: c.courier, awbNumber: c.awbNumber, orderNumber: c.orderNumber,
@@ -30,6 +38,10 @@ export async function GET(request: Request) {
         collectedOn: c.collectedOn.toISOString(), settledOn: c.settledOn?.toISOString() ?? null,
         bankAccountId: c.bankAccountId, transactionId: c.transactionId, notes: c.notes,
       })),
+      total: count,
+      page,
+      pageSize,
+      totalPages,
     });
   } catch (error) {
     return jsonError(error);

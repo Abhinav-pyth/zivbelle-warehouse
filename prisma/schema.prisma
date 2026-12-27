@@ -112,7 +112,13 @@ model User {
   updatedAt    DateTime  @updatedAt
   deletedAt    DateTime?
 
+  totpSecret   String?
+  totpEnabled  Boolean   @default(false)
+  totpVerifiedAt DateTime?
+
   sessions            Session[]
+  recoveryCodes       RecoveryCode[]
+  twoFactorChallenges TwoFactorChallenge[]
   auditLogs           AuditLog[]
   productsCreated     Product[]            @relation("ProductCreatedBy")
   barcodesGenerated   Barcode[]            @relation("BarcodeGeneratedBy")
@@ -240,6 +246,7 @@ model Product {
   @@unique([designCode, categoryId])
   @@index([name])
   @@index([categoryId])
+  @@index([categoryId, isActive, deletedAt])
   @@index([manufacturerId])
   @@index([isActive, deletedAt])
   @@index([deletedAt])
@@ -293,6 +300,7 @@ model ProductVariant {
   @@index([isActive, deletedAt])
   @@index([deletedAt])
   @@index([productId, isActive])
+  @@index([productId, isActive, deletedAt])
   @@index([sku])
   @@index([barcodeValue])
 }
@@ -473,6 +481,7 @@ model StockCount {
   items        StockCountItem[]
 
   @@index([status])
+  @@index([status, createdAt])
   @@index([warehouseId])
   @@index([createdAt])
 }
@@ -587,6 +596,8 @@ model Order {
 
   @@unique([channelId, externalOrderId])
   @@index([status, orderDate])
+  @@index([status, createdAt])
+  @@index([paymentStatus, createdAt])
   @@index([orderDate])
   @@index([dispatchedAt])
   @@index([awbNumber])
@@ -740,6 +751,7 @@ model AuditLog {
 
   @@index([createdAt])
   @@index([entityType, entityId])
+  @@index([entityType, createdAt])
   @@index([userId])
 }
 
@@ -1182,4 +1194,26 @@ model PurchaseOrderItem {
 
   @@index([purchaseOrderId])
   @@index([variantId])
+}
+
+model RecoveryCode {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model TwoFactorChallenge {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId, expiresAt])
 }

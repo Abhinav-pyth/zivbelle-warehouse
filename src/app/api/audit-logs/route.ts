@@ -12,7 +12,8 @@ export async function GET(request: Request) {
     const search = q.get('search').trim();
     const from = q.get('from').trim();
     const to = q.get('to').trim();
-    const limit = q.int('limit', 100, 1, 500);
+    const page = Math.max(1, Number(q.get('page') || 1));
+    const pageSize = Math.min(500, Math.max(1, Number(q.get('pageSize') || q.get('limit') || 100)));
     const createdAt: Prisma.DateTimeFilter = {};
     if (from) createdAt.gte = new Date(from);
     if (to) createdAt.lte = new Date(`${to}T23:59:59`);
@@ -29,11 +30,14 @@ export async function GET(request: Request) {
           ],
         } : {}),
     };
-    const logs = await prisma.auditLog.findMany({
-      where, orderBy: { createdAt: 'desc' }, take: limit,
-      include: { user: { select: { name: true, email: true, role: { select: { code: true } } } } },
-    });
-    return NextResponse.json(serialize({ items: logs }));
+    const [logs, total] = await Promise.all([
+      prisma.auditLog.findMany({
+        where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize,
+        include: { user: { select: { name: true, email: true, role: { select: { code: true } } } } },
+      }),
+      prisma.auditLog.count({ where }),
+    ]);
+    return NextResponse.json(serialize({ items: logs, total, page, pageSize, totalPages: Math.ceil(total / pageSize) }));
   } catch (error) {
     return jsonError(error);
   }

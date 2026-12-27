@@ -4,7 +4,7 @@ import { jsonError } from '@/lib/http';
 import { createBackup, listBackups } from '@/lib/backup';
 import { auditSafe } from '@/lib/audit';
 import { recordBackupJob, recordError } from '@/lib/monitoring';
-import { getOnedriveStatus, uploadBackupToOneDrive } from '@/lib/onedrive';
+import { getGoogleDriveStatus, uploadBackupToGoogleDrive } from '@/lib/google-drive';
 import { s3Configured, uploadBackupToS3 } from '@/lib/s3-storage';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   }
 }
 
-type CreateBody = { uploadToOneDrive?: boolean };
+type CreateBody = { uploadToGoogleDrive?: boolean };
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
@@ -28,13 +28,13 @@ export async function POST(request: Request) {
     const result = await createBackup();
     recordBackupJob('success', { fileName: result.fileName, rows: result.rows, storage: result.storage }, Date.now() - startedAt);
     const remote: Record<string, { uploaded: boolean; verified?: boolean; webUrl?: string | null; url?: string; error?: string }> = {};
-    if (body.uploadToOneDrive !== false && (await getOnedriveStatus()).connected) {
+    if (body.uploadToGoogleDrive !== false && (await getGoogleDriveStatus()).connected) {
       try {
-        const upload = await uploadBackupToOneDrive(result.fileName);
-        remote.oneDrive = { uploaded: true, verified: upload.verified, webUrl: upload.webUrl };
-        await auditSafe({ userId: user.id, action: 'BACKUP_ONEDRIVE_UPLOADED', entityType: 'BACKUP', entityId: result.fileName, details: { sizeBytes: upload.sizeBytes, webUrl: upload.webUrl, verified: upload.verified } });
+        const upload = await uploadBackupToGoogleDrive(result.fileName);
+        remote.googleDrive = { uploaded: true, verified: upload.verified, webUrl: upload.webUrl };
+        await auditSafe({ userId: user.id, action: 'BACKUP_GOOGLE_DRIVE_UPLOADED', entityType: 'BACKUP', entityId: result.fileName, details: { sizeBytes: upload.sizeBytes, webUrl: upload.webUrl, verified: upload.verified } });
       } catch (err) {
-        remote.oneDrive = { uploaded: false, error: err instanceof Error ? err.message : 'OneDrive upload failed.' };
+        remote.googleDrive = { uploaded: false, error: err instanceof Error ? err.message : 'Google Drive upload failed.' };
       }
     }
     if (s3Configured()) {

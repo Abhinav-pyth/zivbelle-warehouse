@@ -434,13 +434,13 @@ export function AssetsClient({
         {preview?.kind === 'qr' ? (
           <div className="space-y-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/qr-codes/${(preview.item as QrAsset).id}/download?format=png`} alt={(preview.item as QrAsset).title} className="mx-auto h-72 w-72 object-contain" />
+            <img src={`/api/qr-codes/${(preview.item as QrAsset).id}/download?format=png`} alt={(preview.item as QrAsset).title} className="mx-auto h-72 w-72 object-contain" loading="lazy" decoding="async" />
             <p className="text-sm text-neutral-600">{(preview.item as QrAsset).type.replace(/_/g, ' ')}{(preview.item as QrAsset).category ? ` · ${(preview.item as QrAsset).category}` : ''}</p>
           </div>
         ) : preview?.item ? (
           <div className="space-y-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={(preview.item as BarcodeAsset).previewUrl} alt={(preview.item as BarcodeAsset).sku} className="mx-auto h-40 w-full object-contain" />
+            <img src={(preview.item as BarcodeAsset).previewUrl} alt={(preview.item as BarcodeAsset).sku} className="mx-auto h-40 w-full object-contain" loading="lazy" decoding="async" />
             <p className="text-sm text-neutral-600">{(preview.item as BarcodeAsset).productName} · {(preview.item as BarcodeAsset).colour} · {(preview.item as BarcodeAsset).size}</p>
             <p className="text-xs text-neutral-500">Value: {(preview.item as BarcodeAsset).value}</p>
           </div>

@@ -2,7 +2,7 @@ import { execFileSync } from 'child_process';
 import { prisma } from './db';
 import { flipkartConfigured } from './flipkart';
 import { s3Configured } from './s3-storage';
-import { onedriveConfigured, getOnedriveStatus } from './onedrive';
+import { googleDriveConfigured, getGoogleDriveStatus } from './google-drive';
 
 export type SetupCheckArea = 'backups' | 'marketplace' | 'cron' | 'restore' | 'core';
 
@@ -113,12 +113,12 @@ export function getSetupChecks(): SetupCheck[] {
       message: 'Needed for the command-line backup and restore scripts.',
     }),
     makeCheck({
-      id: 'onedrive',
+      id: 'google-drive',
       area: 'backups',
-      name: 'OneDrive backup upload',
+      name: 'Google Drive backup upload',
       required: false,
-      env: ['ONEDRIVE_CLIENT_ID', 'ONEDRIVE_CLIENT_SECRET'],
-      configured: onedriveConfigured(),
+      env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+      configured: googleDriveConfigured(),
       message: 'Optional remote storage for JSON backups.',
     }),
     makeCheck({
@@ -185,14 +185,14 @@ export async function getSetupStatus() {
   const checks = getSetupChecks();
   const summary = summarizeSetupChecks(checks);
 
-  let onedriveConnected = false;
-  let onedriveMissing: string[] = [];
+  let googleDriveConnected = false;
+  let googleDriveMissing: string[] = [];
   try {
-    const status = await getOnedriveStatus();
-    onedriveConnected = status.connected;
-    onedriveMissing = status.missing;
+    const status = await getGoogleDriveStatus();
+    googleDriveConnected = status.connected;
+    googleDriveMissing = status.missing;
   } catch {
-    onedriveMissing = ['ONEDRIVE_CLIENT_ID', 'ONEDRIVE_CLIENT_SECRET'];
+    googleDriveMissing = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
   }
 
   let activeAdminPresent = false;
@@ -208,8 +208,8 @@ export async function getSetupStatus() {
 
   return {
     ...summary,
-    onedriveConnected,
-    onedriveMissing,
+    googleDriveConnected,
+    googleDriveMissing,
     activeAdminPresent,
     generatedAt: new Date().toISOString(),
   };

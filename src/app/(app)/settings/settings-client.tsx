@@ -7,7 +7,7 @@ import { Activity, Archive, Building2, Palette, Plug, SlidersHorizontal, Users }
 import { PageHeader } from '@/components/ui/feedback';
 import { navTabClass } from '@/components/ui/section-nav';
 import type { AppConfig } from '@/lib/app-config';
-import type { BackupNotice, InitialData, LastUpload, OnedriveStatus, Tab } from './settings-types';
+import type { BackupNotice, InitialData, LastUpload, GoogleDriveStatus, Tab } from './settings-types';
 
 const tabLoading = () => <div className="h-48 animate-pulse rounded-2xl border border-neutral-200 bg-white" aria-label="Loading tab" />;
 
@@ -29,7 +29,7 @@ const TABS: { key: Tab; label: string; icon: React.ComponentType<{ className?: s
   { key: 'backups', label: 'Backup & restore', icon: Archive },
 ];
 
-export function SettingsClient({ currentUserId, initial, initialTab, notice, onedrive, lastUpload, appConfig }: { currentUserId: string; initial: InitialData; initialTab: Tab; notice: BackupNotice | null; onedrive: OnedriveStatus; lastUpload: LastUpload | null; appConfig: AppConfig }) {
+export function SettingsClient({ currentUserId, initial, initialTab, notice, googleDrive, lastUpload, appConfig }: { currentUserId: string; initial: InitialData; initialTab: Tab; notice: BackupNotice | null; googleDrive: GoogleDriveStatus; lastUpload: LastUpload | null; appConfig: AppConfig }) {
   const router = useRouter();
   const [tab, setTab] = React.useState<Tab>(initialTab);
   const [pending, setPending] = React.useState<Tab | null>(null);
@@ -65,7 +65,7 @@ export function SettingsClient({ currentUserId, initial, initialTab, notice, one
           {tab === 'sku' ? <SkuCompanyTab initial={initial} /> : null}
           {tab === 'integrations' ? <IntegrationsTab initial={initial.integrations} website={initial.website} availableAdapters={initial.availableAdapters} flipkartRecent={initial.flipkartRecent} syncStatus={initial.syncStatus} /> : null}
           {tab === 'activity' ? <ActivityTab logs={initial.logs} /> : null}
-          {tab === 'backups' ? <BackupsTab backups={initial.backups} backupLocations={initial.backupLocations} onedrive={onedrive} notice={notice} lastUpload={lastUpload} defaultAutoUpload={appConfig.options.backupAutoUpload} /> : null}
+          {tab === 'backups' ? <BackupsTab backups={initial.backups} backupLocations={initial.backupLocations} googleDrive={googleDrive} notice={notice} lastUpload={lastUpload} defaultAutoUpload={appConfig.options.backupAutoUpload} /> : null}
         </>
       )}
     </div>

@@ -9,6 +9,7 @@ import { DEFAULT_SKU_SETTINGS, mergeSkuSettings, type SkuSettings } from '@/lib/
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
 import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
+import { gstinField, phoneField } from '@/lib/validation';
 
 const token = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,8}$/, 'Use 1 to 8 letters or digits.');
 const skuSchema = z.object({
@@ -22,13 +23,13 @@ const skuSchema = z.object({
 const companySchema = z.object({
   name: z.string().trim().min(2).max(200),
   address: z.string().trim().max(500),
-  gstin: z.string().trim().max(20),
-  phone: z.string().trim().max(30),
+  gstin: gstinField,
+  phone: phoneField,
   email: z.string().trim().max(200),
   instagramUrl: z.string().trim().max(500).optional(),
   facebookUrl: z.string().trim().max(500).optional(),
   youtubeUrl: z.string().trim().max(500).optional(),
-  whatsappPhone: z.string().trim().max(30).optional(),
+  whatsappPhone: phoneField,
   whatsappMessage: z.string().trim().max(500).optional(),
 }).partial();
 

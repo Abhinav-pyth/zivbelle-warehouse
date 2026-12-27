@@ -7,7 +7,7 @@ import { Plus, Trash2, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
-import { Alert, PageHeader } from '@/components/ui/feedback';
+import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
 import { apiFetch } from '@/lib/client';
 import { invalidateProductQuickView } from '@/components/product-quick-view';
@@ -168,7 +168,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
             <CardDescription>Last 30 purchase receipts. Every line has a matching stock-in movement.</CardDescription>
           </CardHeader>
           <CardContent>
-            {recent.rows.length === 0 ? <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-500">No purchases received yet.</p> : (
+            {recent.rows.length === 0 ? <EmptyState title="No purchases received yet" description="Record your first purchase on the left to see it here." /> : (
               <div className="max-h-[640px] space-y-2.5 overflow-y-auto pr-1">
                 {recent.rows.map((p) => (
                   <div key={p.id} className="rounded-xl border border-neutral-200 p-3.5">

@@ -48,9 +48,9 @@ Open a browser and go to the URL from step 6.
 - Use the email and password you set in `.env`.
 - After login, change the password using the **Change password** link in the user menu.
 
-## 8. (Optional) Configure OneDrive backup
+## 8. (Optional) Configure Google Drive backup
 - Go to **Users & Settings → Backup & restore**.
-- Click **Connect OneDrive** and sign in with a Microsoft account.
+- Click **Connect Google Drive** and sign in with a Microsoft account.
 - Optionally tick **BACKUP_AUTO_UPLOAD** so future backups upload automatically.
 
 ## 9. Basics you can do now

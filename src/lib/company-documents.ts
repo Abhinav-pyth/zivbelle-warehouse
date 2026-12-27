@@ -68,12 +68,73 @@ const META_SELECT = {
   uploadedBy: { select: { name: true } },
 } as const;
 
-export async function listCompanyDocuments(category?: DocumentCategory) {
-  return prisma.companyDocument.findMany({
-    where: category ? { category } : undefined,
-    orderBy: { createdAt: 'desc' },
-    select: META_SELECT,
-  });
+export interface CompanyDocumentListOptions {
+  category?: DocumentCategory;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CompanyDocumentListResult {
+  items: any[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export async function listCompanyDocuments(
+  categoryOrOptions?: DocumentCategory | CompanyDocumentListOptions | string,
+  pageArg = 1,
+  pageSizeArg = 25,
+): Promise<CompanyDocumentListResult> {
+  let category: DocumentCategory | undefined;
+  let search = '';
+  let page = pageArg;
+  let pageSize = pageSizeArg;
+  if (typeof categoryOrOptions === 'object' && categoryOrOptions !== null) {
+    category = categoryOrOptions.category;
+    search = categoryOrOptions.search ?? '';
+    page = categoryOrOptions.page ?? page;
+    pageSize = categoryOrOptions.pageSize ?? pageSize;
+  } else if (typeof categoryOrOptions === 'string') {
+    // Backward compatibility: a string is treated as a category when it is a known category,
+    // otherwise as a search term.
+    if ((DOCUMENT_CATEGORIES as readonly string[]).includes(categoryOrOptions.toUpperCase())) {
+      category = categoryOrOptions.toUpperCase() as DocumentCategory;
+    } else {
+      search = categoryOrOptions;
+    }
+  }
+
+  search = String(search ?? '').trim();
+  page = Math.max(1, Number(page) || 1);
+  const requestedSize = Number(pageSize) || 25;
+  pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+
+  const where: Record<string, unknown> = {};
+  if (category) where.category = category;
+  if (search) {
+    where.OR = [
+      { title: { contains: search, mode: 'insensitive' } },
+      { fileName: { contains: search, mode: 'insensitive' } },
+      { description: { contains: search, mode: 'insensitive' } },
+    ];
+  }
+
+  const [items, total] = await Promise.all([
+    prisma.companyDocument.findMany({
+      where: Object.keys(where).length ? (where as never) : undefined,
+      orderBy: { createdAt: 'desc' },
+      select: META_SELECT,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.companyDocument.count({ where: Object.keys(where).length ? (where as never) : undefined }),
+  ]);
+
+  const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+  return { items, total, page, pageSize, totalPages };
 }
 
 export async function uploadCompanyDocument(input: {

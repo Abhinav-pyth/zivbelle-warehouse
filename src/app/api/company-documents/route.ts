@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireApiUser } from '@/lib/auth';
-import { ApiError, jsonError } from '@/lib/http';
+import { ApiError, jsonError, parseSearchParams } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { listCompanyDocuments, uploadCompanyDocument } from '@/lib/company-documents';
 
@@ -9,8 +9,12 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     await requireApiUser(request);
-    const items = await listCompanyDocuments();
-    return NextResponse.json(serialize({ items }));
+    const q = parseSearchParams(request.url);
+    const category = q.get('category').trim() || undefined;
+    const page = Math.max(1, Number(q.get('page') || 1));
+    const pageSize = [25, 50, 100].includes(Number(q.get('pageSize'))) ? Number(q.get('pageSize')) : 25;
+    const result = await listCompanyDocuments({ category: category as never, search: q.get('search'), page, pageSize });
+    return NextResponse.json(serialize({ items: result.items, total: result.total, page: result.page, pageSize: result.pageSize, totalPages: result.totalPages }));
   } catch (error) {
     return jsonError(error);
   }

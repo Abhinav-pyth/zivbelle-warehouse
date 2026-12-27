@@ -36,8 +36,11 @@ export function LocationsClient({ initial, locations, warehouses, canManage }: {
   const [editing, setEditing] = React.useState<LocationRow | null>(null);
   const [deleting, setDeleting] = React.useState<LocationRow | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [items, setItems] = React.useState(initial.items);
   const [assigning, setAssigning] = React.useState<string | null>(null);
   const [assignError, setAssignError] = React.useState('');
+
+  React.useEffect(() => { setItems(initial.items); }, [initial.items]);
 
   function navigate(page = 1, next?: { search?: string; locationId?: string }) {
     const params = new URLSearchParams();
@@ -52,11 +55,16 @@ export function LocationsClient({ initial, locations, warehouses, canManage }: {
   async function assign(variant: VariantRow, locationId: string) {
     setAssigning(variant.id);
     setAssignError('');
+    // Optimistic update: reflect the new picking location immediately.
+    const match = locationId ? locations.find((l) => l.id === locationId) : null;
+    const nextLocation = match ? formatLocation(match) : null;
+    setItems((prev) => prev.map((v) => v.id === variant.id ? { ...v, locationId: locationId || null, location: nextLocation } : v));
     try {
       await apiFetch(`/api/variants/${variant.id}`, { method: 'PUT', json: { locationId: locationId || null } });
       toast(locationId ? `${variant.sku} assigned to its picking location.` : `${variant.sku} location cleared.`, 'success');
       router.refresh();
     } catch (e) {
+      setItems((prev) => prev.map((v) => v.id === variant.id ? { ...v, locationId: variant.locationId, location: variant.location } : v));
       const message = e instanceof Error ? e.message : 'Could not save the picking location.';
       setAssignError(message);
       toast(message, 'error');
@@ -82,9 +90,23 @@ export function LocationsClient({ initial, locations, warehouses, canManage }: {
 
   async function toggleActive(loc: LocationRow) {
     setBusy(true);
+    const next = !loc.isActive;
     try {
-      await apiFetch(`/api/locations/${loc.id}`, { method: 'PATCH', json: { isActive: !loc.isActive } });
-      toast(`${loc.code} is now ${!loc.isActive ? 'active' : 'inactive'}.`, 'success');
+      await apiFetch(`/api/locations/${loc.id}`, { method: 'PATCH', json: { isActive: next } });
+      toast(`${loc.code} is now ${next ? 'active' : 'inactive'}.`, 'success', {
+        action: {
+          label: 'Undo',
+          onClick: async () => {
+            try {
+              await apiFetch(`/api/locations/${loc.id}`, { method: 'PATCH', json: { isActive: loc.isActive } });
+              toast(`${loc.code} restored.`, 'success');
+              router.refresh();
+            } catch (e) {
+              toast(e instanceof Error ? e.message : 'Could not undo.', 'error');
+            }
+          },
+        },
+      });
       router.refresh();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not update the location.', 'error');
@@ -178,7 +200,7 @@ export function LocationsClient({ initial, locations, warehouses, canManage }: {
 
           {assignError ? <Alert variant="error" className="mb-3">{assignError}</Alert> : null}
 
-          {initial.items.length === 0 ? (
+          {items.length === 0 ? (
             <EmptyState icon={MapPin} title="No SKUs found" description="Try a different search or add variants on the Product Variants page." />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-neutral-200">
@@ -193,7 +215,7 @@ export function LocationsClient({ initial, locations, warehouses, canManage }: {
                   </tr>
                 </thead>
                 <tbody>
-                  {initial.items.map((v) => (
+                  {items.map((v) => (
                     <tr key={v.id}>
                       <td className="whitespace-nowrap font-mono text-xs font-bold">{v.sku}</td>
                       <td>

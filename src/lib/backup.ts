@@ -272,7 +272,7 @@ export async function createBackup(client: unknown = prisma) {
 export interface BackupLocationStatus {
   local: boolean;
   s3: boolean;
-  oneDrive: boolean;
+  googleDrive: boolean;
 }
 
 export interface BackupRecord {
@@ -289,8 +289,8 @@ async function listLocalBackupNames(): Promise<string[]> {
   }
 }
 
-async function listRemoteBackupNames(): Promise<{ s3: string[]; oneDrive: string[] }> {
-  const result = { s3: [] as string[], oneDrive: [] as string[] };
+async function listRemoteBackupNames(): Promise<{ s3: string[]; googleDrive: string[] }> {
+  const result = { s3: [] as string[], googleDrive: [] as string[] };
   try {
     const mod = await import('./s3-storage');
     if (typeof mod.listBackupsS3 === 'function') result.s3 = await mod.listBackupsS3();
@@ -298,8 +298,11 @@ async function listRemoteBackupNames(): Promise<{ s3: string[]; oneDrive: string
     // Remote listing is optional; never break local listing.
   }
   try {
-    const mod = await import('./onedrive');
-    if (typeof mod.listBackupsOneDrive === 'function') result.oneDrive = await mod.listBackupsOneDrive();
+    const mod = await import('./google-drive');
+    if (typeof mod.listGoogleDriveFiles === 'function') {
+      const files = await mod.listGoogleDriveFiles();
+      result.googleDrive = files.map((f: { name: string }) => f.name).filter((n: string) => BACKUP_NAME.test(n));
+    }
   } catch {
     // Remote listing is optional; never break local listing.
   }
@@ -310,14 +313,14 @@ export async function listBackupRecords(): Promise<BackupRecord[]> {
   const local = new Set(await listLocalBackupNames());
   const remote = await listRemoteBackupNames();
   const s3 = new Set(remote.s3);
-  const oneDrive = new Set(remote.oneDrive);
-  const all = new Set([...local, ...s3, ...oneDrive]);
+  const googleDrive = new Set(remote.googleDrive);
+  const all = new Set([...local, ...s3, ...googleDrive]);
   return [...all]
     .sort()
     .reverse()
     .map((name) => {
-      const locations = { local: local.has(name), s3: s3.has(name), oneDrive: oneDrive.has(name) };
-      return { name, locations, durable: locations.s3 || locations.oneDrive };
+      const locations = { local: local.has(name), s3: s3.has(name), googleDrive: googleDrive.has(name) };
+      return { name, locations, durable: locations.s3 || locations.googleDrive };
     });
 }
 
@@ -340,8 +343,8 @@ export async function readBackupFile(fileName: string) {
     // Try the next provider.
   }
   try {
-    const mod = await import('./onedrive');
-    if (typeof mod.downloadBackupFromOneDrive === 'function') return await mod.downloadBackupFromOneDrive(fileName);
+    const mod = await import('./google-drive');
+    if (typeof mod.downloadBackupFromGoogleDrive === 'function') return await mod.downloadBackupFromGoogleDrive(fileName);
   } catch {
     // Fall through to the original error below.
   }

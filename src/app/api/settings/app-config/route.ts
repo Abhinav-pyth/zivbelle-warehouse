@@ -44,9 +44,9 @@ export async function PUT(request: Request) {
   try {
     const user = await requireApiUser(request, { permission: 'settings.manage', roles: ['ADMIN'] });
     const body = schema.parse(await readJson(request));
-    const candidate = mergeAppConfig(defaultAppConfig(), body);
-    const landing = MENU_ITEMS.find((i) => i.href === candidate.options.landingPath);
+    const landing = MENU_ITEMS.find((i) => i.href === body.options.landingPath);
     if (!landing) throw new ApiError(422, 'Choose a valid start page from the menu list.', 'INVALID_LANDING_PAGE');
+    const candidate = mergeAppConfig(defaultAppConfig(), body);
     if (landing.key !== 'dashboard' && candidate.menu[landing.key]?.hidden) {
       throw new ApiError(422, 'The start page cannot be hidden. Show it in the menu or choose another start page.', 'LANDING_PAGE_HIDDEN');
     }

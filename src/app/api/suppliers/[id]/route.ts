@@ -6,13 +6,14 @@ import { ApiError, jsonError, readJson } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
 import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
+import { gstinField, phoneField } from '@/lib/validation';
 
 const updateSchema = z.object({
   name: z.string().trim().min(2).max(150).optional(),
   contactPerson: z.string().trim().max(100).nullable().optional(),
-  phone: z.string().trim().max(20).nullable().optional(),
+  phone: phoneField,
   email: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
-  gstin: z.string().trim().max(20).nullable().optional(),
+  gstin: gstinField,
   address: z.string().trim().max(500).nullable().optional(),
   isActive: z.boolean().optional(),
   leadTimeDays: z.number().int().min(0).max(365).optional(),
@@ -38,6 +39,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const body = updateSchema.parse(await readJson(request));
     const existing = await prisma.supplier.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new ApiError(404, 'Supplier not found.', 'SUPPLIER_NOT_FOUND');
+    if (body.name && body.name.toLowerCase() !== existing.name.toLowerCase()) {
+      const dup = await prisma.supplier.findFirst({ where: { name: { equals: body.name, mode: 'insensitive' }, deletedAt: null, id: { not: id } } });
+      if (dup) throw new ApiError(409, 'A supplier with this name already exists.', 'DUPLICATE_SUPPLIER');
+    }
     const supplier = await prisma.supplier.update({
       where: { id },
       data: {

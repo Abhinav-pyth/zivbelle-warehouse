@@ -4,6 +4,7 @@ import { prisma } from './db';
 import { ApiError } from './http';
 import { auditSafe } from './audit';
 import type { SessionUser } from './auth';
+import { isValidPhone, PHONE_ERROR } from './validation';
 
 export const CONTACT_CATEGORIES = ['COURIER', 'SUPPLIER', 'BANK', 'OFFICE', 'STAFF', 'OTHER'] as const;
 export type ContactCategory = (typeof CONTACT_CATEGORIES)[number];
@@ -11,7 +12,7 @@ export type ContactCategory = (typeof CONTACT_CATEGORIES)[number];
 const WRITE_ROLES: RoleCode[] = ['ADMIN', 'WAREHOUSE_MANAGER'];
 
 const phoneSchema = z.string().trim().min(6, 'Enter a phone number.').max(25, 'Phone number is too long.')
-  .regex(/^[0-9+\-\s()]+$/, 'Use digits, spaces, +, - or brackets only.');
+  .refine(isValidPhone, PHONE_ERROR);
 
 const contactSchema = z.object({
   name: z.string().trim().min(2, 'Name is too short.').max(120),
@@ -33,23 +34,65 @@ function assertCanWrite(user: SessionUser) {
   }
 }
 
-export async function listContacts(search = '') {
-  const term = search.trim();
-  return prisma.importantContact.findMany({
-    where: term
-      ? {
-          OR: [
-            { name: { contains: term, mode: 'insensitive' } },
-            { role: { contains: term, mode: 'insensitive' } },
-            { company: { contains: term, mode: 'insensitive' } },
-            { phone: { contains: term } },
-            { altPhone: { contains: term } },
-            { email: { contains: term, mode: 'insensitive' } },
-          ],
-        }
-      : {},
-    orderBy: [{ category: 'asc' }, { name: 'asc' }],
-  });
+export interface ContactListOptions {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ContactListResult {
+  items: any[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export async function listContacts(
+  searchOrOptions: string | ContactListOptions = '',
+  pageArg = 1,
+  pageSizeArg = 25,
+): Promise<ContactListResult> {
+  let search = '';
+  let page = pageArg;
+  let pageSize = pageSizeArg;
+  if (typeof searchOrOptions === 'object' && searchOrOptions !== null) {
+    search = searchOrOptions.search ?? '';
+    page = searchOrOptions.page ?? page;
+    pageSize = searchOrOptions.pageSize ?? pageSize;
+  } else {
+    search = searchOrOptions;
+  }
+  search = String(search ?? '').trim();
+  page = Math.max(1, Number(page) || 1);
+  const requestedSize = Number(pageSize) || 25;
+  pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+
+  const where = search
+    ? {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' as const } },
+          { role: { contains: search, mode: 'insensitive' as const } },
+          { company: { contains: search, mode: 'insensitive' as const } },
+          { phone: { contains: search } },
+          { altPhone: { contains: search } },
+          { email: { contains: search, mode: 'insensitive' as const } },
+        ],
+      }
+    : {};
+
+  const [items, total] = await Promise.all([
+    prisma.importantContact.findMany({
+      where,
+      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.importantContact.count({ where }),
+  ]);
+
+  const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+  return { items, total, page, pageSize, totalPages };
 }
 
 export async function createContact(input: unknown, user: SessionUser) {

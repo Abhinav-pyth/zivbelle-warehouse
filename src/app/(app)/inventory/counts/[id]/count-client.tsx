@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle2, ClipboardList, ScanLine, Search, Send } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, CheckCircle2, ClipboardList, ScanLine, Search, Send, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge, statusVariant } from '@/components/ui/badge';
@@ -23,6 +24,7 @@ interface CountData {
 
 export function StockCountClient({ initial, canApprove, canCount }: { initial: CountData; canApprove: boolean; canCount: boolean }) {
   const { toast } = useToast();
+  const router = useRouter();
   const [count, setCount] = React.useState<CountData>(initial);
   const [drafts, setDrafts] = React.useState<Record<string, string>>({});
   const [filter, setFilter] = React.useState<'all' | 'pending' | 'diff'>('all');
@@ -31,6 +33,7 @@ export function StockCountClient({ initial, canApprove, canCount }: { initial: C
   const [scanBusy, setScanBusy] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [lastMessage, setLastMessage] = React.useState('');
   const scanRef = React.useRef<HTMLInputElement>(null);
   const lastScan = React.useRef<{ code: string; at: number } | null>(null);
@@ -115,6 +118,17 @@ export function StockCountClient({ initial, canApprove, canCount }: { initial: C
     } catch (err) { toast(err instanceof Error ? err.message : 'Could not submit count.', 'error'); } finally { setBusy(null); }
   }
 
+  async function deleteCount() {
+    setBusy('delete');
+    try {
+      const res = await apiFetch<{ message: string }>(`/api/inventory/stock-count/${count.id}`, { method: 'DELETE' });
+      setDeleteOpen(false);
+      toast(res.message, 'success');
+      router.push('/inventory');
+      router.refresh();
+    } catch (err) { toast(err instanceof Error ? err.message : 'Could not delete draft count.', 'error'); } finally { setBusy(null); }
+  }
+
   async function approveCount() {
     setBusy('approve');
     try {
@@ -138,6 +152,7 @@ export function StockCountClient({ initial, canApprove, canCount }: { initial: C
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={zeroUncounted} loading={busy === 'zero'} disabled={Boolean(busy) || pending === 0}>Set uncounted to 0 ({pending})</Button>
             <Button onClick={submitCount} loading={busy === 'submit'} disabled={Boolean(busy) || pending > 0} title={pending > 0 ? 'Count every SKU first' : 'Submit for administrator approval'}><Send /> Submit for approval</Button>
+            <Button variant="destructive" onClick={() => setDeleteOpen(true)} disabled={Boolean(busy)}><Trash2 /> Delete draft</Button>
           </div>
         ) : null}
         {count.status === 'SUBMITTED' && canApprove ? (
@@ -224,6 +239,11 @@ export function StockCountClient({ initial, canApprove, canCount }: { initial: C
           </table>
         )}
       </div>
+
+      <Dialog open={deleteOpen} onClose={() => { if (!busy) setDeleteOpen(false); }} title="Delete draft stock count?" description="The draft count and all counted quantities are removed. Stock is not changed. This cannot be undone." size="sm"
+        footer={<><Button variant="secondary" disabled={Boolean(busy)} onClick={() => setDeleteOpen(false)}>Cancel</Button><Button variant="destructive" loading={busy === 'delete'} onClick={deleteCount}><Trash2 /> Delete draft</Button></>}>
+        <p className="text-sm text-neutral-700">Delete <strong>{count.countNumber}</strong> ({count.items.length} SKUs, {counted} counted)?</p>
+      </Dialog>
 
       <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Approve stock count and post adjustments?" description="This posts one stock-count adjustment movement per SKU with a discrepancy. The action cannot be undone." size="md"
         footer={<><Button variant="secondary" onClick={() => setConfirmOpen(false)}>Cancel</Button><Button loading={busy === 'approve'} onClick={approveCount}><CheckCircle2 /> Approve and post {diffs.length} adjustment{diffs.length === 1 ? '' : 's'}</Button></>}>

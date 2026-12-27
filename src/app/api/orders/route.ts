@@ -6,6 +6,7 @@ import { requireApiUser } from '@/lib/auth';
 import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { createOrder, orderInclude } from '@/lib/orders';
 import { serialize } from '@/lib/utils';
+import { isValidPhone, PHONE_ERROR } from '@/lib/validation';
 import { auditSafe } from '@/lib/audit';
 
 const orderSchema = z.object({
@@ -17,7 +18,7 @@ const orderSchema = z.object({
   paymentMethod: z.string().trim().max(50).nullable().optional(),
   customer: z.object({
     name: z.string().trim().min(2).max(120),
-    phone: z.string().trim().regex(/^[0-9+\-\s]{6,15}$/, 'Enter a valid phone number.'),
+    phone: z.string().trim().max(25, 'Phone number is too long.').refine((v) => isValidPhone(v), { message: PHONE_ERROR }),
     email: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
     addressLine1: z.string().trim().min(3).max(200),
     addressLine2: z.string().trim().max(200).nullable().optional(),

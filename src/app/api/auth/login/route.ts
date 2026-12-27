@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
+import { createHash, randomBytes } from 'node:crypto';
 import { verifyPassword, createSession, sessionCookieOptions, SESSION_COOKIE } from '@/lib/auth';
 import { ApiError, clientIp, jsonError, readJson } from '@/lib/http';
 import { rateLimit } from '@/lib/rate-limit';
@@ -37,9 +38,20 @@ export async function POST(request: Request) {
       throw new ApiError(401, 'Email or password is incorrect.', 'INVALID_CREDENTIALS');
     }
     if (!user.isActive || user.deletedAt) throw new ApiError(403, 'This account is inactive. Contact an administrator.', 'ACCOUNT_INACTIVE');
+    await prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null } });
+
+    if (user.totpEnabled) {
+      const token = randomBytes(32).toString('hex');
+      const tokenHash = createHash('sha256').update(token).digest('hex');
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+      await prisma.twoFactorChallenge.create({ data: { userId: user.id, tokenHash, expiresAt } });
+      await auditSafe({ userId: user.id, action: 'LOGIN_2FA_CHALLENGE', entityType: 'USER', entityId: user.id, ipAddress: ip });
+      return NextResponse.json({ requiresTwoFactor: true, challengeToken: token });
+    }
+
     await prisma.session.deleteMany({ where: { userId: user.id, expiresAt: { lte: new Date() } } });
     const session = await createSession(user.id, { ip, userAgent: request.headers.get('user-agent') ?? undefined });
-    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), failedLoginAttempts: 0, lockedUntil: null } });
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     await auditSafe({ userId: user.id, action: 'LOGIN', entityType: 'USER', entityId: user.id, ipAddress: ip });
     logger.info('user signed in', { userId: user.id });
     const response = NextResponse.json({

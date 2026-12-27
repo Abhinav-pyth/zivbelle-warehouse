@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import bcrypt from 'bcryptjs';
+import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import type { RoleCode } from '@prisma/client';
 import { prisma } from './db';
 import { ApiError, assertSameOrigin } from './http';
@@ -25,15 +26,28 @@ function hashToken(token: string) {
 }
 
 export async function verifyPassword(password: string, hash: string) {
-  return bcrypt.compare(password, hash);
+  if (!hash) return false;
+  if (hash.startsWith('$argon2')) {
+    try {
+      return await argonVerify(hash, password);
+    } catch {
+      return false;
+    }
+  }
+  // Legacy bcrypt hashes are still accepted and upgraded on next password change.
+  try {
+    return await bcrypt.compare(password, hash);
+  } catch {
+    return false;
+  }
 }
 
 export async function hashPassword(password: string) {
-  return bcrypt.hash(password, 12);
+  return argonHash(password);
 }
 
 export function sessionCookieOptions(expiresAt: Date) {
-  const secure = (process.env.APP_URL ?? '').startsWith('https://');
+  const secure = process.env.NODE_ENV === 'production' || (process.env.APP_URL ?? '').startsWith('https://');
   return {
     httpOnly: true,
     sameSite: 'lax' as const,

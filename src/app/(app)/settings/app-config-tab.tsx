@@ -165,7 +165,7 @@ export function AppConfigTab({ initialConfig, companyInfo }: { initialConfig: Ap
             </Field>
           </div>
           <label className="flex items-center gap-2 text-sm font-medium text-neutral-700"><Checkbox checked={config.options.showScanButton} onChange={(e) => setOption('showScanButton', e.target.checked)} /> Show the Scan Barcode button in the top bar</label>
-          <label className="flex items-center gap-2 text-sm font-medium text-neutral-700"><Checkbox checked={config.options.backupAutoUpload} onChange={(e) => setOption('backupAutoUpload', e.target.checked)} /> Tick “Upload to OneDrive” by default when creating a backup</label>
+          <label className="flex items-center gap-2 text-sm font-medium text-neutral-700"><Checkbox checked={config.options.backupAutoUpload} onChange={(e) => setOption('backupAutoUpload', e.target.checked)} /> Tick “Upload to Google Drive” by default when creating a backup</label>
         </CardContent>
       </Card>
 

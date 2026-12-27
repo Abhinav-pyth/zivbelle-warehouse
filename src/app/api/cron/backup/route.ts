@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db';
 import { ApiError, jsonError } from '@/lib/http';
 import { createBackup } from '@/lib/backup';
 import { auditSafe } from '@/lib/audit';
-import { getOnedriveStatus, uploadBackupToOneDrive } from '@/lib/onedrive';
+import { getGoogleDriveStatus, uploadBackupToGoogleDrive } from '@/lib/google-drive';
 import { s3Configured, uploadBackupToS3 } from '@/lib/s3-storage';
 import { getAppConfig } from '@/lib/app-config-server';
 
@@ -28,13 +28,13 @@ async function run(request: Request) {
     const result = await createBackup();
     const remote: Record<string, { uploaded: boolean; verified?: boolean; webUrl?: string | null; url?: string; error?: string }> = {};
     if (config.options.backupAutoUpload) {
-      if ((await getOnedriveStatus()).connected) {
+      if ((await getGoogleDriveStatus()).connected) {
         try {
-          const upload = await uploadBackupToOneDrive(result.fileName);
-          remote.oneDrive = { uploaded: true, verified: upload.verified, webUrl: upload.webUrl };
-          await auditSafe({ userId: user.id, action: 'BACKUP_ONEDRIVE_UPLOADED', entityType: 'BACKUP', entityId: result.fileName, details: { sizeBytes: upload.sizeBytes, webUrl: upload.webUrl, verified: upload.verified, scheduled: true } });
+          const upload = await uploadBackupToGoogleDrive(result.fileName);
+          remote.googleDrive = { uploaded: true, verified: upload.verified, webUrl: upload.webUrl };
+          await auditSafe({ userId: user.id, action: 'BACKUP_GOOGLE_DRIVE_UPLOADED', entityType: 'BACKUP', entityId: result.fileName, details: { sizeBytes: upload.sizeBytes, webUrl: upload.webUrl, verified: upload.verified, scheduled: true } });
         } catch (err) {
-          remote.oneDrive = { uploaded: false, error: err instanceof Error ? err.message : 'OneDrive upload failed.' };
+          remote.googleDrive = { uploaded: false, error: err instanceof Error ? err.message : 'Google Drive upload failed.' };
         }
       }
       if (s3Configured()) {

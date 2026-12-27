@@ -141,7 +141,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
                   <td>
                     <ProductQuickView productId={p.id}>
                       {/* eslint-disable-next-line @next/next/no-img-element -- product images can be any uploaded or external URL */}
-                      {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="h-10 w-10 rounded-lg object-cover" /> : <div className="h-10 w-10 rounded-lg bg-neutral-100" />}
+                      {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="h-10 w-10 rounded-lg object-cover" loading="lazy" decoding="async" /> : <div className="h-10 w-10 rounded-lg bg-neutral-100" />}
                     </ProductQuickView>
                   </td>
                   <td>
@@ -288,7 +288,7 @@ function ProductFormDialog({ open, product, meta, onClose, onSaved }: { open: bo
           <Field label="Product image" htmlFor="p-image" className="sm:col-span-2">
             <div className="flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element -- preview of local or external product image */}
-              {imagePreview || form.imageUrl ? <img src={imagePreview || form.imageUrl || ''} alt="Product" className="h-16 w-16 rounded-lg border border-neutral-200 object-cover" /> : <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-xs text-neutral-400">No image</div>}
+              {imagePreview || form.imageUrl ? <img src={imagePreview || form.imageUrl || ''} alt="Product" className="h-16 w-16 rounded-lg border border-neutral-200 object-cover" loading="lazy" decoding="async" /> : <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-xs text-neutral-400">No image</div>}
               <div className="flex-1 space-y-2">
                 <Input id="p-image" type="text" value={form.imageUrl} onChange={(e) => { set('imageUrl', e.target.value); setImagePreview(e.target.value || null); }} placeholder="https://… or /products/image.jpg" />
                 <input type="file" accept="image/*" onChange={(e) => {

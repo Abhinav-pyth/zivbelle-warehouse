@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity, BarChart3, Barcode, Bell, BookOpen, Building2, ChevronDown, ClipboardCheck, Compass, Factory, FileText, FolderOpen, HandCoins, HelpCircle, History, KeyRound, LayoutDashboard, Loader2, LogOut, Menu, Package,
+  Activity, BarChart3, Barcode, Bell, BookOpen, Building2, ChevronDown, ClipboardCheck, Compass, Factory, FileText, FolderOpen, HandCoins, HelpCircle, History, KeyRound, LayoutDashboard, LayoutGrid, Loader2, LogOut, Menu, Package,
   MapPin, PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, QrCode, Receipt, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
@@ -30,6 +30,7 @@ const ProductTour = dynamic(() => import('@/components/product-tour').then((m) =
 
 const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
+  workspace: LayoutGrid,
   contacts: PhoneCall,
   documents: FolderOpen,
   'gst-invoices': Receipt,
@@ -65,7 +66,7 @@ const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> =
 interface ShellUser { id: string; name: string; email: string; role: string; roleName: string }
 
 const ICON_BUTTON =
-  'inline-flex h-10 w-10 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/20';
+  'inline-flex h-11 w-11 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/20';
 const MENU_ITEM =
   'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 focus:bg-neutral-100 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
 const SEARCH_PLACEHOLDER = 'Search products, SKUs, orders, customers...';
@@ -404,7 +405,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
         <Link href="/dashboard" aria-label="Open dashboard" onClick={() => { setMobileOpen(false); startNavigating('/dashboard'); }} >
           <BrandMark variant="light" compact={isCollapsed} tagline={config.brandTagline} />
         </Link>
-        <button type="button" onClick={() => setMobileOpen(false)} className="rounded-lg p-1.5 text-neutral-400 hover:bg-white/10 lg:hidden" aria-label="Close menu">
+        <button type="button" onClick={() => setMobileOpen(false)} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 lg:hidden" aria-label="Close menu">
           <X className="h-5 w-5" />
         </button>
       </div>
@@ -418,7 +419,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
           return (
           <div key={group.key} className="pt-4 first:pt-2">
             {isCollapsed ? null : (
-              <button type="button" onClick={() => toggleGroup(group.key)} className={cn('flex w-full items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] hover:text-neutral-300', groupHasActive ? 'text-white' : 'text-neutral-500')} aria-expanded={!groupCollapsed}>
+              <button type="button" onClick={() => toggleGroup(group.key)} className={cn('flex min-h-[44px] w-full items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] hover:text-neutral-300', groupHasActive ? 'text-white' : 'text-neutral-500')} aria-expanded={!groupCollapsed}>
                 <span>{group.label}</span>
                 <ChevronDown className={cn('h-3 w-3 transition-transform', groupCollapsed ? '-rotate-90' : '')} />
               </button>
@@ -436,7 +437,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                       title={isCollapsed ? item.label : undefined}
                       onClick={() => { setMobileOpen(false); startNavigating(item.href); }}
                       className={cn(
-                        'group flex items-center gap-3 rounded-lg py-2 text-[13.5px] font-medium transition-all motion-safe:hover:translate-x-0.5',
+                        'group flex min-h-[44px] items-center gap-3 rounded-lg py-2 text-[13.5px] font-medium transition-all motion-safe:hover:translate-x-0.5',
                         isCollapsed ? 'justify-center px-2' : 'px-3',
                         active ? 'bg-white text-ink shadow-[0_2px_8px_rgba(0,0,0,0.25)]' : 'text-neutral-300 hover:bg-white/[0.08] hover:text-white',
                       )}
@@ -589,10 +590,10 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
 
               {canScan ? (
                 <>
-                  <Link href="/scanner" onClick={() => startNavigating('/scanner')} className="order-2 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-ink text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 sm:order-none lg:hidden" aria-label="Scan barcode" title="Scan barcode">
+                  <Link href="/scanner" onClick={() => startNavigating('/scanner')} className="order-2 inline-flex h-11 w-11 items-center justify-center rounded-lg bg-ink text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 sm:order-none lg:hidden" aria-label="Scan barcode" title="Scan barcode">
                     <ScanLine className="h-[18px] w-[18px]" />
                   </Link>
-                  <Link href="/scanner" onClick={() => startNavigating('/scanner')} className="hidden h-10 items-center gap-2 rounded-lg bg-ink px-3.5 text-sm font-semibold text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 lg:inline-flex">
+                  <Link href="/scanner" onClick={() => startNavigating('/scanner')} className="hidden h-11 items-center gap-2 rounded-lg bg-ink px-3.5 text-sm font-semibold text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 lg:inline-flex">
                     <ScanLine className="h-4 w-4" />
                     <span>Scan Barcode</span>
                   </Link>
@@ -616,7 +617,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
               </div>
 
               <div ref={userWrapRef} className="relative order-4 sm:order-none">
-                <button type="button" ref={userBtnRef} onClick={() => setOpenMenu(openMenu === 'user' ? null : 'user')} className="inline-flex h-10 items-center gap-1 rounded-lg px-1 text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/20" aria-label={`Account menu, ${user.name}`} title="Account" aria-haspopup="menu" aria-expanded={openMenu === 'user'}>
+                <button type="button" ref={userBtnRef} onClick={() => setOpenMenu(openMenu === 'user' ? null : 'user')} className="inline-flex h-11 items-center gap-1 rounded-lg px-1 text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/20" aria-label={`Account menu, ${user.name}`} title="Account" aria-haspopup="menu" aria-expanded={openMenu === 'user'}>
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-[11px] font-bold text-white">{initialsOf(user.name)}</span>
                   <ChevronDown className="hidden h-4 w-4 sm:block" aria-hidden="true" />
                 </button>
@@ -631,6 +632,9 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                       <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => { setOpenMenu(null); setPwOpen(true); }}>
                         <KeyRound className="h-4 w-4 text-neutral-500" />Change Password
                       </button>
+                      <Link href="/security" role="menuitem" className={MENU_ITEM} onClick={() => { setOpenMenu(null); startNavigating('/security'); }}>
+                        <KeyRound className="h-4 w-4 text-neutral-500" />Security (2FA)
+                      </Link>
                       <button type="button" role="menuitem" className={MENU_ITEM} disabled={loggingOut} onClick={logout}>
                         <LogOut className="h-4 w-4 text-neutral-500" />{loggingOut ? 'Signing out…' : 'Sign Out'}
                       </button>
@@ -649,7 +653,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                   {activeItem.href === '/dashboard' ? (
                     <span className="font-medium text-ink" aria-current="page">Home</span>
                   ) : (
-                    <Link href="/dashboard" className="transition-colors hover:text-ink">Home</Link>
+                    <Link href="/dashboard" className="inline-flex min-h-[44px] items-center transition-colors hover:text-ink">Home</Link>
                   )}
                 </li>
                 {activeGroup && activeGroup.key !== 'home' ? (
@@ -660,7 +664,7 @@ export function AppShell({ user, permissions, config, footerNote, children }: {
                     <li aria-hidden="true">/</li>
                     <li>
                       {detailLabel ? (
-                        <Link href={activeItem.href} className="transition-colors hover:text-ink">{activeItem.label}</Link>
+                        <Link href={activeItem.href} className="inline-flex min-h-[44px] items-center transition-colors hover:text-ink">{activeItem.label}</Link>
                       ) : (
                         <span className="font-medium text-ink" aria-current="page">{activeItem.label}</span>
                       )}

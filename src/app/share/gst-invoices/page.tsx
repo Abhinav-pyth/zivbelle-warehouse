@@ -23,7 +23,8 @@ export default async function SharedGstInvoicesPage({ searchParams }: { searchPa
       </main>
     );
   }
-  const docs = await listCompanyDocuments('GST');
+  const docResult = await listCompanyDocuments('GST');
+  const docs = docResult.items;
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8">

@@ -20,11 +20,21 @@ const createSchema = z.object({
 export async function GET(request: Request) {
   try {
     await requireApiUser(request, { permission: 'inventory.read' });
-    const locations = await prisma.warehouseLocation.findMany({
-      include: { warehouse: { select: { id: true, code: true, name: true } }, _count: { select: { variants: true } } },
-      orderBy: [{ warehouse: { code: 'asc' } }, { code: 'asc' }],
-    });
-    return NextResponse.json(serialize({ items: locations }));
+    const q = new URL(request.url).searchParams;
+    const page = Math.max(1, Number(q.get('page')) || 1);
+    const requestedSize = Number(q.get('pageSize')) || 25;
+    const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+    const [total, locations] = await Promise.all([
+      prisma.warehouseLocation.count(),
+      prisma.warehouseLocation.findMany({
+        include: { warehouse: { select: { id: true, code: true, name: true } }, _count: { select: { variants: true } } },
+        orderBy: [{ warehouse: { code: 'asc' } }, { code: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+    return NextResponse.json(serialize({ items: locations, total, page, pageSize, totalPages }));
   } catch (error) {
     return jsonError(error);
   }

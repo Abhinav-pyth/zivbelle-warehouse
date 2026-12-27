@@ -21,15 +21,25 @@ export async function GET(request: Request) {
     await requireApiUser(request, { permission: 'reports.financial' });
     const { searchParams } = parseSearchParams(request.url);
     const accountId = searchParams.get('accountId')?.trim() || undefined;
-    const items = await prisma.bankTransfer.findMany({
-      where: accountId ? { OR: [{ fromBankAccountId: accountId }, { toBankAccountId: accountId }] } : undefined,
-      orderBy: { transferredOn: 'desc' },
-      include: {
-        fromBankAccount: { select: { id: true, bankName: true } },
-        toBankAccount: { select: { id: true, bankName: true } },
-        createdBy: { select: { name: true } },
-      },
-    });
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const requestedSize = Number(searchParams.get('pageSize')) || 25;
+    const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+    const where = accountId ? { OR: [{ fromBankAccountId: accountId }, { toBankAccountId: accountId }] } : undefined;
+    const [count, items] = await Promise.all([
+      prisma.bankTransfer.count({ where }),
+      prisma.bankTransfer.findMany({
+        where,
+        orderBy: { transferredOn: 'desc' },
+        include: {
+          fromBankAccount: { select: { id: true, bankName: true } },
+          toBankAccount: { select: { id: true, bankName: true } },
+          createdBy: { select: { name: true } },
+        },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    const totalPages = pageSize > 0 ? Math.ceil(count / pageSize) : 0;
     return NextResponse.json({
       items: items.map((t) => ({
         id: t.id,
@@ -43,6 +53,10 @@ export async function GET(request: Request) {
         notes: t.notes,
         createdByName: t.createdBy?.name ?? null,
       })),
+      total: count,
+      page,
+      pageSize,
+      totalPages,
     });
   } catch (error) {
     return jsonError(error);

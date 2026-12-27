@@ -119,7 +119,7 @@ describe('company documents', () => {
     expect((doc as unknown as Record<string, unknown>).data).toBeUndefined();
 
     const list = await listCompanyDocuments();
-    expect(list).toHaveLength(1);
+    expect(list.items).toHaveLength(1);
     const file = await getCompanyDocumentFile(doc.id);
     expect(file.fileName).toBe('gst-certificate.pdf');
     expect(file.data.equals(bytes)).toBe(true);
@@ -129,7 +129,7 @@ describe('company documents', () => {
     expect(updated.category).toBe('LEGAL');
 
     await deleteCompanyDocument(doc.id, fx.manager);
-    expect(await listCompanyDocuments()).toHaveLength(0);
+    expect((await listCompanyDocuments()).items).toHaveLength(0);
     await expectApiError(() => getCompanyDocumentFile(doc.id), 'DOCUMENT_NOT_FOUND', 404);
   });
 
@@ -165,8 +165,8 @@ describe('company documents', () => {
     await prisma.companyDocument.deleteMany();
     await restoreBackup(raw);
     const restored = await listCompanyDocuments();
-    expect(restored).toHaveLength(1);
-    const file = await getCompanyDocumentFile(restored[0]?.id ?? doc.id);
+    expect(restored.items).toHaveLength(1);
+    const file = await getCompanyDocumentFile(restored.items[0]?.id ?? doc.id);
     expect(file.data.toString()).toBe('hello company');
   });
 });

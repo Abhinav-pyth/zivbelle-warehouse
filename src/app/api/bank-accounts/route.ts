@@ -21,10 +21,20 @@ const createSchema = z.object({
 export async function GET(request: Request) {
   try {
     await requireApiUser(request, { permission: 'reports.financial' });
-    const items = await prisma.bankAccount.findMany({
-      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-    });
-    return NextResponse.json({ items });
+    const { searchParams } = new URL(request.url);
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const requestedSize = Number(searchParams.get('pageSize')) || 25;
+    const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+    const [total, items] = await Promise.all([
+      prisma.bankAccount.count(),
+      prisma.bankAccount.findMany({
+        orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+    return NextResponse.json({ items, total, page, pageSize, totalPages });
   } catch (error) {
     return jsonError(error);
   }

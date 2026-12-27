@@ -36,6 +36,9 @@ export async function GET(request: Request) {
     const from = searchParams.get('from')?.trim();
     const to = searchParams.get('to')?.trim();
     const q = searchParams.get('q')?.trim();
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const requestedSize = Number(searchParams.get('pageSize')) || 25;
+    const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
 
     const where: Record<string, unknown> = {};
     if (category) where.category = category;
@@ -55,21 +58,28 @@ export async function GET(request: Request) {
       { transactionId: { contains: q, mode: 'insensitive' } },
     ];
 
-    const items = await prisma.expense.findMany({
-      where,
-      orderBy: { spentOn: 'desc' },
-      include: {
-        bankAccount: { select: { id: true, bankName: true } },
-        purchase: { select: { id: true, purchaseNumber: true, supplier: { select: { name: true } } } },
-        manufacturer: { select: { id: true, name: true } },
-      },
-    });
-    const total = items.reduce((s, e) => s + Number(e.amount), 0);
+    const [count, items] = await Promise.all([
+      prisma.expense.count({ where }),
+      prisma.expense.findMany({
+        where,
+        orderBy: { spentOn: 'desc' },
+        include: {
+          bankAccount: { select: { id: true, bankName: true } },
+          purchase: { select: { id: true, purchaseNumber: true, supplier: { select: { name: true } } } },
+          manufacturer: { select: { id: true, name: true } },
+        },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    const agg = await prisma.expense.aggregate({ where, _sum: { amount: true } });
+    const totalAmount = Number(agg._sum.amount ?? 0);
     const byCategory = EXPENSE_CATEGORIES.map((c) => ({
       category: c,
       total: items.filter((e) => e.category === c).reduce((s, e) => s + Number(e.amount), 0),
     }));
     const paidBys = await prisma.expense.findMany({ select: { paidBy: true }, distinct: ['paidBy'] });
+    const totalPages = pageSize > 0 ? Math.ceil(count / pageSize) : 0;
     return NextResponse.json({
       items: items.map((e) => ({
         id: e.id,
@@ -91,7 +101,11 @@ export async function GET(request: Request) {
         notes: e.notes,
         createdAt: e.createdAt.toISOString(),
       })),
-      total,
+      total: count,
+      totalAmount,
+      page,
+      pageSize,
+      totalPages,
       byCategory,
       paidBys: paidBys.map((p) => p.paidBy).filter(Boolean).sort(),
     });

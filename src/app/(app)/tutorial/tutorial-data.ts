@@ -327,11 +327,11 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
         ],
       },
       {
-        heading: 'OneDrive backup',
+        heading: 'Google Drive backup',
         content: [
           'Go to Users & Settings → Backup & restore.',
-          'Click Connect OneDrive and sign in with a Microsoft account.',
-          'Click Create backup now to upload a JSON backup to your OneDrive folder.',
+          'Click Connect Google Drive and sign in with a Google account.',
+          'Click Create backup now to upload a JSON backup to your Google Drive folder.',
           'Set BACKUP_AUTO_UPLOAD in the environment to tick the box automatically on future backups.',
           'To disconnect, click Disconnect.',
         ],
@@ -387,7 +387,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     question: 'How do I back up my data?',
-    answer: 'Administrators can create a backup from Users & Settings → Backup & restore. Backups include database data and company documents. You can also upload backups to OneDrive.',
+    answer: 'Administrators can create a backup from Users & Settings → Backup & restore. Backups include database data and company documents. You can also upload backups to Google Drive.',
   },
   {
     question: 'What file types can I upload as company documents?',

@@ -5,18 +5,19 @@ import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type ToastKind = 'success' | 'error' | 'info' | 'warning';
-interface ToastItem { id: number; message: string; kind: ToastKind }
+interface ToastAction { label: string; onClick: () => void }
+interface ToastItem { id: number; message: string; kind: ToastKind; action?: ToastAction }
 
-const ToastContext = React.createContext<{ toast: (message: string, kind?: ToastKind) => void } | null>(null);
+const ToastContext = React.createContext<{ toast: (message: string, kind?: ToastKind, options?: { action?: ToastAction }) => void } | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = React.useState<ToastItem[]>([]);
   const counter = React.useRef(0);
   const remove = React.useCallback((id: number) => setItems((prev) => prev.filter((t) => t.id !== id)), []);
-  const toast = React.useCallback((message: string, kind: ToastKind = 'info') => {
+  const toast = React.useCallback((message: string, kind: ToastKind = 'info', options?: { action?: ToastAction }) => {
     counter.current += 1;
     const id = counter.current;
-    setItems((prev) => [...prev.slice(-3), { id, message, kind }]);
+    setItems((prev) => [...prev.slice(-3), { id, message, kind, action: options?.action }]);
     window.setTimeout(() => remove(id), kind === 'error' ? 7000 : 4500);
   }, [remove]);
   return (
@@ -35,6 +36,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div key={t.id} className={cn('pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm font-medium shadow-lg animate-slide-in', styles)} role={t.kind === 'error' ? 'alert' : 'status'}>
               <Icon className="mt-0.5 h-4 w-4 shrink-0" />
               <p className="flex-1 break-words">{t.message}</p>
+              {t.action ? (
+                <button type="button" onClick={() => { t.action?.onClick(); remove(t.id); }} className="shrink-0 rounded px-2 py-0.5 text-xs font-semibold text-ink underline underline-offset-2 hover:bg-neutral-100">
+                  {t.action.label}
+                </button>
+              ) : null}
               <button type="button" onClick={() => remove(t.id)} aria-label="Dismiss notification" className="rounded p-0.5 opacity-60 hover:opacity-100">
                 <X className="h-4 w-4" />
               </button>

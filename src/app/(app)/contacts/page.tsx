@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export default async function ContactsPage() {
   const user = await requirePageUser();
   const canWrite = user.role === 'ADMIN' || user.role === 'WAREHOUSE_MANAGER';
-  const [contacts, suppliers, manufacturers, partners, companyRow] = await Promise.all([
+  const [contactResult, suppliers, manufacturers, partners, companyRow] = await Promise.all([
     listContacts(),
     getSuppliers(),
     getManufacturers(),
@@ -20,6 +20,7 @@ export default async function ContactsPage() {
     prisma.setting.findUnique({ where: { key: 'company_info' } }),
   ]);
   const company = (companyRow?.value ?? {}) as Record<string, string>;
+  const contacts = contactResult.items;
   const otherNumbers: { id: string; source: string; name: string; person: string | null; phone: string | null; email: string | null }[] = [];
   if (company.name && (company.phone || company.email)) {
     otherNumbers.push({ id: 'company', source: 'Company', name: company.name, person: company.address || null, phone: company.phone || null, email: company.email || null });

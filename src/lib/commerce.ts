@@ -243,6 +243,7 @@ export async function createStockCount(input: { warehouseId?: string; notes?: st
     const warehouse = input.warehouseId
       ? await tx.warehouse.findUnique({ where: { id: input.warehouseId } })
       : await tx.warehouse.findFirst({ where: { isActive: true }, orderBy: { createdAt: 'asc' } });
+    if (input.warehouseId && !warehouse) throw new ApiError(422, 'Select a valid warehouse.', 'INVALID_WAREHOUSE');
     if (!warehouse) throw new ApiError(500, 'No warehouse is configured.', 'NO_WAREHOUSE');
     const variants = await tx.productVariant.findMany({
       where: { deletedAt: null, isActive: true, product: { deletedAt: null, isActive: true } },
@@ -329,6 +330,18 @@ export async function submitStockCount(countId: string) {
       throw new ApiError(409, `${pending.length} SKU(s) are not counted yet. Enter 0 for uncounted SKUs before submitting.`, 'COUNT_INCOMPLETE', { pending: pending.length });
     }
     return tx.stockCount.update({ where: { id: count.id }, data: { status: 'SUBMITTED', submittedAt: new Date() }, include: countInclude });
+  }, TX_OPTIONS);
+}
+
+/** Delete a draft stock count. Submitted and approved counts cannot be deleted. */
+export async function deleteStockCount(countId: string) {
+  return prisma.$transaction(async (tx) => {
+    const count = await lockCount(tx, countId);
+    if (count.status !== 'DRAFT') {
+      throw new ApiError(409, `Only draft stock counts can be deleted. Count ${count.countNumber} is ${count.status}.`, 'INVALID_COUNT_STATUS');
+    }
+    await tx.stockCount.delete({ where: { id: count.id } });
+    return count;
   }, TX_OPTIONS);
 }
 

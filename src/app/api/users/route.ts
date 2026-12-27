@@ -24,8 +24,17 @@ const createSchema = z.object({
 export async function GET(request: Request) {
   try {
     await requireApiUser(request, { permission: 'users.manage', roles: ['ADMIN'] });
-    const users = await prisma.user.findMany({ where: { deletedAt: null }, select: userSelect, orderBy: { createdAt: 'asc' } });
-    return NextResponse.json(serialize({ items: users }));
+    const { searchParams } = new URL(request.url);
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const requestedSize = Number(searchParams.get('pageSize')) || 25;
+    const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+    const where = { deletedAt: null };
+    const [total, users] = await Promise.all([
+      prisma.user.count({ where }),
+      prisma.user.findMany({ where, select: userSelect, orderBy: { createdAt: 'asc' }, skip: (page - 1) * pageSize, take: pageSize }),
+    ]);
+    const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+    return NextResponse.json(serialize({ items: users, total, page, pageSize, totalPages }));
   } catch (error) {
     return jsonError(error);
   }

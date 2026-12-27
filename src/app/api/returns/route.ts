@@ -37,8 +37,13 @@ export async function GET(request: Request) {
           }
         : {}),
     };
-    const returns = await prisma.return.findMany({ where, include: returnInclude, orderBy: { createdAt: 'desc' }, take: 100 });
-    return NextResponse.json(serialize({ items: returns }));
+    const page = Math.max(1, Number(q.get('page') || 1));
+    const pageSize = Math.min(100, Math.max(1, Number(q.get('pageSize') || 100)));
+    const [returns, total] = await Promise.all([
+      prisma.return.findMany({ where, include: returnInclude, orderBy: { createdAt: 'desc' }, take: pageSize, skip: (page - 1) * pageSize }),
+      prisma.return.count({ where }),
+    ]);
+    return NextResponse.json(serialize({ items: returns, total, page, pageSize, totalPages: Math.ceil(total / pageSize) }));
   } catch (error) {
     return jsonError(error);
   }

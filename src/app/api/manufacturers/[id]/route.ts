@@ -6,11 +6,12 @@ import { ApiError, jsonError, readJson } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
 import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
+import { phoneField } from '@/lib/validation';
 
 const updateSchema = z.object({
   name: z.string().trim().min(2).max(150).optional(),
   contactPerson: z.string().trim().max(100).nullable().optional(),
-  phone: z.string().trim().max(20).nullable().optional(),
+  phone: phoneField,
   email: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
   address: z.string().trim().max(500).nullable().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),

@@ -6,7 +6,7 @@ Backups are JSON files created by `createBackup()`. Each backup contains every d
 
 ## Storage
 
-- On Vercel, backups are written to `/tmp` (ephemeral). They are not permanent. Upload to OneDrive or S3 for persistence.
+- On Vercel, backups are written to `/tmp` (ephemeral). They are not permanent. Upload to Google Drive or S3 for persistence.
 - Local backups are stored in `storage/backups`.
 
 ## Restore Safeguards

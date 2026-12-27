@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { gstinField, phoneField } from './validation';
 
 export const invoiceItemSchema = z.object({
   description: z.string().trim().min(1).max(300),
@@ -11,9 +12,9 @@ export const invoiceItemSchema = z.object({
 export const invoiceBodySchema = z.object({
   customerId: z.string().trim().nullable().optional(),
   customerName: z.string().trim().max(150).optional(),
-  customerPhone: z.string().trim().max(30).nullable().optional(),
+  customerPhone: phoneField,
   customerEmail: z.string().trim().max(200).nullable().optional(),
-  customerGstin: z.string().trim().max(20).nullable().optional(),
+  customerGstin: gstinField,
   billingAddress: z.string().trim().max(1000).nullable().optional(),
   invoiceDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   dueDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),

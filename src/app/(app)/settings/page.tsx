@@ -8,7 +8,7 @@ import { getMarketplaceSyncStatus } from '@/lib/marketplace-sync';
 import { flipkartConfigured, getFlipkartSyncState } from '@/lib/flipkart';
 import { getMarketplaceAdapter } from '@/lib/marketplace-adapter';
 import { listBackupRecords } from '@/lib/backup';
-import { getOnedriveStatus } from '@/lib/onedrive';
+import { getGoogleDriveStatus } from '@/lib/google-drive';
 import { getAppConfig } from '@/lib/app-config-server';
 import { getCategories, getColours } from '@/lib/reference-data';
 import { SettingsClient } from './settings-client';
@@ -18,7 +18,7 @@ type SettingsTab = (typeof TABS)[number];
 
 export const metadata: Metadata = { title: 'Users & Settings' };
 export const dynamic = 'force-dynamic';
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string; onedrive?: string; message?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string; googleDrive?: string; message?: string }> }) {
   const admin = await requirePageAdmin();
   const sp = await searchParams;
   const initialTab: SettingsTab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as SettingsTab) : 'users';
@@ -27,7 +27,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const needsBackups = initialTab === 'backups';
 
   // Load only the data for the open tab. Other tabs load when you open them.
-  const [users, skuRules, companyRow, categories, colours, configs, logs, syncState, backupRecords, flipkartRecent, onedrive, lastUploadRow, appConfig] = await Promise.all([
+  const [users, skuRules, companyRow, categories, colours, configs, logs, syncState, backupRecords, flipkartRecent, googleDrive, lastUploadRow, appConfig] = await Promise.all([
     initialTab === 'users'
       ? prisma.user.findMany({
           where: { deletedAt: null },
@@ -54,10 +54,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           select: { id: true, action: true, details: true, createdAt: true },
         })
       : Promise.resolve([]),
-    getOnedriveStatus(),
+    getGoogleDriveStatus(),
     needsBackups
       ? prisma.auditLog.findFirst({
-          where: { action: 'BACKUP_ONEDRIVE_UPLOADED' },
+          where: { action: 'BACKUP_GOOGLE_DRIVE_UPLOADED' },
           orderBy: { createdAt: 'desc' },
           select: { entityId: true, details: true, createdAt: true },
         })
@@ -65,10 +65,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     getAppConfig(),
   ]);
 
-  const notice = needsBackups && sp.onedrive === 'connected'
-    ? { kind: 'success' as const, text: `OneDrive connected${onedrive.accountEmail ? ` as ${onedrive.accountEmail}` : ''}. New backups upload to the folder "${onedrive.folder}".` }
-    : needsBackups && sp.onedrive === 'error'
-      ? { kind: 'error' as const, text: (sp.message || 'Could not connect OneDrive. Try again.').slice(0, 240) }
+  const notice = needsBackups && sp.googleDrive === 'connected'
+    ? { kind: 'success' as const, text: `Google Drive connected${googleDrive.accountEmail ? ` as ${googleDrive.accountEmail}` : ''}. New backups upload to the folder "${googleDrive.folder}".` }
+    : needsBackups && sp.googleDrive === 'error'
+      ? { kind: 'error' as const, text: (sp.message || 'Could not connect Google Drive. Try again.').slice(0, 240) }
       : null;
   const lastUpload = lastUploadRow
     ? { fileName: lastUploadRow.entityId ?? 'Backup', webUrl: ((lastUploadRow.details ?? {}) as { webUrl?: string | null }).webUrl ?? null, at: lastUploadRow.createdAt }
@@ -120,7 +120,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       currentUserId={admin.id}
       initialTab={initialTab}
       notice={notice}
-      onedrive={onedrive}
+      googleDrive={googleDrive}
       lastUpload={serialize(lastUpload)}
       appConfig={appConfig}
       initial={serialize({

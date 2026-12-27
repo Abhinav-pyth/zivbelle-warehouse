@@ -4,10 +4,11 @@ import { prisma } from '@/lib/db';
 import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { requireApiUser } from '@/lib/auth';
 import { auditSafe } from '@/lib/audit';
+import { phoneField } from '@/lib/validation';
 
 const createSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  phone: z.string().trim().max(30).optional().nullable(),
+  phone: phoneField,
   email: z.string().trim().email().max(200).optional().nullable().or(z.literal('')),
   notes: z.string().trim().max(500).optional().nullable(),
   isActive: z.boolean().optional(),
@@ -18,11 +19,16 @@ export async function GET(request: Request) {
     await requireApiUser(request, { permission: 'reports.financial' });
     const { searchParams } = parseSearchParams(request.url);
     const q = searchParams.get('q')?.trim() || undefined;
-    const items = await prisma.partner.findMany({
-      where: q ? { name: { contains: q, mode: 'insensitive' } } : undefined,
-      orderBy: { name: 'asc' },
-    });
-    return NextResponse.json({ items });
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const requestedSize = Number(searchParams.get('pageSize')) || 25;
+    const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+    const where = q ? { name: { contains: q, mode: 'insensitive' as const } } : undefined;
+    const [total, items] = await Promise.all([
+      prisma.partner.count({ where }),
+      prisma.partner.findMany({ where, orderBy: { name: 'asc' }, skip: (page - 1) * pageSize, take: pageSize }),
+    ]);
+    const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+    return NextResponse.json({ items, total, page, pageSize, totalPages });
   } catch (error) {
     return jsonError(error);
   }

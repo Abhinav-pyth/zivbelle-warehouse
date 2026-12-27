@@ -22,19 +22,35 @@ export function SuppliersClient({ initial, canWrite }: { initial: { items: Suppl
   const [search, setSearch] = React.useState(initial.search);
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<SupplierRow | null>(null);
+  const [items, setItems] = React.useState(initial.items);
   const [archiving, setArchiving] = React.useState<SupplierRow | null>(null);
   const [busy, setBusy] = React.useState(false);
+
+  React.useEffect(() => { setItems(initial.items); }, [initial.items]);
 
   function go(term = search) { router.push(term.trim() ? `/suppliers?search=${encodeURIComponent(term.trim())}` : '/suppliers'); }
 
   async function archive() {
     if (!archiving) return;
+    const target = archiving;
     setBusy(true);
-    try { await apiFetch(`/api/suppliers/${archiving.id}`, { method: 'DELETE' }); toast(`${archiving.name} archived.`, 'success'); setArchiving(null); router.refresh(); }
-    catch (e) { toast(e instanceof Error ? e.message : 'Could not archive supplier.', 'error'); } finally { setBusy(false); }
+    // Optimistic removal from the list.
+    setItems((prev) => prev.filter((s) => s.id !== target.id));
+    try {
+      await apiFetch(`/api/suppliers/${target.id}`, { method: 'DELETE' });
+      toast(`${target.name} archived.`, 'success');
+      setArchiving(null);
+      router.refresh();
+    } catch (e) {
+      // Revert on failure.
+      setItems((prev) => [target, ...prev]);
+      toast(e instanceof Error ? e.message : 'Could not archive supplier.', 'error');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'name', 'asc');
+  const { sortKey, sortDir, toggle, sorted } = useSortable(items, 'name', 'asc');
 
   const SortTh = useSortHeader(sortKey, sortDir, toggle);
 
@@ -48,7 +64,7 @@ export function SuppliersClient({ initial, canWrite }: { initial: { items: Suppl
       </FilterBar>
 
       <div className="table-wrap">
-        {initial.items.length === 0 ? <EmptyState icon={Building2} title="No suppliers found" description={initial.search ? 'Try another search.' : 'Add your footwear suppliers to record purchases and stock-in.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New supplier</Button> : undefined} /> : (
+        {items.length === 0 ? <EmptyState icon={Building2} title="No suppliers found" description={initial.search ? 'Try another search.' : 'Add your footwear suppliers to record purchases and stock-in.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New supplier</Button> : undefined} /> : (
           <table className="data-table">
             <thead><tr><SortTh k="name" label="Supplier" /><SortTh k="contactPerson" label="Contact person" /><th>Phone / Email</th><th>GSTIN</th><th>Address</th><SortTh k="leadTimeDays" label="Lead time (days)" className="text-right" /><SortTh k="_count.purchases" label="Purchases" className="text-right" /><SortTh k="isActive" label="Status" /><th className="text-right">Actions</th></tr></thead>
             <tbody>

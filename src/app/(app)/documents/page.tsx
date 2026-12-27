@@ -11,6 +11,6 @@ export const dynamic = 'force-dynamic';
 export default async function CompanyDocumentsPage() {
   const user = await requirePageUser();
   const canWrite = user.role === 'ADMIN' || user.role === 'WAREHOUSE_MANAGER';
-  const [documents, config] = await Promise.all([listCompanyDocuments(), getAppConfig()]);
-  return <DocumentsClient initial={serialize({ items: documents })} canWrite={canWrite} maxMb={config.options.documentsMaxMb} />;
+  const [docResult, config] = await Promise.all([listCompanyDocuments(), getAppConfig()]);
+  return <DocumentsClient initial={serialize({ items: docResult.items })} canWrite={canWrite} maxMb={config.options.documentsMaxMb} />;
 }

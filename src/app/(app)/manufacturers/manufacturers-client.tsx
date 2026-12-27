@@ -23,7 +23,10 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
   const [search, setSearch] = React.useState(initial.search);
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<ManufacturerRow | null>(null);
+  const [items, setItems] = React.useState(initial.items);
   const [archiving, setArchiving] = React.useState<ManufacturerRow | null>(null);
+
+  React.useEffect(() => { setItems(initial.items); }, [initial.items]);
   const [paying, setPaying] = React.useState<ManufacturerRow | null>(null);
   const [busy, setBusy] = React.useState(false);
 
@@ -31,12 +34,23 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
 
   async function archive() {
     if (!archiving) return;
+    const target = archiving;
     setBusy(true);
-    try { await apiFetch(`/api/manufacturers/${archiving.id}`, { method: 'DELETE' }); toast(`${archiving.name} archived.`, 'success'); setArchiving(null); router.refresh(); }
-    catch (e) { toast(e instanceof Error ? e.message : 'Could not archive manufacturer.', 'error'); } finally { setBusy(false); }
+    setItems((prev) => prev.filter((m) => m.id !== target.id));
+    try {
+      await apiFetch(`/api/manufacturers/${target.id}`, { method: 'DELETE' });
+      toast(`${target.name} archived.`, 'success');
+      setArchiving(null);
+      router.refresh();
+    } catch (e) {
+      setItems((prev) => [target, ...prev]);
+      toast(e instanceof Error ? e.message : 'Could not archive manufacturer.', 'error');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'name', 'asc');
+  const { sortKey, sortDir, toggle, sorted } = useSortable(items, 'name', 'asc');
 
   const SortTh = useSortHeader(sortKey, sortDir, toggle);
 
@@ -50,7 +64,7 @@ export function ManufacturersClient({ initial, canWrite }: { initial: { items: M
       </FilterBar>
 
       <div className="table-wrap">
-        {initial.items.length === 0 ? <EmptyState icon={Factory} title="No manufacturers found" description={initial.search ? 'Try another search.' : 'Add the manufacturers who make your footwear.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New manufacturer</Button> : undefined} /> : (
+        {items.length === 0 ? <EmptyState icon={Factory} title="No manufacturers found" description={initial.search ? 'Try another search.' : 'Add the manufacturers who make your footwear.'} action={canWrite && !initial.search ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New manufacturer</Button> : undefined} /> : (
           <table className="data-table [&_th]:px-2 [&_td]:px-2">
             <thead><tr><SortTh k="name" label="Manufacturer / Contact" /><th>Phone / Email</th><th>Address</th><th>Bank account</th><th>Notes</th><SortTh k="_count.products" label="Products" className="text-right" /><SortTh k="totalPaid" label="Total paid" className="text-right" /><SortTh k="isActive" label="Status" /><th className="whitespace-nowrap text-right">Actions</th></tr></thead>
             <tbody>

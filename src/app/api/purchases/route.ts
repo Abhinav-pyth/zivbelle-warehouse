@@ -30,16 +30,25 @@ const schema = z.object({
 export async function GET(request: Request) {
   try {
     await requireApiUser(request, { permission: 'inventory.read' });
-    const purchases = await prisma.purchase.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-      include: {
-        supplier: { select: { id: true, name: true } },
-        createdBy: { select: { name: true } },
-        items: { include: { variant: { select: { sku: true, product: { select: { name: true } } } } } },
-      },
-    });
-    return NextResponse.json(serialize({ items: purchases }));
+    const { searchParams } = new URL(request.url);
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const requestedSize = Number(searchParams.get('pageSize')) || 25;
+    const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
+    const [total, purchases] = await Promise.all([
+      prisma.purchase.count(),
+      prisma.purchase.findMany({
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: {
+          supplier: { select: { id: true, name: true } },
+          createdBy: { select: { name: true } },
+          items: { include: { variant: { select: { sku: true, product: { select: { name: true } } } } } },
+        },
+      }),
+    ]);
+    const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+    return NextResponse.json(serialize({ items: purchases, total, page, pageSize, totalPages }));
   } catch (error) {
     return jsonError(error);
   }

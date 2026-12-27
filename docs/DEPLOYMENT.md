@@ -261,7 +261,7 @@ Order and safety notes:
 - Apply additive migrations before the code deploy. This avoids downtime. The migrations here only add tables and columns, so old code keeps working.
 - Never put `prisma migrate deploy` in the Vercel build command. Build-time credentials are risky, and a failed migration would block the whole deploy.
 - For destructive changes (drop column or table), reverse the order: deploy code that no longer uses it, then migrate.
-- On Vercel, app backups are written to `/tmp` and are not persistent. Rely on Neon snapshots or OneDrive uploads for real backups.
+- On Vercel, app backups are written to `/tmp` and are not persistent. Rely on Neon snapshots or Google Drive uploads for real backups.
 
 ### Automated release with GitHub Actions
 

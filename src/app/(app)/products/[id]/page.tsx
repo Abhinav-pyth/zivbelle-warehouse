@@ -44,7 +44,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start">
         {p.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={p.imageUrl} alt={p.name} className="h-28 w-28 rounded-xl object-cover" />
+          <img src={p.imageUrl} alt={p.name} className="h-28 w-28 rounded-xl object-cover" loading="lazy" decoding="async" />
         ) : (
           <div className="h-28 w-28 rounded-xl bg-neutral-100" />
         )}

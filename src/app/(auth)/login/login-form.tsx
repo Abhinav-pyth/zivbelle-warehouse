@@ -15,15 +15,32 @@ export function LoginForm({ landingPath = '/dashboard' }: { landingPath?: string
   const [show, setShow] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [challengeToken, setChallengeToken] = React.useState('');
+  const [code, setCode] = React.useState('');
+  const [useRecovery, setUseRecovery] = React.useState(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      await apiFetch('/api/auth/login', { method: 'POST', json: { email, password } });
-      router.replace(landingPath);
-      router.refresh();
+      if (!challengeToken) {
+        const res = await apiFetch<{ requiresTwoFactor?: boolean; challengeToken?: string }>('/api/auth/login', { method: 'POST', json: { email, password } });
+        if (res?.requiresTwoFactor && res.challengeToken) {
+          setChallengeToken(res.challengeToken);
+          setLoading(false);
+          return;
+        }
+        router.replace(landingPath);
+        router.refresh();
+      } else {
+        await apiFetch('/api/auth/2fa/verify-login', {
+          method: 'POST',
+          json: useRecovery ? { challengeToken, recoveryCode: code } : { challengeToken, code },
+        });
+        router.replace(landingPath);
+        router.refresh();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed.');
       setLoading(false);
@@ -44,9 +61,19 @@ export function LoginForm({ landingPath = '/dashboard' }: { landingPath?: string
           </button>
         </div>
       </Field>
+      {challengeToken ? (
+        <>
+          <Field label={useRecovery ? 'Recovery code' : 'Verification code'} htmlFor="totp-code">
+            <Input id="totp-code" name="code" type="text" autoComplete="one-time-code" required autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder={useRecovery ? 'XXXX-XXXX-XXXX' : '6-digit code'} />
+          </Field>
+          <button type="button" onClick={() => { setUseRecovery((v) => !v); setCode(''); }} className="text-xs text-neutral-500 underline">
+            {useRecovery ? 'Use authenticator code instead' : 'Use a recovery code instead'}
+          </button>
+        </>
+      ) : null}
       <Button type="submit" size="lg" className="w-full" loading={loading}>
         {!loading ? <LogIn /> : null}
-        Sign in
+        {challengeToken ? 'Verify' : 'Sign in'}
       </Button>
     </form>
   );

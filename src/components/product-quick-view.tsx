@@ -432,7 +432,7 @@ function QuickViewBody({ data, detailsHref }: { data: QuickViewData; detailsHref
       <div className="flex gap-3">
         {img ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={img} alt={p.name} className="h-16 w-16 rounded-lg border border-neutral-200 object-cover" />
+          <img src={img} alt={p.name} className="h-16 w-16 rounded-lg border border-neutral-200 object-cover" loading="lazy" decoding="async" />
         ) : (
           <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-[10px] text-neutral-400">No image</div>
         )}

@@ -4,10 +4,11 @@ import { prisma } from '@/lib/db';
 import { jsonError, readJson } from '@/lib/http';
 import { requireApiUser } from '@/lib/auth';
 import { auditSafe } from '@/lib/audit';
+import { phoneField } from '@/lib/validation';
 
 const updateSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
-  phone: z.string().trim().max(30).optional().nullable(),
+  phone: phoneField,
   email: z.string().trim().email().max(200).optional().nullable().or(z.literal('')),
   notes: z.string().trim().max(500).optional().nullable(),
   isActive: z.boolean().optional(),

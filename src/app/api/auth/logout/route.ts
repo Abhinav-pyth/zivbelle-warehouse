@@ -15,7 +15,7 @@ export async function POST() {
       if (session) await auditSafe({ userId: session.userId, action: 'LOGOUT', entityType: 'USER', entityId: session.userId });
     }
     const response = NextResponse.json({ ok: true });
-    response.cookies.set(SESSION_COOKIE, '', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 0 });
+    response.cookies.set(SESSION_COOKIE, '', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 0, secure: (process.env.APP_URL ?? '').startsWith('https://') });
     return response;
   } catch (error) {
     return jsonError(error);
