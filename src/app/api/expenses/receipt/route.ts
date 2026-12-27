@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import sharp from 'sharp';
 import { requireApiUser } from '@/lib/auth';
 import { createFileAsset } from '@/lib/file-assets';
+import { extensionForMime, loadSharp } from '@/lib/image-optimize';
 import { auditSafe } from '@/lib/audit';
 import { ApiError, jsonError } from '@/lib/http';
 
@@ -10,7 +10,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_DIMENSION = 1600;
 
-/** Upload an expense bill. Images are resized and stored as WebP; PDFs are stored as-is. */
+/** Upload an expense bill. Images are resized and stored as WebP when sharp is available; PDFs are stored as-is. */
 export async function POST(request: Request) {
   try {
     const user = await requireApiUser(request, { permission: 'reports.financial' });
@@ -26,17 +26,23 @@ export async function POST(request: Request) {
     let fileName: string;
 
     if (IMAGE_TYPES.has(file.type)) {
-      try {
-        data = await sharp(bytes)
-          .rotate()
-          .resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: 'inside', withoutEnlargement: true })
-          .webp({ quality: 82 })
-          .toBuffer();
-      } catch {
-        throw new ApiError(422, 'The image file could not be read. Choose a valid JPEG, PNG or WebP image.', 'VALIDATION_ERROR');
+      data = bytes;
+      mimeType = file.type;
+      fileName = `${randomUUID()}.${extensionForMime(file.type)}`;
+      const sharp = await loadSharp();
+      if (sharp) {
+        try {
+          data = await sharp(bytes)
+            .rotate()
+            .resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: 82 })
+            .toBuffer();
+          mimeType = 'image/webp';
+          fileName = `${randomUUID()}.webp`;
+        } catch {
+          throw new ApiError(422, 'The image file could not be read. Choose a valid JPEG, PNG or WebP image.', 'VALIDATION_ERROR');
+        }
       }
-      mimeType = 'image/webp';
-      fileName = `${randomUUID()}.webp`;
     } else if (file.type === 'application/pdf' && bytes.subarray(0, 5).toString('latin1') === '%PDF-') {
       data = bytes;
       mimeType = 'application/pdf';

@@ -1,4 +1,3 @@
-import { execFileSync } from 'child_process';
 import { prisma } from './db';
 import { flipkartConfigured } from './flipkart';
 import { s3Configured } from './s3-storage';
@@ -66,7 +65,11 @@ function makeCheck(input: {
 
 function commandAvailable(command: string): boolean {
   try {
-    execFileSync(command, ['--version'], { stdio: 'ignore', timeout: 3000 });
+    // child_process is optional: it exists on Node servers but not on Cloudflare Workers.
+    const proc = process as unknown as { getBuiltinModule?: (id: string) => unknown };
+    const mod = proc.getBuiltinModule?.('child_process') as typeof import('child_process') | undefined;
+    if (!mod) return false;
+    mod.execFileSync(command, ['--version'], { stdio: 'ignore', timeout: 3000 });
     return true;
   } catch {
     return false;

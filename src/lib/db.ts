@@ -1,4 +1,6 @@
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { cache } from 'react';
 import { CACHE_TAGS, dropCache } from './server-cache';
 import { recordDbError, recordDbQuery } from './monitoring';
 
@@ -40,47 +42,115 @@ export function databaseUrl(raw = process.env.DATABASE_URL): string | undefined 
   }
 }
 
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+function isCloudflareWorker() {
+  return typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
+}
 
-const base =
-  globalForPrisma.prisma ??
-  new PrismaClient({
-    datasourceUrl: databaseUrl(),
+function buildClient(): PrismaClient {
+  const url = databaseUrl();
+  // Prisma's Postgres driver adapter runs on both Node.js and Cloudflare Workers
+  // (the old native query engine binary cannot run on Workers).
+  const adapter = url ? new PrismaPg({ connectionString: url }) : undefined;
+  const base = new PrismaClient({
+    adapter,
     log: process.env.PRISMA_QUERY_LOG === '1' ? ['query', 'warn', 'error'] : (process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error']),
   });
 
-if (!globalForPrisma.prisma) {
   (base as unknown as { $on: (event: string, cb: (e: { target: string; duration: number; query: string }) => void) => void }).$on('query', (event) => {
     recordDbQuery(undefined, event.target, event.duration, event.query);
   });
-}
 
-const dashboardModels = new Set([
-  'Product',
-  'ProductVariant',
-  'InventoryBalance',
-  'Order',
-  'OrderItem',
-  'Return',
-  'ReturnItem',
-  'CustomerFollowUp',
-  'Customer',
-  'Purchase',
-  'PurchaseItem',
-  'InventoryMovement',
-  'Invoice',
-  'InvoicePayment',
-  'Expense',
-]);
+  const dashboardModels = new Set([
+    'Product',
+    'ProductVariant',
+    'InventoryBalance',
+    'Order',
+    'OrderItem',
+    'Return',
+    'ReturnItem',
+    'CustomerFollowUp',
+    'Customer',
+    'Purchase',
+    'PurchaseItem',
+    'InventoryMovement',
+    'Invoice',
+    'InvoicePayment',
+    'Expense',
+  ]);
 
-function invalidate(action: string, model: string | undefined) {
-  if (model && dashboardModels.has(model) && /^(create|update|delete|upsert)/.test(action)) {
-    dropCache(CACHE_TAGS.dashboard);
-  }
-}
+  const invalidate = (action: string, model: string | undefined) => {
+    if (model && dashboardModels.has(model) && /^(create|update|delete|upsert)/.test(action)) {
+      dropCache(CACHE_TAGS.dashboard);
+    }
+  };
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  const extended = base.$extends({
+    query: {
+      $allModels: {
+        async findUnique({ model, args, query }) {
+          return withDbRetry(`findUnique:${model ?? 'unknown'}`, () => query(args));
+        },
+        async findUniqueOrThrow({ model, args, query }) {
+          return withDbRetry(`findUniqueOrThrow:${model ?? 'unknown'}`, () => query(args));
+        },
+        async findFirst({ model, args, query }) {
+          return withDbRetry(`findFirst:${model ?? 'unknown'}`, () => query(args));
+        },
+        async findFirstOrThrow({ model, args, query }) {
+          return withDbRetry(`findFirstOrThrow:${model ?? 'unknown'}`, () => query(args));
+        },
+        async findMany({ model, args, query }) {
+          return withDbRetry(`findMany:${model ?? 'unknown'}`, () => query(args));
+        },
+        async count({ model, args, query }) {
+          return withDbRetry(`count:${model ?? 'unknown'}`, () => query(args));
+        },
+        async aggregate({ model, args, query }) {
+          return withDbRetry(`aggregate:${model ?? 'unknown'}`, () => query(args));
+        },
+        async groupBy({ model, args, query }) {
+          return withDbRetry(`groupBy:${model ?? 'unknown'}`, () => query(args));
+        },
+        async create({ model, args, query }) {
+          const result = await withDbRetry(`create:${model ?? 'unknown'}`, () => query(args));
+          invalidate('create', model);
+          return result;
+        },
+        async createMany({ model, args, query }) {
+          const result = await withDbRetry(`createMany:${model ?? 'unknown'}`, () => query(args));
+          invalidate('createMany', model);
+          return result;
+        },
+        async update({ model, args, query }) {
+          const result = await withDbRetry(`update:${model ?? 'unknown'}`, () => query(args));
+          invalidate('update', model);
+          return result;
+        },
+        async updateMany({ model, args, query }) {
+          const result = await withDbRetry(`updateMany:${model ?? 'unknown'}`, () => query(args));
+          invalidate('updateMany', model);
+          return result;
+        },
+        async delete({ model, args, query }) {
+          const result = await withDbRetry(`delete:${model ?? 'unknown'}`, () => query(args));
+          invalidate('delete', model);
+          return result;
+        },
+        async deleteMany({ model, args, query }) {
+          const result = await withDbRetry(`deleteMany:${model ?? 'unknown'}`, () => query(args));
+          invalidate('deleteMany', model);
+          return result;
+        },
+        async upsert({ model, args, query }) {
+          const result = await withDbRetry(`upsert:${model ?? 'unknown'}`, () => query(args));
+          invalidate('upsert', model);
+          return result;
+        },
+      },
+    },
+  }) as unknown as PrismaClient;
+
+  return extended;
 }
 
 export function isTransientDbError(error: unknown): boolean {
@@ -103,85 +173,42 @@ export async function withDbRetry<T>(operation: string, run: () => Promise<T>): 
         recordDbError(error, { operation, attempt: attempt + 1 });
         throw error;
       }
-      await sleep(100 * (attempt + 1));
+      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
     }
   }
   throw lastError;
 }
 
-const extended = base.$extends({
-  query: {
-    $allModels: {
-      async findUnique({ model, args, query }) {
-        return withDbRetry(`findUnique:${model ?? 'unknown'}`, () => query(args));
-      },
-      async findUniqueOrThrow({ model, args, query }) {
-        return withDbRetry(`findUniqueOrThrow:${model ?? 'unknown'}`, () => query(args));
-      },
-      async findFirst({ model, args, query }) {
-        return withDbRetry(`findFirst:${model ?? 'unknown'}`, () => query(args));
-      },
-      async findFirstOrThrow({ model, args, query }) {
-        return withDbRetry(`findFirstOrThrow:${model ?? 'unknown'}`, () => query(args));
-      },
-      async findMany({ model, args, query }) {
-        return withDbRetry(`findMany:${model ?? 'unknown'}`, () => query(args));
-      },
-      async count({ model, args, query }) {
-        return withDbRetry(`count:${model ?? 'unknown'}`, () => query(args));
-      },
-      async aggregate({ model, args, query }) {
-        return withDbRetry(`aggregate:${model ?? 'unknown'}`, () => query(args));
-      },
-      async groupBy({ model, args, query }) {
-        return withDbRetry(`groupBy:${model ?? 'unknown'}`, () => query(args));
-      },
-      async create({ model, args, query }) {
-        const result = await withDbRetry(`create:${model ?? 'unknown'}`, () => query(args));
-        invalidate('create', model);
-        return result;
-      },
-      async createMany({ model, args, query }) {
-        const result = await withDbRetry(`createMany:${model ?? 'unknown'}`, () => query(args));
-        invalidate('createMany', model);
-        return result;
-      },
-      async update({ model, args, query }) {
-        const result = await withDbRetry(`update:${model ?? 'unknown'}`, () => query(args));
-        invalidate('update', model);
-        return result;
-      },
-      async updateMany({ model, args, query }) {
-        const result = await withDbRetry(`updateMany:${model ?? 'unknown'}`, () => query(args));
-        invalidate('updateMany', model);
-        return result;
-      },
-      async delete({ model, args, query }) {
-        const result = await withDbRetry(`delete:${model ?? 'unknown'}`, () => query(args));
-        invalidate('delete', model);
-        return result;
-      },
-      async deleteMany({ model, args, query }) {
-        const result = await withDbRetry(`deleteMany:${model ?? 'unknown'}`, () => query(args));
-        invalidate('deleteMany', model);
-        return result;
-      },
-      async upsert({ model, args, query }) {
-        const result = await withDbRetry(`upsert:${model ?? 'unknown'}`, () => query(args));
-        invalidate('upsert', model);
-        return result;
-      },
-    },
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+
+/** One client per Node process (tests, scripts, next dev, Vercel). */
+function nodeClient(): PrismaClient {
+  if (!globalForPrisma.prisma) globalForPrisma.prisma = buildClient();
+  return globalForPrisma.prisma;
+}
+
+/**
+ * On Cloudflare Workers a client (and its pg pool) must not be shared between
+ * requests. React's `cache` makes one client per request; the Worker isolate
+ * creates a fresh connection pool for the next request.
+ */
+const requestClient = cache(() => buildClient());
+
+function currentClient(): PrismaClient {
+  return isCloudflareWorker() ? requestClient() : nodeClient();
+}
+
+/**
+ * Lazy proxy so existing `prisma.model.method()` call sites stay unchanged
+ * while the real client is created per request on Cloudflare Workers.
+ */
+export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const client = currentClient();
+    const value = Reflect.get(client as object, prop, client);
+    return typeof value === 'function' ? value.bind(client) : value;
   },
-}) as unknown as PrismaClient;
-
-// Raw queries are intentionally left unwrapped. Wrapping them on the extended
-// client previously either bypassed the active transaction (binding to `base`)
-// or crashed the Prisma query engine (patching the prototype). Keeping them
-// unwrapped preserves transactional behaviour for locks and numbering.
-
-
-export const prisma = extended;
-
-if (!globalForPrisma.prisma) globalForPrisma.prisma = base;
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = base;
+  has(_target, prop) {
+    return prop in (currentClient() as object);
+  },
+});

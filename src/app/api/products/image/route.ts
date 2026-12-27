@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import sharp from 'sharp';
 import { requireApiUser } from '@/lib/auth';
 import { createFileAsset } from '@/lib/file-assets';
+import { extensionForMime, loadSharp } from '@/lib/image-optimize';
 import { auditSafe } from '@/lib/audit';
 import { jsonError } from '@/lib/http';
 
@@ -20,16 +20,30 @@ export async function POST(request: Request) {
     if (file.size > MAX_BYTES) throw new Error('Image must be 5 MB or smaller.');
 
     const bytes = Buffer.from(await file.arrayBuffer());
-    const optimised = await sharp(bytes)
-      .rotate()
-      .resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toBuffer();
+    // Resize to WebP when sharp is available. On Cloudflare Workers (no native
+    // modules) store the original image bytes and MIME type.
+    let data: Buffer = bytes;
+    let mimeType = file.type;
+    let extension = extensionForMime(file.type);
+    const sharp = await loadSharp();
+    if (sharp) {
+      try {
+        data = await sharp(bytes)
+          .rotate()
+          .resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 82 })
+          .toBuffer();
+        mimeType = 'image/webp';
+        extension = 'webp';
+      } catch {
+        // Keep the original bytes if resizing fails.
+      }
+    }
 
     const asset = await createFileAsset({
-      fileName: `${randomUUID()}.webp`,
-      mimeType: 'image/webp',
-      data: Uint8Array.from(optimised),
+      fileName: `${randomUUID()}.${extension}`,
+      mimeType,
+      data: Uint8Array.from(data),
     });
     await auditSafe({ userId: user.id, action: 'PRODUCT_IMAGE_UPLOADED', entityType: 'FILE_ASSET', entityId: asset.id, details: { fileName: asset.fileName } });
     return NextResponse.json({ url: `/api/files/${asset.id}` });

@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
-import sharp from 'sharp';
 import { z } from 'zod';
+import { loadSharp } from './image-optimize';
 import fs from 'node:fs';
 import path from 'node:path';
 import { prisma } from './db';
@@ -179,7 +179,9 @@ async function logoBuffer(size: number, logo?: Buffer | null, backgroundColor?: 
   const logoSize = Math.max(24, Math.round(size * 0.18));
   const source = logo ?? getDefaultQrLogoBuffer(isLightColor(backgroundColor || '#FFFFFF') ? 'black' : 'white');
   if (!source) return null;
-  return sharp(source).resize(logoSize, logoSize, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+  const sharp = await loadSharp();
+  if (!sharp) return null;
+  return sharp(source).resize({ width: logoSize, height: logoSize, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
 }
 
 export async function generateQrPng(payload: string, input: Pick<QrInput, 'foregroundColor' | 'backgroundColor' | 'errorCorrectionLevel' | 'size' | 'logoEnabled'>, logo?: Buffer | null) {
@@ -191,6 +193,8 @@ export async function generateQrPng(payload: string, input: Pick<QrInput, 'foreg
     color: { dark: input.foregroundColor, light: input.backgroundColor },
   });
   if (!input.logoEnabled) return qrBuffer;
+  const sharp = await loadSharp();
+  if (!sharp) return qrBuffer;
   const logoBufferResolved = await logoBuffer(input.size, logo ?? await getQrLogoBuffer(), input.backgroundColor);
   if (!logoBufferResolved) return qrBuffer;
   return sharp(qrBuffer).composite([{ input: logoBufferResolved, gravity: 'center' }]).png().toBuffer();

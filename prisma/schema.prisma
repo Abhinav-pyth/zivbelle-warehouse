@@ -5,7 +5,8 @@
 //   Every change to onHand or reserved creates an immutable InventoryMovement row in the same transaction.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {

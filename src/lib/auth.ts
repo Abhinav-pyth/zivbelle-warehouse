@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import bcrypt from 'bcryptjs';
-import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
+import { argon2id, argon2Verify } from 'hash-wasm';
 import type { RoleCode } from '@prisma/client';
 import { prisma } from './db';
 import { ApiError, assertSameOrigin } from './http';
@@ -29,7 +29,7 @@ export async function verifyPassword(password: string, hash: string) {
   if (!hash) return false;
   if (hash.startsWith('$argon2')) {
     try {
-      return await argonVerify(hash, password);
+      return await argon2Verify({ password, hash });
     } catch {
       return false;
     }
@@ -43,7 +43,17 @@ export async function verifyPassword(password: string, hash: string) {
 }
 
 export async function hashPassword(password: string) {
-  return argonHash(password);
+  // Same argon2id parameters as the earlier @node-rs/argon2 defaults, so existing
+  // hashes still verify. hash-wasm is WebAssembly and runs on Node and Workers.
+  return argon2id({
+    password,
+    salt: randomBytes(16),
+    parallelism: 1,
+    iterations: 2,
+    memorySize: 19456,
+    hashLength: 32,
+    outputType: 'encoded',
+  });
 }
 
 export function sessionCookieOptions(expiresAt: Date) {

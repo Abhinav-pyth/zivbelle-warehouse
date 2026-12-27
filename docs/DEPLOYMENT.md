@@ -1,9 +1,10 @@
 # Deployment Guide
 
-This guide covers production deployment for the Zivbelle Inventory Manager. Two options are described:
+This guide covers production deployment for the Zivbelle Inventory Manager. Three options are described:
 
 - **Option A — VPS with PostgreSQL (recommended)**: full control, simple backups, lowest latency for warehouse printers and scanners, predictable monthly cost. Works with any Ubuntu 22.04/24.04 VPS or an on-premise Linux server.
 - **Option B — Vercel + managed PostgreSQL**: quickest path if you prefer managed hosting. Good for the office/remote dashboard, but warehouse devices need a stable internet connection and printers are local to the browser anyway.
+- **Option C — Cloudflare Workers (free plan)**: runs the app on Cloudflare Workers through OpenNext. See the end of section 3.
 
 The app is a standard Next.js 15 server app with a PostgreSQL database. Uploaded courier label PDFs are stored in the database, so there is no local uploads directory to back up separately.
 
@@ -275,6 +276,45 @@ Setup:
 4. Make sure the Vercel `APP_URL` and the health check URL in the workflow match your deployment.
 
 The workflow only runs when schema or migrations change, so ordinary code pushes do not trigger a migration run.
+
+---
+
+### Option C — Cloudflare Workers (free plan)
+
+The app runs on Cloudflare Workers through `@opennextjs/cloudflare`. This uses the Workers Free plan only. Do not upgrade the plan or add paid features.
+
+1. Install the packages: `npm ci`.
+2. Sign in to Cloudflare: `npx wrangler login`. This opens the Cloudflare dashboard in your browser. Use a free account.
+3. Set the Worker secrets. Run each command and paste the value when asked. Never commit these values.
+   ```bash
+   npx wrangler secret put DATABASE_URL
+   npx wrangler secret put CRON_SECRET
+   npx wrangler secret put WEBSITE_WEBHOOK_SECRET
+   ```
+   Use the production connection string for `DATABASE_URL` (add `?sslmode=require` when your database provider needs it).
+4. Generate the Prisma client, then deploy:
+   ```bash
+   npx prisma generate
+   npm run cf:deploy
+   ```
+   The first deploy prints the Worker URL, for example `https://ziv-crm.<your-subdomain>.workers.dev`.
+5. Set `APP_URL` to that real URL, then deploy again so cookies and origin checks match:
+   ```bash
+   npx wrangler secret put APP_URL
+   npm run cf:deploy
+   ```
+6. Check the health endpoint:
+   ```bash
+   curl https://ziv-crm.<your-subdomain>.workers.dev/api/health
+   ```
+   A ready deployment returns `database: ok` and `schema: ok`. If the database check fails, confirm `DATABASE_URL` is a direct connection string that accepts connections from Cloudflare.
+
+Notes:
+
+- Local secrets belong in `.dev.vars` (already in `.gitignore`) for `npm run cf:preview`. Never put secrets in `wrangler.jsonc`.
+- `npm run cf:preview` runs the Worker locally on `http://127.0.0.1:8787`.
+- The Workers Free plan allows 10 ms of CPU time per request and 100,000 requests per day. Sign-in (password hashing) and heavy pages can exceed the CPU limit. Check the logs with `npx wrangler tail`.
+- Backups written on Workers are stored in `/tmp` and are not persistent. Use database provider backups or Google Drive.
 
 ---
 

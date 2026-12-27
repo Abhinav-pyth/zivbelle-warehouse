@@ -22,7 +22,10 @@ yarn-error.log*
 
 # local env files
 .env
-.env*.local
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
 
 # vercel
 .vercel
@@ -35,5 +38,9 @@ next-env.d.ts
 /backups
 /tmp
 /storage
+
+# cloudflare build output and local state
+/.open-next/
+/.wrangler/
 
 .vercel

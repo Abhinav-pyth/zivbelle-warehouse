@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import sharp from 'sharp';
 import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
 import { createFileAsset, deleteFileAsset } from '@/lib/file-assets';
+import { extensionForMime, loadSharp } from '@/lib/image-optimize';
 import { ApiError, jsonError } from '@/lib/http';
 import { auditSafe } from '@/lib/audit';
 
@@ -37,8 +37,20 @@ export async function POST(request: Request) {
 
     const oldId = await logoFileId();
     const bytes = Buffer.from(await file.arrayBuffer());
-    const optimised = await sharp(bytes).rotate().resize({ width: 256, height: 256, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
-    const asset = await createFileAsset({ fileName: `${randomUUID()}.png`, mimeType: 'image/png', data: Uint8Array.from(optimised) });
+    let data: Buffer = bytes;
+    let mimeType = file.type;
+    let extension = extensionForMime(file.type);
+    const sharp = await loadSharp();
+    if (sharp) {
+      try {
+        data = await sharp(bytes).rotate().resize({ width: 256, height: 256, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+        mimeType = 'image/png';
+        extension = 'png';
+      } catch {
+        // Keep the original image if resizing fails.
+      }
+    }
+    const asset = await createFileAsset({ fileName: `${randomUUID()}.${extension}`, mimeType, data: Uint8Array.from(data) });
     await prisma.setting.upsert({
       where: { key: 'qr_logo_file_id' },
       create: { key: 'qr_logo_file_id', value: { id: asset.id } },

@@ -1,5 +1,4 @@
 import { mkdir, readdir, readFile, writeFile, unlink } from 'fs/promises';
-import os from 'os';
 import path from 'path';
 import { gunzipSync } from 'zlib';
 import crypto from 'crypto';
@@ -60,12 +59,16 @@ export const BACKUP_MODELS = [
 export const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;
 
 export function isEphemeralStorage(): boolean {
-  return process.env.VERCEL === '1';
+  if (process.env.VERCEL === '1') return true;
+  return typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
 }
 
 export function backupDir() {
   if (isEphemeralStorage()) {
-    return path.join(os.tmpdir(), 'zivbelle-backups');
+    // Use the temp root only on serverless hosts; building the path from env
+    // keeps local temp files out of Next.js server file tracing.
+    const root = (process.env.VERCEL && process.env.TMPDIR?.trim()) || '/tmp';
+    return path.join(root, 'zivbelle-backups');
   }
   return path.join(process.cwd(), 'storage', 'backups');
 }
@@ -399,7 +402,7 @@ export async function restoreBackup(raw: string, client: unknown = prisma) {
   }
   validateBackupPayload(payload);
   const tables = await dbClient.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+    SELECT tablename::text AS tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   const list = tables.map((t) => `"${t.tablename.replace(/"/g, '""')}"`).join(', ');
   let restored = 0;
   await dbClient.$transaction(async (tx) => {
