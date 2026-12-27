@@ -65,8 +65,15 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
+          set +e
+          output=$(npx prisma migrate status 2>&1)
+          code=$?
+          echo "$output"
           set -e
-          npx prisma migrate status
+          if [ "$code" -ne 0 ] && ! echo "$output" | grep -q "have not yet been applied"; then
+            echo "Migration status check failed."
+            exit 1
+          fi
 
       - name: Back up the database
         env:
