@@ -2,10 +2,28 @@ import crypto from 'crypto';
 
 /**
  * Cloudflare R2 storage for uploaded files (product images, expense receipts,
- * courier PDFs). R2 is S3-compatible, so we sign requests with AWS SigV4
- * and use the R2 endpoint. All values come from environment variables so the
- * same code runs on Node, Vercel and Cloudflare Workers.
+ * courier PDFs). On Cloudflare Workers we use the native R2 binding (no API
+ * token needed). Elsewhere (local dev, Vercel) we fall back to the
+ * S3-compatible API using R2_* environment variables.
  */
+
+type R2BucketLike = {
+  put: (key: string, value: Uint8Array | ArrayBuffer | string, options?: { httpMetadata?: { contentType?: string } }) => Promise<unknown>;
+  get: (key: string) => Promise<{ arrayBuffer: () => Promise<ArrayBuffer>; httpMetadata?: { contentType?: string } } | null>;
+  delete: (key: string) => Promise<void>;
+};
+
+async function getBinding(): Promise<R2BucketLike | null> {
+  try {
+    const mod = await import('@opennextjs/cloudflare');
+    const ctx = (mod as any).getCloudflareContext?.({ async: false });
+    const binding = ctx?.env?.FILES;
+    if (binding && typeof (binding as R2BucketLike).put === 'function') return binding as R2BucketLike;
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 function cfg() {
   return {
@@ -20,6 +38,11 @@ function cfg() {
 export function r2Configured(): boolean {
   const c = cfg();
   return Boolean(c.accountId && c.bucket && c.accessKey && c.secretKey);
+}
+
+export async function r2Available(): Promise<boolean> {
+  if (await getBinding()) return true;
+  return r2Configured();
 }
 
 function endpoint(): string {
@@ -59,11 +82,17 @@ function signRequest(method: string, url: URL, headers: Record<string, string>, 
 
 export function r2KeyFor(fileName: string): string {
   const c = cfg();
+  const prefix = c.prefix || 'files';
   const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
-  return `${c.prefix}/${crypto.randomUUID()}-${safe}`;
+  return `${prefix}/${crypto.randomUUID()}-${safe}`;
 }
 
 export async function uploadToR2(key: string, body: Uint8Array, mimeType: string): Promise<void> {
+  const binding = await getBinding();
+  if (binding) {
+    await binding.put(key, body, { httpMetadata: { contentType: mimeType || 'application/octet-stream' } });
+    return;
+  }
   const c = cfg();
   const url = new URL(`${endpoint()}/${c.bucket}/${key.split('/').map(encodeURIComponent).join('/')}`);
   const buf = Buffer.from(body);
@@ -80,6 +109,12 @@ export async function uploadToR2(key: string, body: Uint8Array, mimeType: string
 }
 
 export async function downloadFromR2(key: string): Promise<Buffer | null> {
+  const binding = await getBinding();
+  if (binding) {
+    const obj = await binding.get(key);
+    if (!obj) return null;
+    return Buffer.from(await obj.arrayBuffer());
+  }
   const c = cfg();
   const url = new URL(`${endpoint()}/${c.bucket}/${key.split('/').map(encodeURIComponent).join('/')}`);
   const headers: Record<string, string> = {};
@@ -96,6 +131,11 @@ export async function downloadFromR2(key: string): Promise<Buffer | null> {
 }
 
 export async function deleteFromR2(key: string): Promise<void> {
+  const binding = await getBinding();
+  if (binding) {
+    await binding.delete(key);
+    return;
+  }
   const c = cfg();
   const url = new URL(`${endpoint()}/${c.bucket}/${key.split('/').map(encodeURIComponent).join('/')}`);
   const headers: Record<string, string> = {};

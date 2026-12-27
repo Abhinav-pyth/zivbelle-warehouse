@@ -1,6 +1,6 @@
 import { gunzipSync, gzipSync } from 'zlib';
 import { prisma } from './db';
-import { r2Configured, uploadToR2, downloadFromR2, deleteFromR2, r2KeyFor } from './r2-storage';
+import { r2Available, uploadToR2, downloadFromR2, deleteFromR2, r2KeyFor } from './r2-storage';
 
 export const GZIP_ENCODING = 'gzip';
 export const RAW_ENCODING = 'raw';
@@ -27,7 +27,7 @@ export function decodeFileData(data: Uint8Array, encoding: string) {
 
 /** Store a file in R2 when configured, otherwise gzip it in PostgreSQL. */
 export async function createFileAsset(input: NewFileAsset) {
-  if (r2Configured()) {
+  if (await r2Available()) {
     const r2Key = r2KeyFor(input.fileName);
     await uploadToR2(r2Key, input.data, input.mimeType);
     return prisma.fileAsset.create({

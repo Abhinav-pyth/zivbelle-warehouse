@@ -1,5 +1,6 @@
 import { Prisma, type OrderStatus } from '@prisma/client';
 import { prisma } from './db';
+import { deleteFileAsset } from './file-assets';
 import { normalizePhone } from './customers';
 import { ApiError } from './http';
 import { applyMovement, lockBalance, moveLockedBalance, TX_OPTIONS } from './inventory';
@@ -402,6 +403,7 @@ export async function saveShipmentDetails(orderId: string, input: { courier: str
     const existing = order.shipments[0];
     if (existing) {
       const changed = existing.awbNumber !== awbNumber || existing.courier !== courier;
+      if (changed && existing.labelFileAssetId) await deleteFileAsset(existing.labelFileAssetId);
       return tx.shipment.update({
         where: { id: existing.id },
         data: {
@@ -409,7 +411,7 @@ export async function saveShipmentDetails(orderId: string, input: { courier: str
           awbNumber,
           ...(changed
             ? {
-                labelPdf: null, labelFileName: null, labelMimeType: null, labelSizeBytes: null,
+                labelPdf: null, labelFileAssetId: null, labelFileName: null, labelMimeType: null, labelSizeBytes: null,
                 labelUploadedAt: null, labelUploadedById: null,
               }
             : {}),

@@ -639,8 +639,9 @@ model Shipment {
   courier          String
   awbNumber        String
   trackingStatus   String    @default("PENDING")
-  labelPdf         Bytes?
-  labelFileName    String?
+  labelPdf          Bytes?
+  labelFileAssetId  String?
+  labelFileName     String?
   labelMimeType    String?
   labelSizeBytes   Int?
   labelUploadedAt  DateTime?

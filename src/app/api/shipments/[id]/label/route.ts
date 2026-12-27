@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
 import { ApiError, jsonError } from '@/lib/http';
 import { auditSafe } from '@/lib/audit';
+import { createFileAsset, deleteFileAsset, getFileAssetBytes } from '@/lib/file-assets';
 import { slugSafeFileName } from '@/lib/utils';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -23,11 +24,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       throw new ApiError(422, 'The uploaded file is not a valid PDF.', 'INVALID_PDF');
     }
     const fileName = slugSafeFileName(file.name || `label-${shipment.awbNumber}.pdf`).slice(0, 120);
+    const finalName = fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`;
+    const existing = await prisma.shipment.findUnique({ where: { id }, select: { labelFileAssetId: true } });
+    const asset = await createFileAsset({ fileName: finalName, mimeType: 'application/pdf', data: new Uint8Array(buffer) });
+    if (existing?.labelFileAssetId) await deleteFileAsset(existing.labelFileAssetId);
     await prisma.shipment.update({
       where: { id },
       data: {
-        labelPdf: buffer,
-        labelFileName: fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`,
+        labelPdf: null,
+        labelFileAssetId: asset.id,
+        labelFileName: finalName,
         labelMimeType: 'application/pdf',
         labelSizeBytes: buffer.length,
         labelUploadedAt: new Date(),
@@ -49,12 +55,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     await requireApiUser(request, { permission: 'shipping.read' });
     const { id } = await params;
-    const shipment = await prisma.shipment.findUnique({ where: { id }, select: { labelPdf: true, labelFileName: true, labelMimeType: true, awbNumber: true } });
+    const shipment = await prisma.shipment.findUnique({ where: { id }, select: { labelPdf: true, labelFileAssetId: true, labelFileName: true, labelMimeType: true, awbNumber: true } });
     if (!shipment) throw new ApiError(404, 'Shipment not found.', 'SHIPMENT_NOT_FOUND');
-    if (!shipment.labelPdf) throw new ApiError(404, 'No courier label PDF is uploaded for this shipment.', 'LABEL_NOT_UPLOADED');
+    let bytes: Uint8Array;
+    if (shipment.labelFileAssetId) {
+      const asset = await prisma.fileAsset.findUnique({ where: { id: shipment.labelFileAssetId }, select: { data: true, encoding: true, storage: true, r2Key: true } });
+      if (!asset) throw new ApiError(404, 'No courier label PDF is uploaded for this shipment.', 'LABEL_NOT_UPLOADED');
+      bytes = new Uint8Array(await getFileAssetBytes(asset));
+    } else if (shipment.labelPdf) {
+      bytes = new Uint8Array(shipment.labelPdf);
+    } else {
+      throw new ApiError(404, 'No courier label PDF is uploaded for this shipment.', 'LABEL_NOT_UPLOADED');
+    }
     const download = new URL(request.url).searchParams.get('download') === '1';
     const filename = shipment.labelFileName || `courier-label-${slugSafeFileName(shipment.awbNumber)}.pdf`;
-    return new Response(new Uint8Array(shipment.labelPdf), {
+    return new Response(bytes as any, {
       headers: {
         'Content-Type': shipment.labelMimeType || 'application/pdf',
         'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${filename}"`,

@@ -1,10 +1,10 @@
 import { prisma } from '../src/lib/db';
 import { decodeFileData } from '../src/lib/file-assets';
-import { r2Configured, r2KeyFor, uploadToR2 } from '../src/lib/r2-storage';
+import { r2Available, r2KeyFor, uploadToR2 } from '../src/lib/r2-storage';
 
 async function main() {
   const apply = process.argv.includes('--apply');
-  if (!r2Configured()) {
+  if (!(await r2Available())) {
     console.error('R2 is not configured. Set R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY first.');
     process.exit(1);
   }
