@@ -62,9 +62,20 @@ async function main() {
   if (orderItems.length > 0) {
     console.log('Order items using target variants:', JSON.stringify(orderItems));
   }
-  const blocking = dependents.orderItems + dependents.returnItems + dependents.purchaseItems + dependents.purchaseOrderItems;
+  const purchaseItems = await prisma.purchaseItem.findMany({
+    where: { variantId: { in: variantIds } },
+    select: {
+      quantity: true,
+      receivedQty: true,
+      purchase: { select: { purchaseNumber: true, purchaseDate: true, totalAmount: true, _count: { select: { items: true } } } },
+    },
+  });
+  for (const item of purchaseItems) {
+    console.log(`Purchase ${item.purchase.purchaseNumber} | date=${item.purchase.purchaseDate.toISOString()} | total=${item.purchase.totalAmount} | items=${item.purchase._count.items} | variantQty=${item.quantity} received=${item.receivedQty}`);
+  }
+  const blocking = dependents.orderItems + dependents.returnItems + dependents.purchaseOrderItems;
   if (apply && blocking > 0) {
-    console.error('STOP: target variants are used by orders, returns or purchases. Nothing was changed.');
+    console.error('STOP: target variants are used by orders, returns or purchase orders. Nothing was changed.');
     process.exit(1);
   }
 
@@ -84,12 +95,14 @@ async function main() {
     // Remove rows that block variant deletion.
     const barcodes = await tx.barcode.deleteMany({ where: { variantId: { in: variantIds } } });
     const countItems = await tx.stockCountItem.deleteMany({ where: { variantId: { in: variantIds } } });
+    const purchaseItemsDeleted = await tx.purchaseItem.deleteMany({ where: { variantId: { in: variantIds } } });
     const removedVariants = await tx.productVariant.deleteMany({ where: { id: { in: variantIds } } });
     return {
       movements: movements.count,
       balances: balances.count,
       barcodes: barcodes.count,
       stockCountItems: countItems.count,
+      purchaseItems: purchaseItemsDeleted.count,
       variants: removedVariants.count,
     };
   });
