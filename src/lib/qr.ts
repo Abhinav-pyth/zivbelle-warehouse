@@ -4,7 +4,7 @@ import { loadSharp } from './image-optimize';
 import fs from 'node:fs';
 import path from 'node:path';
 import { prisma } from './db';
-import { decodeFileData } from './file-assets';
+import { getFileAssetBytes } from './file-assets';
 import { ApiError } from './http';
 
 export type QrType = 'INSTAGRAM' | 'FACEBOOK' | 'YOUTUBE' | 'WHATSAPP' | 'WEBSITE' | 'GOOGLE_MAPS' | 'VCARD' | 'CUSTOM';
@@ -146,9 +146,9 @@ export async function getQrLogoBuffer(): Promise<Buffer | null> {
     const row = await prisma.setting.findUnique({ where: { key: 'qr_logo_file_id' } });
     const id = (row?.value as { id?: string } | null)?.id;
     if (!id) return null;
-    const asset = await prisma.fileAsset.findUnique({ where: { id }, select: { data: true, encoding: true } });
+    const asset = await prisma.fileAsset.findUnique({ where: { id }, select: { data: true, encoding: true, storage: true, r2Key: true } });
     if (!asset) return null;
-    return Buffer.from(decodeFileData(asset.data, asset.encoding));
+    return Buffer.from(await getFileAssetBytes(asset));
   } catch {
     return null;
   }

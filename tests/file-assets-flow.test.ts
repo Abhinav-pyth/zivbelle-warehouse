@@ -51,7 +51,7 @@ describe('file assets flow', () => {
     expect(stored.encoding).toBe('gzip');
     expect(stored.mimeType).toBe('application/pdf');
     expect(stored.sizeBytes).toBe(pdfBytes.byteLength);
-    expect(stored.data.byteLength).toBeLessThan(pdfBytes.byteLength);
+    expect(stored.data!.byteLength).toBeLessThan(pdfBytes.byteLength);
 
     const fileResponse = await GET(new Request(`http://127.0.0.1${url}`), fileContext(id));
     expect(fileResponse.status).toBe(200);

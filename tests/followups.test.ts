@@ -31,8 +31,8 @@ describe('file storage', () => {
     expect(found?.fileName).toBe('test-followup.webp');
     expect(found?.sizeBytes).toBe(100);
     expect(found?.encoding).toBe('gzip');
-    expect(found!.data.byteLength).toBeLessThan(100);
-    expect(Array.from(decodeFileData(found!.data, found!.encoding))).toEqual(Array.from(original));
+    expect(found!.data!.byteLength).toBeLessThan(100);
+    expect(Array.from(decodeFileData(found!.data!, found!.encoding))).toEqual(Array.from(original));
     await deleteFileAsset(asset.id);
     expect(await prisma.fileAsset.count()).toBe(0);
   });

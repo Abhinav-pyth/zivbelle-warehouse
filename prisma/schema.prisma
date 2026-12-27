@@ -796,18 +796,22 @@ model CompanyDocument {
   @@index([createdAt])
 }
 
-// Uploaded product images and expense bills. Bytes are gzip-compressed in the database.
-// encoding is "gzip" for new rows and "raw" for older uncompressed rows.
+// Uploaded product images, expense bills and courier PDFs.
+// storage is "db" for rows kept in PostgreSQL (legacy) or "r2" for Cloudflare R2.
+// data holds gzip-compressed bytes only for storage = "db" rows.
 model FileAsset {
   id        String   @id @default(cuid())
   fileName  String
   mimeType  String
   sizeBytes Int
-  data      Bytes
+  data      Bytes?
   encoding  String   @default("raw")
+  storage   String   @default("db")
+  r2Key     String?
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+  @@index([storage])
 }
 
 // Key phone numbers and emails shown on the Important Contacts page.

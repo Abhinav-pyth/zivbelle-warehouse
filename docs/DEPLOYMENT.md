@@ -309,6 +309,35 @@ The app runs on Cloudflare Workers through `@opennextjs/cloudflare`. This uses t
    ```
    A ready deployment returns `database: ok` and `schema: ok`. If the database check fails, confirm `DATABASE_URL` is a direct connection string that accepts connections from Cloudflare.
 
+### R2 file storage (optional, free tier)
+
+New product images, expense receipts and courier PDFs can be stored in Cloudflare R2 instead of PostgreSQL. R2 free tier: 10 GB-month storage, 1 million Class A operations per month, 10 million Class B operations per month, free egress. Stay inside these limits to avoid charges.
+
+1. Create a bucket:
+   ```bash
+   npx wrangler r2 bucket create zivbelle-files
+   ```
+2. In the Cloudflare dashboard, create an R2 API token with Object Read & Write on that bucket. Copy the Account ID, Access Key ID and Secret Access Key.
+3. Set the Worker secrets:
+   ```bash
+   npx wrangler secret put R2_ACCOUNT_ID
+   npx wrangler secret put R2_BUCKET          # zivbelle-files
+   npx wrangler secret put R2_ACCESS_KEY_ID
+   npx wrangler secret put R2_SECRET_ACCESS_KEY
+   ```
+   Set `R2_PREFIX` too if you want a folder prefix (default `files`).
+4. Apply the database migration that adds the R2 columns:
+   ```bash
+   DATABASE_URL="<prod>" npm run db:deploy
+   ```
+5. Deploy the code: `npm run cf:deploy`.
+6. Move existing database-stored files (dry run first):
+   ```bash
+   DATABASE_URL="<prod>" R2_ACCOUNT_ID=... R2_BUCKET=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... npx tsx scripts/migrate-files-to-r2.ts
+   DATABASE_URL="<prod>" R2_ACCOUNT_ID=... R2_BUCKET=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... npx tsx scripts/migrate-files-to-r2.ts --apply
+   ```
+   Files already in R2 are skipped. The database rows keep their metadata; only the bytes move.
+
 Notes:
 
 - Local secrets belong in `.dev.vars` (already in `.gitignore`) for `npm run cf:preview`. Never put secrets in `wrangler.jsonc`.

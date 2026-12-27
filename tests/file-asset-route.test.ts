@@ -33,7 +33,7 @@ describe('file asset route', () => {
 
     expect(stored.encoding).toBe('gzip');
     expect(stored.sizeBytes).toBe(rawBytes.byteLength);
-    expect(stored.data.byteLength).toBeLessThan(rawBytes.byteLength);
+    expect(stored.data!.byteLength).toBeLessThan(rawBytes.byteLength);
 
     const response = await GET(new Request(`http://127.0.0.1/api/files/${asset.id}`), context(asset.id));
 

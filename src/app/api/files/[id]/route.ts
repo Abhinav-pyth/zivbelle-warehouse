@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
 import { ApiError, jsonError } from '@/lib/http';
-import { decodeFileData } from '@/lib/file-assets';
+import { decodeFileData, getFileAssetBytes } from '@/lib/file-assets';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,11 +28,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
     const asset = await prisma.fileAsset.findUnique({
       where: { id },
-      select: { fileName: true, mimeType: true, data: true, encoding: true },
+      select: { fileName: true, mimeType: true, data: true, encoding: true, storage: true, r2Key: true },
     });
     if (!asset) throw new ApiError(404, 'File not found.', 'NOT_FOUND');
 
-    const bytes = decodeFileData(asset.data, asset.encoding);
+    const bytes = await getFileAssetBytes(asset);
 
     return new NextResponse(Uint8Array.from(bytes), {
       headers: {
