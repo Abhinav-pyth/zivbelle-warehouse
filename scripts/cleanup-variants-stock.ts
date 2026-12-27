@@ -95,7 +95,26 @@ async function main() {
     // Remove rows that block variant deletion.
     const barcodes = await tx.barcode.deleteMany({ where: { variantId: { in: variantIds } } });
     const countItems = await tx.stockCountItem.deleteMany({ where: { variantId: { in: variantIds } } });
+    const targetPurchaseNumbers = purchaseItems.map((item) => item.purchase.purchaseNumber);
+    const targetPurchaseIds = await tx.purchase.findMany({
+      where: { purchaseNumber: { in: targetPurchaseNumbers } },
+      select: { id: true },
+    });
     const purchaseItemsDeleted = await tx.purchaseItem.deleteMany({ where: { variantId: { in: variantIds } } });
+    // Delete purchases that this cleanup emptied, plus the two purchases emptied by the first run.
+    const emptiedPurchaseIds = [
+      ...targetPurchaseIds.map((p) => p.id),
+      ...(await tx.purchase.findMany({
+        where: { purchaseNumber: { in: ['ZB-PUR-20261227-0001', 'ZB-PUR-20261227-0002'] }, items: { none: {} } },
+        select: { id: true },
+      })).map((p) => p.id),
+    ];
+    const purchasesDeleted = await tx.purchase.deleteMany({
+      where: {
+        id: { in: emptiedPurchaseIds },
+        OR: [{ items: { none: {} } }],
+      },
+    });
     const removedVariants = await tx.productVariant.deleteMany({ where: { id: { in: variantIds } } });
     return {
       movements: movements.count,
@@ -103,6 +122,7 @@ async function main() {
       barcodes: barcodes.count,
       stockCountItems: countItems.count,
       purchaseItems: purchaseItemsDeleted.count,
+      purchases: purchasesDeleted.count,
       variants: removedVariants.count,
     };
   });
