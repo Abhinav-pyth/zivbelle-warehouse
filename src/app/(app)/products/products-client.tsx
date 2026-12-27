@@ -44,6 +44,9 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
   const [importOpen, setImportOpen] = React.useState(false);
   const [archiving, setArchiving] = React.useState<ProductRow | null>(null);
   const [archiveBusy, setArchiveBusy] = React.useState(false);
+  const [items, setItems] = React.useState(initial.items);
+
+  React.useEffect(() => { setItems(initial.items); }, [initial.items]);
 
   function navigate(page = 1, next?: { search?: string; categoryId?: string; manufacturerId?: string; active?: string }) {
     const s = next?.search ?? search;
@@ -61,20 +64,25 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
 
   async function archive() {
     if (!archiving) return;
+    const target = archiving;
     setArchiveBusy(true);
+    // Optimistic removal from the list.
+    setItems((prev) => prev.filter((p) => p.id !== target.id));
     try {
-      await apiFetch(`/api/products/${archiving.id}`, { method: 'DELETE' });
-      toast(`${archiving.name} archived.`, 'success');
+      await apiFetch(`/api/products/${target.id}`, { method: 'DELETE' });
+      toast(`${target.name} archived.`, 'success');
       setArchiving(null);
       router.refresh();
     } catch (e) {
+      // Revert on failure.
+      setItems((prev) => [target, ...prev]);
       toast(e instanceof Error ? e.message : 'Could not archive product.', 'error');
     } finally {
       setArchiveBusy(false);
     }
   }
 
-  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'name', 'asc');
+  const { sortKey, sortDir, toggle, sorted } = useSortable(items, 'name', 'asc');
 
   const SortTh = useSortHeader(sortKey, sortDir, toggle);
 
@@ -116,7 +124,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
       </FilterBar>
 
       <div className="table-wrap">
-        {initial.items.length === 0 ? (
+        {items.length === 0 ? (
                     <EmptyState icon={FileSpreadsheet} title="No products found" description={search || categoryId || manufacturerId || active ? 'Change the filters or clear the search.' : 'Create your first footwear design or import a CSV / Excel file.' } action={canWrite ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> New product</Button> : undefined} />
         ) : (
           <table className="data-table">

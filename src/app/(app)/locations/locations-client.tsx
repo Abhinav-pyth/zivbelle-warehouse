@@ -25,9 +25,10 @@ interface VariantRow {
 }
 interface ListData { items: VariantRow[]; total: number; page: number; pageSize: number; search: string; locationId: string }
 
-export function LocationsClient({ initial, locations, warehouses, canManage }: {
+export function LocationsClient({ initial, locations: initialLocations, warehouses, canManage }: {
   initial: ListData; locations: LocationRow[]; warehouses: WarehouseRow[]; canManage: boolean;
 }) {
+  const [locations, setLocations] = React.useState(initialLocations);
   const router = useRouter();
   const { toast } = useToast();
   const [search, setSearch] = React.useState(initial.search);
@@ -41,6 +42,7 @@ export function LocationsClient({ initial, locations, warehouses, canManage }: {
   const [assignError, setAssignError] = React.useState('');
 
   React.useEffect(() => { setItems(initial.items); }, [initial.items]);
+  React.useEffect(() => { setLocations(initialLocations); }, [initialLocations]);
 
   function navigate(page = 1, next?: { search?: string; locationId?: string }) {
     const params = new URLSearchParams();
@@ -91,6 +93,8 @@ export function LocationsClient({ initial, locations, warehouses, canManage }: {
   async function toggleActive(loc: LocationRow) {
     setBusy(true);
     const next = !loc.isActive;
+    // Optimistic toggle.
+    setLocations((prev) => prev.map((l) => l.id === loc.id ? { ...l, isActive: next } : l));
     try {
       await apiFetch(`/api/locations/${loc.id}`, { method: 'PATCH', json: { isActive: next } });
       toast(`${loc.code} is now ${next ? 'active' : 'inactive'}.`, 'success', {
@@ -99,6 +103,7 @@ export function LocationsClient({ initial, locations, warehouses, canManage }: {
           onClick: async () => {
             try {
               await apiFetch(`/api/locations/${loc.id}`, { method: 'PATCH', json: { isActive: loc.isActive } });
+              setLocations((prev) => prev.map((l) => l.id === loc.id ? { ...l, isActive: loc.isActive } : l));
               toast(`${loc.code} restored.`, 'success');
               router.refresh();
             } catch (e) {
@@ -109,6 +114,8 @@ export function LocationsClient({ initial, locations, warehouses, canManage }: {
       });
       router.refresh();
     } catch (e) {
+      // Revert on failure.
+      setLocations((prev) => prev.map((l) => l.id === loc.id ? { ...l, isActive: loc.isActive } : l));
       toast(e instanceof Error ? e.message : 'Could not update the location.', 'error');
     } finally {
       setBusy(false);

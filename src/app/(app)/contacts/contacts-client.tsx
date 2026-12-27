@@ -46,15 +46,18 @@ export function ContactsClient({ initial, canWrite }: { initial: { contacts: Con
   const [editing, setEditing] = React.useState<ContactRow | null>(null);
   const [deleting, setDeleting] = React.useState<ContactRow | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [items, setItems] = React.useState(initial.contacts);
+
+  React.useEffect(() => { setItems(initial.contacts); }, [initial.contacts]);
 
   const term = search.trim().toLowerCase();
   const counts = React.useMemo(() => {
     const map: Record<string, number> = {};
-    for (const c of initial.contacts) map[c.category] = (map[c.category] ?? 0) + 1;
+    for (const c of items) map[c.category] = (map[c.category] ?? 0) + 1;
     return map;
-  }, [initial.contacts]);
+  }, [items]);
 
-  const { sorted: sortedContacts } = useSortable(initial.contacts, 'name', 'asc');
+  const { sorted: sortedContacts } = useSortable(items, 'name', 'asc');
   const contacts = sortedContacts.filter((c) => {
     if (category !== 'ALL' && c.category !== category) return false;
     if (!term) return true;
@@ -67,13 +70,18 @@ export function ContactsClient({ initial, canWrite }: { initial: { contacts: Con
 
   async function remove() {
     if (!deleting) return;
+    const target = deleting;
     setBusy(true);
+    // Optimistic removal from the list.
+    setItems((prev) => prev.filter((c) => c.id !== target.id));
     try {
-      await apiFetch(`/api/contacts/${deleting.id}`, { method: 'DELETE' });
-      toast(`${deleting.name} removed from contacts.`, 'success');
+      await apiFetch(`/api/contacts/${target.id}`, { method: 'DELETE' });
+      toast(`${target.name} removed from contacts.`, 'success');
       setDeleting(null);
       router.refresh();
     } catch (err) {
+      // Revert on failure.
+      setItems((prev) => [target, ...prev]);
       toast(err instanceof Error ? err.message : 'Could not delete contact.', 'error');
     } finally { setBusy(false); }
   }
@@ -94,7 +102,7 @@ export function ContactsClient({ initial, canWrite }: { initial: { contacts: Con
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" onClick={() => setCategory('ALL')} className={cn('rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors', category === 'ALL' ? 'border-ink bg-ink text-white' : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400')}>
-              All ({initial.contacts.length})
+              All ({items.length})
             </button>
             {CATEGORIES.map((c) => (
               <button key={c.key} type="button" onClick={() => setCategory(c.key)} className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors', category === c.key ? 'border-ink bg-ink text-white' : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400')}>
@@ -110,9 +118,9 @@ export function ContactsClient({ initial, canWrite }: { initial: { contacts: Con
           <Card>
             <EmptyState
               icon={PhoneCall}
-              title={initial.contacts.length === 0 ? 'No contacts saved yet' : 'No contacts match your search'}
-              description={initial.contacts.length === 0 ? 'Add the numbers your team calls most: courier desk, bank manager, office staff and suppliers.' : 'Try another search or category.'}
-              action={canWrite && initial.contacts.length === 0 ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> Add contact</Button> : undefined}
+              title={items.length === 0 ? 'No contacts saved yet' : 'No contacts match your search'}
+              description={items.length === 0 ? 'Add the numbers your team calls most: courier desk, bank manager, office staff and suppliers.' : 'Try another search or category.'}
+              action={canWrite && items.length === 0 ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> Add contact</Button> : undefined}
             />
           </Card>
         ) : (

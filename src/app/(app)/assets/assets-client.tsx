@@ -151,21 +151,31 @@ export function AssetsClient({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function archiveQr(id: string) {
+    const target = qrItems.find((q) => q.id === id);
+    // Optimistic update: mark as archived immediately.
+    setQrItems((prev) => prev.map((q) => q.id === id ? { ...q, isActive: false } : q));
     try {
       await apiFetch(`/api/qr-codes/${id}`, { method: 'DELETE' });
       toast('QR code archived.', 'success');
       void loadQr(qrPage);
     } catch (error) {
+      // Revert on failure.
+      if (target) setQrItems((prev) => prev.map((q) => q.id === id ? { ...q, isActive: target.isActive } : q));
       toast(error instanceof Error ? error.message : 'Could not archive QR code.', 'error');
     }
   }
 
   async function restoreQr(id: string) {
+    const target = qrItems.find((q) => q.id === id);
+    // Optimistic update: mark as active immediately.
+    setQrItems((prev) => prev.map((q) => q.id === id ? { ...q, isActive: true } : q));
     try {
       await apiFetch(`/api/qr-codes/${id}`, { method: 'PATCH', json: { isActive: true } });
       toast('QR code restored.', 'success');
       void loadQr(qrPage);
     } catch (error) {
+      // Revert on failure.
+      if (target) setQrItems((prev) => prev.map((q) => q.id === id ? { ...q, isActive: target.isActive } : q));
       toast(error instanceof Error ? error.message : 'Could not restore QR code.', 'error');
     }
   }

@@ -43,8 +43,11 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
   const [editing, setEditing] = React.useState<VariantRow | null>(null);
   const [archiving, setArchiving] = React.useState<VariantRow | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [items, setItems] = React.useState(initial.items);
 
-  const { sortKey, sortDir, toggle, sorted } = useSortable(initial.items, 'sku', 'asc');
+  React.useEffect(() => { setItems(initial.items); }, [initial.items]);
+
+  const { sortKey, sortDir, toggle, sorted } = useSortable(items, 'sku', 'asc');
 
   function navigate(page = 1, next?: { search?: string; stock?: string; categoryId?: string; colourId?: string }) {
     const params = new URLSearchParams();
@@ -60,11 +63,18 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
 
   async function archive() {
     if (!archiving) return;
+    const target = archiving;
     setBusy(true);
+    // Optimistic removal from the list.
+    setItems((prev) => prev.filter((v) => v.id !== target.id));
     try {
-      await apiFetch(`/api/variants/${archiving.id}`, { method: 'DELETE' });
-      toast(`${archiving.sku} archived.`, 'success'); setArchiving(null); router.refresh();
-    } catch (e) { toast(e instanceof Error ? e.message : 'Could not archive SKU.', 'error'); } finally { setBusy(false); }
+      await apiFetch(`/api/variants/${target.id}`, { method: 'DELETE' });
+      toast(`${target.sku} archived.`, 'success'); setArchiving(null); router.refresh();
+    } catch (e) {
+      // Revert on failure.
+      setItems((prev) => [target, ...prev]);
+      toast(e instanceof Error ? e.message : 'Could not archive SKU.', 'error');
+    } finally { setBusy(false); }
   }
 
   const pages = Math.max(1, Math.ceil(initial.total / initial.pageSize));
