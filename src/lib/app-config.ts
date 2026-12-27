@@ -15,7 +15,7 @@ export type GroupKey = (typeof MENU_GROUPS)[number]['key'];
 
 export const MENU_KEYS = [
   'dashboard', 'workspace', 'contacts', 'documents', 'gst-invoices', 'invoices',
-  'products', 'manufacturers', 'variants', 'barcodes', 'scanner', 'inventory', 'locations', 'stock-in', 'reorder-planner', 'purchase-orders',
+  'products', 'manufacturers', 'variants', 'size-chart', 'barcodes', 'scanner', 'inventory', 'locations', 'stock-in', 'reorder-planner', 'purchase-orders',
   'qr-codes', 'assets',
   'orders', 'customers', 'picking', 'returns', 'returns-intelligence', 'shipping',
   'suppliers', 'accounts', 'reports',
@@ -38,6 +38,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
   { key: 'products', group: 'catalog', label: 'Products', href: '/products', permission: 'products.read' },
   { key: 'variants', group: 'catalog', label: 'Product Variants', href: '/variants', permission: 'products.read' },
   { key: 'manufacturers', group: 'catalog', label: 'Manufacturers', href: '/manufacturers', permission: 'products.read' },
+  { key: 'size-chart', group: 'catalog', label: 'Size Chart', href: '/size-chart', permission: 'products.read' },
   { key: 'barcodes', group: 'catalog', label: 'Barcode Generator', href: '/barcodes', permission: 'barcodes.generate' },
   { key: 'inventory', group: 'warehouse', label: 'Inventory', href: '/inventory', permission: 'inventory.read' },
   { key: 'locations', group: 'warehouse', label: 'Rack & Bin Locations', href: '/locations', permission: 'inventory.read' },

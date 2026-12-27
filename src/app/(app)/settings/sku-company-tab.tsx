@@ -40,7 +40,7 @@ export function SkuCompanyTab({ initial }: { initial: InitialData }) {
           <div className="grid gap-4 sm:grid-cols-4">
             <Field label="Prefix" htmlFor="sku-prefix"><Input id="sku-prefix" required maxLength={6} value={sku.prefix} onChange={(e) => setSku({ ...sku, prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} className="font-mono uppercase" /></Field>
             <Field label="Separator" htmlFor="sku-sep"><Select id="sku-sep" value={sku.separator} onChange={(e) => setSku({ ...sku, separator: e.target.value })}><option value="-">Dash ( - )</option><option value="_">Underscore ( _ )</option><option value=".">Dot ( . )</option></Select></Field>
-            <Field label="Size digits" htmlFor="sku-pad" hint="UK 5 becomes 05 with 2 digits."><Input id="sku-pad" type="number" min={1} max={4} required value={sku.sizePad} onChange={(e) => setSku({ ...sku, sizePad: Math.min(4, Math.max(1, Number(e.target.value) || 2)) })} /></Field>
+            <Field label="Size digits" htmlFor="sku-pad" hint="The EU size is used in the SKU, for example size 38 becomes 38 and size 5 becomes 05 with 2 digits."><Input id="sku-pad" type="number" min={1} max={4} required value={sku.sizePad} onChange={(e) => setSku({ ...sku, sizePad: Math.min(4, Math.max(1, Number(e.target.value) || 2)) })} /></Field>
             <div><p className="field-label">Example SKU</p><div className="flex h-10 items-center rounded-lg border border-neutral-200 bg-neutral-50 px-3 font-mono text-xs font-bold">{sample}</div></div>
           </div>
           <div className="grid gap-5 lg:grid-cols-2">

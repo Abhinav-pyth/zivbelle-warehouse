@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, FileSpreadsheet, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, Pencil, Plus, Ruler, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
@@ -87,6 +87,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
         description="Footwear designs with pricing, GST and variant counts. Each colour and size combination becomes an independent SKU."
         actions={
           <>
+            <Link href="/size-chart" className="inline-flex"><Button variant="secondary"><Ruler /> Size chart</Button></Link>
             <Button variant="secondary" onClick={() => setImportOpen(true)} disabled={!canWrite}><Upload /> Import CSV / Excel</Button>
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- API file download, not a page */}
             <a href="/api/products/export" className="inline-flex"><Button variant="secondary"><Download /> Export CSV</Button></a>

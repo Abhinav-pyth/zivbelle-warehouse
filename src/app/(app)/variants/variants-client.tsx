@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Barcode, Pencil, Plus, Search, Trash2, Wand2 } from 'lucide-react';
+import { Barcode, Pencil, Plus, Ruler, Search, Trash2, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -76,7 +76,10 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
       <PageHeader
         title="Product Variants"
         description="Every colour and shoe size is a unique SKU with its own Code 128 barcode, prices and stock balance."
-        actions={canWrite ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> Add variant</Button> : null}
+        actions={<>
+          <Link href="/size-chart" className="inline-flex"><Button variant="secondary"><Ruler /> Size chart</Button></Link>
+          {canWrite ? <Button onClick={() => { setEditing(null); setFormOpen(true); }}><Plus /> Add variant</Button> : null}
+        </>}
       />
 
       <Card className="mb-4">

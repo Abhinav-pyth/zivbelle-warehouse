@@ -82,7 +82,7 @@ export function colourToken(colourName: string, colourCode: string | undefined, 
 }
 
 export function sizeToken(sizeLabel: string, sizeSortOrder: number | undefined, settings: SkuSettings) {
-  // "UK 5" -> 05, "UK 10" -> 10, "Free Size" -> numeric fallback or sort order
+  // "EU 38" -> 38, "EU 40" -> 40, "Free Size" -> numeric fallback or sort order
   const digits = String(sizeLabel).match(/\d+(?:\.\d+)?/)?.[0];
   if (digits) {
     const [whole, decimal] = digits.split('.');

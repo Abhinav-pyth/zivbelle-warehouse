@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity, BarChart3, Barcode, Bell, BookOpen, Building2, ChevronDown, ClipboardCheck, Compass, Factory, FileText, FolderOpen, HandCoins, HelpCircle, History, KeyRound, LayoutDashboard, LayoutGrid, Loader2, LogOut, Menu, Package,
-  MapPin, PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, QrCode, Receipt, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X,
+  MapPin, PackagePlus, PanelLeftClose, PanelLeftOpen, PhoneCall, Printer, QrCode, Receipt, Ruler, ScanLine, Search, Settings, ShoppingCart, Tags, Truck, Undo2, Users, Warehouse, X,
 } from 'lucide-react';
 import { BrandMark } from '@/components/brand';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,7 @@ const MENU_ICONS: Record<MenuKey, React.ComponentType<{ className?: string }>> =
   products: Package,
   manufacturers: Factory,
   variants: Tags,
+  'size-chart': Ruler,
   barcodes: Barcode,
   'qr-codes': QrCode,
   'assets': Package,

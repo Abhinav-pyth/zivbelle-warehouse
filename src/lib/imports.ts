@@ -2,6 +2,7 @@ import { prisma } from './db';
 import { ApiError } from './http';
 import { field } from './tabular';
 import { buildSku, DEFAULT_SKU_SETTINGS, mergeSkuSettings, type SkuSettings } from './sku';
+import { ukToEu } from './size-chart';
 import { createProduct, createVariant, getSkuSettings } from './products';
 import { createOrder } from './orders';
 import type { SessionUser } from './auth';
@@ -21,10 +22,13 @@ function toNumber(value: string, label: string, opts: { required?: boolean; min?
   return n;
 }
 
+// Sizes are stored as EU numbers. UK sizes in the file are converted to EU (EU = UK + 33).
 function normaliseSizeLabel(value: string) {
   const v = value.trim().replace(/\s+/g, ' ');
-  if (/^\d+(\.\d+)?$/.test(v)) return Number(v) < 30 ? `UK ${v}` : v;
-  return v.toUpperCase().replace(/^UK\s*/i, 'UK ').replace(/\s+/g, ' ');
+  const uk = v.match(/^UK\s*([0-9]+(?:\.\d+)?)$/i);
+  if (uk) return String(ukToEu(Number(uk[1])));
+  if (/^\d+(\.\d+)?$/.test(v)) return Number(v) < 30 ? String(ukToEu(Number(v))) : v;
+  return v;
 }
 
 async function resolveColour(nameRaw: string, settings: SkuSettings) {
@@ -210,7 +214,7 @@ export async function importProducts(rows: Record<string, string>[], user: Sessi
 
 export function productsTemplateCsv() {
   const headers = ['productName', 'designCode', 'category', 'brand', 'description', 'colour', 'size', 'sku', 'costPrice', 'sellingPrice', 'mrp', 'hsnCode', 'gstRate', 'stockQty', 'reorderLevel', 'weightGrams'];
-  return `\uFEFF${headers.join(',')}\r\n"Women's Casual Flats",101,Flats,ZIVBELLE,"Everyday flat",Black,UK 5,,350,699,999,6402,5,10,5,400\r\n"Women's Casual Flats",101,Flats,ZIVBELLE,"Everyday flat",Black,UK 6,,350,699,999,6402,5,10,5,400\r\n`;
+  return `\uFEFF${headers.join(',')}\r\n"Women's Casual Flats",101,Flats,ZIVBELLE,"Everyday flat",Black,38,,350,699,999,6402,5,10,5,400\r\n"Women's Casual Flats",101,Flats,ZIVBELLE,"Everyday flat",Black,39,,350,699,999,6402,5,10,5,400\r\n`;
 }
 
 export interface OrderImportResult {

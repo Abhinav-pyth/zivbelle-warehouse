@@ -60,6 +60,7 @@ export const EXPECTED_MIGRATIONS: string[] = [
   '20261222210000_add_qr_language',
   '20261225100000_add_two_factor_auth',
   '20261226000000_add_performance_indexes',
+  '20261227000000_convert_sizes_to_eu',
 ];
 
 export interface CheckResult {

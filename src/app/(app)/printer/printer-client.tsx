@@ -14,7 +14,7 @@ import {
 interface PrintLogEntry { time: string; label: string }
 
 const LOG_KEY = 'ziv_printer_test_log';
-const TEST_LABEL = { productName: "Women's Casual Flats - Printer Test", colour: 'Black', size: 'UK 6', sku: 'ZB-TEST-0001' };
+const TEST_LABEL = { productName: "Women's Casual Flats - Printer Test", colour: 'Black', size: '39', sku: 'ZB-TEST-0001' };
 
 function readLog(): PrintLogEntry[] {
   try {

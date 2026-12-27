@@ -93,8 +93,8 @@ async function main() {
   for (const c of colours) {
     await prisma.colour.upsert({ where: { name: c.name }, update: { code: c.code }, create: c });
   }
-  for (let n = 3; n <= 12; n += 1) {
-    await prisma.size.upsert({ where: { label: `UK ${n}` }, update: { sortOrder: n * 10 }, create: { label: `UK ${n}`, sortOrder: n * 10 } });
+  for (let eu = 36; eu <= 45; eu += 1) {
+    await prisma.size.upsert({ where: { label: String(eu) }, update: { sortOrder: eu * 10 }, create: { label: String(eu), sortOrder: eu * 10 } });
   }
 
   const warehouse = await prisma.warehouse.upsert({
@@ -274,28 +274,28 @@ async function main() {
     name: "Women's Casual Flats", designCode: '101', categoryId: cats.get('Flats')!.id,
     description: 'Lightweight everyday flats with cushioned insole.', costPrice: 320, sellingPrice: 699, mrp: 999,
     hsnCode: '6402', gstRate: 5,
-    variants: variantsFor(['Black', 'Beige', 'Tan'], ['UK 5', 'UK 6', 'UK 7', 'UK 8', 'UK 9'], { cost: 320, sell: 699, mrp: 999 }, [14, 9, 4, 18, 7, 12, 3, 20, 8, 6, 11, 2, 16, 10, 5]),
+    variants: variantsFor(['Black', 'Beige', 'Tan'], ['38', '39', '40', '41', '42'], { cost: 320, sell: 699, mrp: 999 }, [14, 9, 4, 18, 7, 12, 3, 20, 8, 6, 11, 2, 16, 10, 5]),
   }, adminSession);
 
   await createProduct({
     name: 'Tan Block Heel Sandals', designCode: '205', categoryId: cats.get('Sandals')!.id,
     description: 'Block heel sandals with buckle closure.', costPrice: 480, sellingPrice: 1099, mrp: 1499,
     hsnCode: '6402', gstRate: 5,
-    variants: variantsFor(['Tan', 'Pink'], ['UK 5', 'UK 6', 'UK 7', 'UK 8'], { cost: 480, sell: 1099, mrp: 1499 }, [9, 7, 5, 12, 6, 4, 8, 3], 1),
+    variants: variantsFor(['Tan', 'Pink'], ['38', '39', '40', '41'], { cost: 480, sell: 1099, mrp: 1499 }, [9, 7, 5, 12, 6, 4, 8, 3], 1),
   }, adminSession);
 
   await createProduct({
     name: 'Embellished Party Heels', designCode: '301', categoryId: cats.get('Heels')!.id,
     description: 'Embellished heels for events and parties.', costPrice: 650, sellingPrice: 1499, mrp: 1999,
     hsnCode: '6402', gstRate: 5,
-    variants: variantsFor(['Beige', 'Black'], ['UK 5', 'UK 6', 'UK 7', 'UK 8'], { cost: 650, sell: 1499, mrp: 1999 }, [6, 4, 9, 3, 5, 2, 7, 6], 2),
+    variants: variantsFor(['Beige', 'Black'], ['38', '39', '40', '41'], { cost: 650, sell: 1499, mrp: 1999 }, [6, 4, 9, 3, 5, 2, 7, 6], 2),
   }, adminSession);
 
   await createProduct({
     name: 'Everyday Sneakers', designCode: '410', categoryId: cats.get('Sneakers')!.id,
     description: 'Casual lace-up sneakers with rubber sole.', costPrice: 560, sellingPrice: 1299, mrp: 1799,
     hsnCode: '6404', gstRate: 5,
-    variants: variantsFor(['White', 'Grey'], ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10'], { cost: 560, sell: 1299, mrp: 1799 }, [10, 15, 8, 6, 12, 9, 7, 14, 4, 11], 3),
+    variants: variantsFor(['White', 'Grey'], ['39', '40', '41', '42', '43'], { cost: 560, sell: 1299, mrp: 1799 }, [10, 15, 8, 6, 12, 9, 7, 14, 4, 11], 3),
   }, adminSession);
 
   // Demo orders that exercise the full lifecycle. Stock levels above are sufficient.
