@@ -6,6 +6,10 @@ export const REQUIRED_TABLES_AND_COLUMNS: Array<{ table: string; column: string 
   { table: 'User', column: 'id' },
   { table: 'User', column: 'failedLoginAttempts' },
   { table: 'User', column: 'lockedUntil' },
+  { table: 'User', column: 'totpSecret' },
+  { table: 'User', column: 'totpEnabled' },
+  { table: 'RecoveryCode', column: 'id' },
+  { table: 'TwoFactorChallenge', column: 'id' },
   { table: 'Customer', column: 'id' },
   { table: 'Customer', column: 'notes' },
   { table: 'CustomerFollowUp', column: 'id' },
@@ -54,6 +58,8 @@ export const EXPECTED_MIGRATIONS: string[] = [
   '20261222190000_add_qr_approval',
   '20261222200000_add_qr_ab_variants',
   '20261222210000_add_qr_language',
+  '20261225100000_add_two_factor_auth',
+  '20261226000000_add_performance_indexes',
 ];
 
 export interface CheckResult {

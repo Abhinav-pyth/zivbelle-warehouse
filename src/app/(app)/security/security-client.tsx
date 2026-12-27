@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Image from 'next/image';
 import { ShieldCheck, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
@@ -116,7 +117,7 @@ export function SecurityClient() {
       {setup ? (
         <div className="rounded-xl border border-neutral-200 bg-white p-5 space-y-4">
           <h2 className="text-base font-semibold text-ink">Scan this QR code</h2>
-          <img src={setup.qrDataUrl} alt="TOTP QR code" className="h-48 w-48 rounded border border-neutral-200" loading="lazy" decoding="async" />
+          <Image src={setup.qrDataUrl} alt="TOTP QR code" width={192} height={192} unoptimized className="h-48 w-48 rounded border border-neutral-200" />
           <p className="text-xs text-neutral-500 break-all">Secret: {setup.secret}</p>
           <form onSubmit={confirmSetup} className="space-y-3">
             <Field label="Enter the 6-digit code from your app" htmlFor="verify-code">

@@ -115,7 +115,7 @@ export interface UpdateDraftPurchaseOrderInput {
   items?: { id: string; quantity: number; unitCost: number }[];
 }
 
-export async function updateDraftPurchaseOrder(id: string, input: UpdateDraftPurchaseOrderInput, user: SessionUser) {
+export async function updateDraftPurchaseOrder(id: string, input: UpdateDraftPurchaseOrderInput, _user: SessionUser) {
   return prisma.$transaction(async (tx) => {
     const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { items: true } });
     if (!po) throw new ApiError(404, 'Purchase order not found.', 'NOT_FOUND');

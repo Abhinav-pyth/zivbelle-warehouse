@@ -3,7 +3,7 @@ import { requirePageAdmin } from '@/lib/auth';
 import { runReadinessChecks } from '@/lib/health';
 import { getMonitoringSnapshot, getRecentDbErrorCount } from '@/lib/monitoring';
 import { APP_VERSION } from '@/lib/version';
-import { CURRENT_RELEASE, CHANGELOG } from '@/lib/changelog';
+import { CURRENT_RELEASE } from '@/lib/changelog';
 import { getSetupChecks } from '@/lib/setup-checks';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

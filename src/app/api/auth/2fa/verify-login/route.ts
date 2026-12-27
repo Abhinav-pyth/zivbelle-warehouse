@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/db';
-import { verifyPassword } from '@/lib/auth';
 import { createSession, sessionCookieOptions, SESSION_COOKIE } from '@/lib/auth';
 import { ApiError, clientIp, jsonError, readJson } from '@/lib/http';
 import { rateLimit } from '@/lib/rate-limit';

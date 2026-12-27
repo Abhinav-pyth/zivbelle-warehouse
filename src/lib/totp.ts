@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { decryptTotpSecret, encryptTotpSecret } from './encryption';
+import { decryptTotpSecret } from './encryption';
 
 // Re-export encryption helpers for callers that import them from this module.
 export {

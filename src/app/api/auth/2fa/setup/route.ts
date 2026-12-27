@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import QRCode from 'qrcode';
 import { prisma } from '@/lib/db';
 import { requireApiUser } from '@/lib/auth';
-import { ApiError, jsonError, readJson } from '@/lib/http';
+import { ApiError, jsonError } from '@/lib/http';
 import { auditSafe } from '@/lib/audit';
 import { generateTotpSecret, buildOtpauthUrl, encryptTotpSecret } from '@/lib/totp';
 

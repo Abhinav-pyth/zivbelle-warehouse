@@ -130,7 +130,7 @@ async function ensureFolder(accessToken: string, folderName: string, existingId:
   // search
   const q = encodeURIComponent(`name='${folderName.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
   const searchUrl = `${API_BASE}/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=10`;
-  let res = await fetch(searchUrl, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(20000) });
+  const res = await fetch(searchUrl, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(20000) });
   if (res.ok) {
     const data = (await res.json().catch(() => ({}))) as { files?: { id: string }[] };
     if (data.files && data.files.length > 0) return data.files[0].id;

@@ -1,6 +1,6 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '@/lib/db';
-import { backupDir, createBackup } from '@/lib/backup';
+import { createBackup } from '@/lib/backup';
 import { resetDatabase, seedBase, type Fixture } from './helpers';
 import {
   completeGoogleDriveConnect,

@@ -1,5 +1,5 @@
 import path from 'path';
-import type { RoleCode } from '@prisma/client';
+import type { Prisma, RoleCode } from '@prisma/client';
 import { prisma } from './db';
 import { ApiError } from './http';
 import { auditSafe } from './audit';
@@ -75,8 +75,10 @@ export interface CompanyDocumentListOptions {
   pageSize?: number;
 }
 
+export type CompanyDocumentListItem = Prisma.CompanyDocumentGetPayload<{ select: typeof META_SELECT }>;
+
 export interface CompanyDocumentListResult {
-  items: any[];
+  items: CompanyDocumentListItem[];
   total: number;
   page: number;
   pageSize: number;

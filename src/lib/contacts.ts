@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { RoleCode } from '@prisma/client';
+import type { ImportantContact, RoleCode } from '@prisma/client';
 import { prisma } from './db';
 import { ApiError } from './http';
 import { auditSafe } from './audit';
@@ -41,7 +41,7 @@ export interface ContactListOptions {
 }
 
 export interface ContactListResult {
-  items: any[];
+  items: ImportantContact[];
   total: number;
   page: number;
   pageSize: number;
