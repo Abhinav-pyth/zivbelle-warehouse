@@ -13,8 +13,8 @@ export async function GET(request: Request) {
     if (!(await verifyGstShareToken(token))) {
       throw new ApiError(401, 'This share link is invalid or has been revoked.', 'INVALID_SHARE_TOKEN');
     }
-    const items = await listCompanyDocuments('GST');
-    return NextResponse.json(serialize({ items }));
+    const result = await listCompanyDocuments('GST');
+    return NextResponse.json(serialize({ items: result.items }));
   } catch (error) {
     return jsonError(error);
   }
