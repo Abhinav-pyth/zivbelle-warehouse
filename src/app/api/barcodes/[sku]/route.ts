@@ -42,13 +42,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ sku:
     if (output === 'svg') {
       const svg = await renderBarcodeSvg(variant.barcodeValue, { symbology });
       return new Response(svg, {
-        headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Content-Disposition': disposition('svg'), 'Cache-Control': 'private, max-age=300' },
+        headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Content-Disposition': disposition('svg'), 'Cache-Control': 'private, no-cache' },
       });
     }
     if (output === 'pdf') {
       if (format !== 'CODE128') throw new ApiError(422, 'The 50 x 25 mm label PDF is available for CODE128 product labels.', 'UNSUPPORTED_PDF_FORMAT');
       const pdf = await generateProductLabelsPdf([{
         productName: variant.product.name, colour: variant.colour.name, size: variant.size.label, sku: variant.sku,
+        mrp: variant.mrp === null ? null : Number(variant.mrp),
       }]);
       return new Response(Buffer.from(pdf), {
         headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': disposition('pdf') },
@@ -57,7 +58,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ sku:
     if (output !== 'png') throw new ApiError(422, 'output must be png, svg or pdf.', 'INVALID_OUTPUT');
     const png = await renderBarcodePng(variant.barcodeValue, { symbology, scale: symbology === 'qrcode' ? 4 : 3 });
     return new Response(new Uint8Array(png), {
-      headers: { 'Content-Type': 'image/png', 'Content-Disposition': disposition('png'), 'Cache-Control': 'private, max-age=300' },
+      headers: { 'Content-Type': 'image/png', 'Content-Disposition': disposition('png'), 'Cache-Control': 'private, no-cache' },
     });
   } catch (error) {
     if (error instanceof Error && !(error instanceof ApiError) && /EAN-13|GTIN|barcode value|Barcode value|characters/i.test(error.message)) {
