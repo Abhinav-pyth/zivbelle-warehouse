@@ -106,7 +106,7 @@ The sidebar has these groups:
 - In the menu, open **GST Invoices** (under Finance).
 - Use the finance tabs at the top to move between Accounts, Sales invoices, GST invoices and Reports.
 - Upload GST invoice files (PDF, image, Word, Excel, CSV or text) up to the configured size limit.
-- Files are stored in the database and included in every backup, so you can download and share them with your CA later.
+- Files are stored in Cloudflare R2 when it is set up (otherwise in the database) and included in every backup, so you can download and share them with your CA later.
 - Click **Export CSV** to download a CSV list of the invoices (title, file name, size, upload date, uploader).
 - Administrators and Warehouse Managers can click **Create share link** to make a read-only link. Anyone with the link can view and download the invoices without signing in. Click **Copy** to copy the link, or **Revoke** to disable it.
 - All signed-in users can view and download; Administrators and Warehouse Managers can upload, edit and delete.

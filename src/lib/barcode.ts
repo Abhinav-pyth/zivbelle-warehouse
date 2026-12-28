@@ -41,6 +41,7 @@ export interface RenderOptions {
   scale?: number;
   height?: number;
   includetext?: boolean;
+  padding?: number;
 }
 
 export async function renderBarcodePng(value: string, opts: RenderOptions = {}): Promise<Buffer> {
@@ -60,6 +61,7 @@ export async function renderBarcodePng(value: string, opts: RenderOptions = {}):
     options.height = opts.height ?? 12;
     options.includetext = opts.includetext ?? false;
     options.textxalign = 'center';
+    if (opts.padding !== undefined) options.paddingwidth = opts.padding;
   }
   return (await bwipjs.toBuffer(options as never)) as Buffer;
 }
@@ -79,6 +81,7 @@ export async function renderBarcodeSvg(value: string, opts: RenderOptions = {}):
   } else {
     options.height = opts.height ?? 12;
     options.includetext = opts.includetext ?? false;
+    if (opts.padding !== undefined) options.paddingwidth = opts.padding;
   }
   const svg = bwipjs.toSVG(options as never);
   // Return a standalone SVG document with fixed physical sizing support.
@@ -90,7 +93,13 @@ export interface ProductLabelData {
   colour: string;
   size: string;
   sku: string;
+  mrp?: number | string | null;
   labelSize?: '50x25';
+}
+
+function formatMrpPdf(value: number) {
+  if (!Number.isFinite(value)) return '';
+  return `Rs. ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
 function fitText(text: string, font: { widthOfTextAtSize: (t: string, s: number) => number }, size: number, maxWidth: number) {
@@ -101,60 +110,122 @@ function fitText(text: string, font: { widthOfTextAtSize: (t: string, s: number)
   return `${t}…`;
 }
 
-/** Printable 50 mm x 25 mm product barcode labels, one label per PDF page. */
-export async function generateProductLabelsPdf(labels: ProductLabelData[]): Promise<Uint8Array> {
+interface BarcodeSvgPath { d: string; strokeWidth: number }
+interface BarcodeSvgParts { width: number; height: number; paths: BarcodeSvgPath[] }
+
+/** Parse the bwip-js SVG output into vector paths (with stroke widths) and viewBox size. */
+function parseBarcodeSvg(svg: string): BarcodeSvgParts {
+  const vb = svg.match(/viewBox="([^"]+)"/);
+  const parts = (vb?.[1] ?? '0 0 100 50').trim().split(/\s+/).map(Number);
+  const width = parts[2] || 100;
+  const height = parts[3] || 50;
+  const paths: BarcodeSvgPath[] = [];
+  const re = /<path\s+([^>]*?)\bd="([^"]+)"([^>]*)>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(svg)) !== null) {
+    const attrs = `${m[1]} ${m[3]}`;
+    if (!attrs.includes('stroke=')) continue;
+    const sw = attrs.match(/stroke-width="([^"]+)"/);
+    paths.push({ d: m[2], strokeWidth: sw ? Number(sw[1]) : 1 });
+  }
+  if (paths.length === 0) {
+    const re2 = /<path\s+([^>]*?)\bd="([^"]+)"([^>]*)>/g;
+    let m2: RegExpExecArray | null;
+    while ((m2 = re2.exec(svg)) !== null) {
+      const attrs = `${m2[1]} ${m2[3]}`;
+      const sw = attrs.match(/stroke-width="([^"]+)"/);
+      paths.push({ d: m2[2], strokeWidth: sw ? Number(sw[1]) : 1 });
+    }
+  }
+  return { width, height, paths };
+}
+
+export interface ProductLabelPdfOptions {
+  dpi?: 203 | 300;
+}
+
+/** Printable 50 mm x 25 mm product barcode labels, one label per PDF page.
+ *  Barcode and text are drawn as vector content (no raster images). */
+export async function generateProductLabelsPdf(
+  labels: ProductLabelData[],
+  options: ProductLabelPdfOptions = {},
+): Promise<Uint8Array> {
   if (labels.length === 0) throw new Error('Select at least one label to generate a PDF.');
+  const dpi = options.dpi === 300 ? 300 : 203;
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const w = PRODUCT_LABEL_MM.width * MM_TO_PT;
   const h = PRODUCT_LABEL_MM.height * MM_TO_PT;
-  const margin = 3 * MM_TO_PT;
-  const maxWidth = w - margin * 2;
+  const marginX = 2.5 * MM_TO_PT;
+  const maxWidth = w - marginX * 2;
+  // 203 dpi: a 16-char Code 128 needs ~200 modules plus quiet zone, which cannot fit
+  // at 0.25 mm/module on a 50 mm label. 0.18 mm is the largest module size that
+  // fits with standard 10-module quiet zones and 2.5 mm page margins; scanners
+  // typically read down to 0.125-0.15 mm, so 0.18 mm stays safe.
+  const minModuleMm = dpi === 203 ? 0.18 : 0.17;
+  const minModulePt = minModuleMm * MM_TO_PT;
+  const mm = MM_TO_PT;
 
-  const logoBuffer = await getQrLogoBuffer();
-  const logoImage = logoBuffer ? await pdf.embedPng(logoBuffer).catch(() => null) : null;
-  const images = new Map<string, Awaited<ReturnType<typeof pdf.embedPng>>>();
   for (const label of labels) {
     const page = pdf.addPage([w, h]);
-    const png = await renderBarcodePng(label.sku, { symbology: 'code128', scale: 4, height: 14, includetext: true });
-    let image = images.get(label.sku);
-    if (!image) {
-      image = await pdf.embedPng(png);
-      images.set(label.sku, image);
-    }
+    const sku = validateBarcodeInput('code128', label.sku);
 
-    if (logoImage) {
-      const ratio = Math.min(maxWidth / logoImage.width, 10 / logoImage.height);
-      page.drawImage(logoImage, { x: margin, y: h - margin - 4.6 - 10, width: logoImage.width * ratio, height: logoImage.height * ratio });
-    } else {
-      page.drawText(fitText('ZIVBELLE', bold, 5.6, maxWidth), {
-        x: margin, y: h - margin - 4.6, size: 5.6, font: bold, color: rgb(0, 0, 0),
+    const svg = await renderBarcodeSvg(sku, { symbology: 'code128', scale: 1, height: 14, includetext: false, padding: 10 });
+    const parsed = parseBarcodeSvg(svg);
+    const desiredWidth = parsed.width * minModulePt;
+    const scaleFactor = desiredWidth > maxWidth ? maxWidth / parsed.width : minModulePt;
+    const barcodeW = parsed.width * scaleFactor;
+    const barcodeH = parsed.height * scaleFactor;
+
+    // Text block at the top (mm from top).
+    const brandSize = 5.2;
+    const productSize = 4.6;
+    const lineSize = 4.0;
+    const skuSize = 4.0;
+    let topDown = 1.2; // mm
+    page.drawText(fitText('ZIVBELLE', bold, brandSize, maxWidth), {
+      x: marginX, y: h - topDown * mm - brandSize, size: brandSize, font: bold, color: rgb(0, 0, 0),
+    });
+    topDown += 2.4;
+    page.drawText(fitText(`Model: ${label.productName}`, font, productSize, maxWidth), {
+      x: marginX, y: h - topDown * mm - productSize, size: productSize, font, color: rgb(0, 0, 0),
+    });
+    topDown += 2.2;
+    page.drawText(fitText(`Colour: ${label.colour} | Size: ${label.size}`, font, lineSize, maxWidth), {
+      x: marginX, y: h - topDown * mm - lineSize, size: lineSize, font, color: rgb(0, 0, 0),
+    });
+    topDown += 2.0;
+    if (label.mrp != null) {
+      const mrpText = `MRP: ${formatMrpPdf(Number(label.mrp))} (Incl. of all taxes)`;
+      page.drawText(fitText(mrpText, bold, lineSize, maxWidth), {
+        x: marginX, y: h - topDown * mm - lineSize, size: lineSize, font: bold, color: rgb(0, 0, 0),
+      });
+      topDown += 2.0;
+    }
+    page.drawText(fitText(`SKU: ${label.sku}`, bold, skuSize, maxWidth), {
+      x: marginX, y: h - topDown * mm - skuSize, size: skuSize, font: bold, color: rgb(0, 0, 0),
+    });
+
+    // Barcode vector paths, centered horizontally, placed below the text block.
+    const barcodeTopMm = 14.5;
+    const barcodeX = (w - barcodeW) / 2;
+    const barcodeYTop = h - barcodeTopMm * mm;
+    for (const p of parsed.paths) {
+      page.drawSvgPath(p.d, {
+        x: barcodeX,
+        y: barcodeYTop,
+        scale: scaleFactor,
+        borderColor: rgb(0, 0, 0),
+        borderWidth: p.strokeWidth,
       });
     }
-    page.drawText(fitText(label.productName, font, 5, maxWidth), {
-      x: margin, y: h - margin - 10.6, size: 5, font, color: rgb(0.1, 0.1, 0.1),
-    });
-    page.drawText(fitText(`Colour: ${label.colour}`, font, 4.3, maxWidth), {
-      x: margin, y: h - margin - 15.5, size: 4.3, font, color: rgb(0.2, 0.2, 0.2),
-    });
-    page.drawText(fitText(`Size: ${label.size}`, font, 4.3, maxWidth), {
-      x: margin, y: h - margin - 20.2, size: 4.3, font, color: rgb(0.2, 0.2, 0.2),
-    });
-    page.drawText(fitText(`SKU: ${label.sku}`, bold, 4.3, maxWidth), {
-      x: margin, y: h - margin - 24.9, size: 4.3, font: bold, color: rgb(0, 0, 0),
-    });
 
-    const imgHeight = 29;
-    const maxImgWidth = maxWidth;
-    const ratio = Math.min(maxImgWidth / image.width, imgHeight / image.height);
-    const imgW = image.width * ratio;
-    const imgH = image.height * ratio;
-    page.drawImage(image, {
-      x: (w - imgW) / 2,
-      y: 4.2 + (imgHeight - imgH) / 2,
-      width: imgW,
-      height: imgH,
+    // Human-readable SKU below the barcode.
+    const hrSize = 3.0;
+    const hrTopMm = barcodeTopMm + barcodeH / mm + 0.8;
+    page.drawText(fitText(sku, font, hrSize, maxWidth), {
+      x: marginX, y: h - hrTopMm * mm - hrSize, size: hrSize, font, color: rgb(0, 0, 0),
     });
   }
   return pdf.save();

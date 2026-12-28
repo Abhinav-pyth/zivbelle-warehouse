@@ -8,7 +8,19 @@ import { Field, Input } from '@/components/ui/form';
 import { Alert } from '@/components/ui/feedback';
 import { apiFetch } from '@/lib/client';
 
-export function LoginForm({ landingPath = '/dashboard' }: { landingPath?: string }) {
+type TurnstileWidget = {
+  render: (container: HTMLElement, options: Record<string, unknown>) => string;
+  reset: (widgetId?: string) => void;
+  remove: (widgetId?: string) => void;
+};
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileWidget;
+  }
+}
+
+export function LoginForm({ landingPath = '/dashboard', turnstileSiteKey = '' }: { landingPath?: string; turnstileSiteKey?: string }) {
   const router = useRouter();
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -18,6 +30,45 @@ export function LoginForm({ landingPath = '/dashboard' }: { landingPath?: string
   const [challengeToken, setChallengeToken] = React.useState('');
   const [code, setCode] = React.useState('');
   const [useRecovery, setUseRecovery] = React.useState(false);
+  const [turnstileToken, setTurnstileToken] = React.useState('');
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const widgetIdRef = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    if (!turnstileSiteKey) return;
+    const renderWidget = () => {
+      if (!window.turnstile || !containerRef.current || widgetIdRef.current) return;
+      widgetIdRef.current = window.turnstile.render(containerRef.current, {
+        sitekey: turnstileSiteKey,
+        callback: (token: string) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      });
+    };
+    if (window.turnstile) {
+      renderWidget();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+    script.async = true;
+    script.defer = true;
+    script.onload = renderWidget;
+    document.head.appendChild(script);
+    return () => {
+      if (widgetIdRef.current && window.turnstile) {
+        window.turnstile.remove(widgetIdRef.current);
+        widgetIdRef.current = null;
+      }
+    };
+  }, [turnstileSiteKey]);
+
+  function resetTurnstile() {
+    setTurnstileToken('');
+    if (widgetIdRef.current && window.turnstile) {
+      window.turnstile.reset(widgetIdRef.current);
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -25,10 +76,13 @@ export function LoginForm({ landingPath = '/dashboard' }: { landingPath?: string
     setLoading(true);
     try {
       if (!challengeToken) {
-        const res = await apiFetch<{ requiresTwoFactor?: boolean; challengeToken?: string }>('/api/auth/login', { method: 'POST', json: { email, password } });
+        const payload: Record<string, unknown> = { email, password };
+        if (turnstileSiteKey) payload.turnstileToken = turnstileToken;
+        const res = await apiFetch<{ requiresTwoFactor?: boolean; challengeToken?: string }>('/api/auth/login', { method: 'POST', json: payload });
         if (res?.requiresTwoFactor && res.challengeToken) {
           setChallengeToken(res.challengeToken);
           setLoading(false);
+          resetTurnstile();
           return;
         }
         router.replace(landingPath);
@@ -44,6 +98,7 @@ export function LoginForm({ landingPath = '/dashboard' }: { landingPath?: string
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed.');
       setLoading(false);
+      resetTurnstile();
     }
   }
 
@@ -70,6 +125,9 @@ export function LoginForm({ landingPath = '/dashboard' }: { landingPath?: string
             {useRecovery ? 'Use authenticator code instead' : 'Use a recovery code instead'}
           </button>
         </>
+      ) : null}
+      {turnstileSiteKey ? (
+        <div ref={containerRef} className="flex justify-center" />
       ) : null}
       <Button type="submit" size="lg" className="w-full" loading={loading}>
         {!loading ? <LogIn /> : null}

@@ -9,6 +9,7 @@ import { DEFAULT_SKU_SETTINGS, mergeSkuSettings, type SkuSettings } from '@/lib/
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
 import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
+import { kvDelete } from '@/lib/kv';
 import { gstinField, phoneField } from '@/lib/validation';
 
 const token = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,8}$/, 'Use 1 to 8 letters or digits.');
@@ -102,6 +103,7 @@ export async function PUT(request: Request) {
         update: { value: merged, updatedById: user.id },
       });
     }
+    await kvDelete('company_info');
     dropCache(CACHE_TAGS.skuRules, CACHE_TAGS.companyInfo);
     await auditSafe({ userId: user.id, action: 'SETTINGS_UPDATED', entityType: 'SETTINGS', details: { skuRulesUpdated: Boolean(body.skuRules), companyInfoUpdated: Boolean(body.companyInfo) } });
     const [skuRules, companyInfo] = await Promise.all([getSkuSettings(), loadCompany()]);

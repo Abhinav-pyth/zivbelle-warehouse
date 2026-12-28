@@ -6,6 +6,7 @@ import { ApiError } from './http';
 import { auditSafe } from './audit';
 import type { SessionUser } from './auth';
 import { getAppConfig } from './app-config-server';
+import { deleteFromR2, downloadFromR2, r2Available, r2KeyFor, uploadToR2 } from './r2-storage';
 
 export const DOCUMENT_CATEGORIES = ['LEGAL', 'TAX', 'GST', 'BANK', 'HR', 'LICENSE', 'CONTRACT', 'OTHER'] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
@@ -160,19 +161,49 @@ export async function uploadCompanyDocument(input: {
     throw new ApiError(422, `File must be ${config.options.documentsMaxMb} MB or smaller. Change this limit in Settings → App configuration.`, 'FILE_TOO_LARGE');
   }
   const fallbackTitle = fileName.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
-  const doc = await prisma.companyDocument.create({
-    data: {
-      title: cleanTitle(input.title, fallbackTitle || 'Document'),
-      category: normalizeCategory(input.category),
-      description: cleanDescription(input.description),
-      fileName,
-      mimeType,
-      sizeBytes: input.bytes.length,
-      data: new Uint8Array(input.bytes),
-      uploadedById: user.id,
-    },
-    select: META_SELECT,
-  });
+  const title = cleanTitle(input.title, fallbackTitle || 'Document');
+  const category = normalizeCategory(input.category);
+  const description = cleanDescription(input.description);
+  let doc: CompanyDocumentListItem;
+  if (await r2Available()) {
+    const r2Key = r2KeyFor(fileName, 'documents');
+    await uploadToR2(r2Key, input.bytes, mimeType);
+    try {
+      doc = await prisma.companyDocument.create({
+        data: {
+          title,
+          category,
+          description,
+          fileName,
+          mimeType,
+          sizeBytes: input.bytes.length,
+          data: null,
+          storage: 'r2',
+          r2Key,
+          uploadedById: user.id,
+        },
+        select: META_SELECT,
+      });
+    } catch (error) {
+      await deleteFromR2(r2Key).catch(() => undefined);
+      throw error;
+    }
+  } else {
+    doc = await prisma.companyDocument.create({
+      data: {
+        title,
+        category,
+        description,
+        fileName,
+        mimeType,
+        sizeBytes: input.bytes.length,
+        data: new Uint8Array(input.bytes),
+        storage: 'db',
+        uploadedById: user.id,
+      },
+      select: META_SELECT,
+    });
+  }
   await auditSafe({
     userId: user.id, action: 'COMPANY_DOCUMENT_UPLOADED', entityType: 'COMPANY_DOCUMENT', entityId: doc.id,
     details: { title: doc.title, fileName: doc.fileName, sizeBytes: doc.sizeBytes, category: doc.category },
@@ -199,9 +230,12 @@ export async function updateCompanyDocument(id: string, input: { title?: string;
 
 export async function deleteCompanyDocument(id: string, user: SessionUser) {
   assertCanWrite(user);
-  const existing = await prisma.companyDocument.findUnique({ where: { id }, select: { id: true, title: true, fileName: true } });
+  const existing = await prisma.companyDocument.findUnique({ where: { id }, select: { id: true, title: true, fileName: true, storage: true, r2Key: true } });
   if (!existing) throw new ApiError(404, 'Document not found.', 'DOCUMENT_NOT_FOUND');
   await prisma.companyDocument.delete({ where: { id } });
+  if (existing.storage === 'r2' && existing.r2Key) {
+    await deleteFromR2(existing.r2Key).catch(() => undefined);
+  }
   await auditSafe({ userId: user.id, action: 'COMPANY_DOCUMENT_DELETED', entityType: 'COMPANY_DOCUMENT', entityId: id, details: { title: existing.title, fileName: existing.fileName } });
   return { ok: true };
 }
@@ -209,8 +243,53 @@ export async function deleteCompanyDocument(id: string, user: SessionUser) {
 export async function getCompanyDocumentFile(id: string) {
   const doc = await prisma.companyDocument.findUnique({
     where: { id },
-    select: { fileName: true, mimeType: true, sizeBytes: true, data: true },
+    select: { fileName: true, mimeType: true, sizeBytes: true, data: true, storage: true, r2Key: true },
   });
   if (!doc) throw new ApiError(404, 'Document not found.', 'DOCUMENT_NOT_FOUND');
-  return { fileName: doc.fileName, mimeType: doc.mimeType, sizeBytes: doc.sizeBytes, data: Buffer.from(doc.data) };
+  let data: Buffer;
+  if (doc.storage === 'r2' && doc.r2Key) {
+    const stored = await downloadFromR2(doc.r2Key);
+    if (!stored) throw new ApiError(404, 'The document file is not available in storage.', 'DOCUMENT_FILE_NOT_FOUND');
+    data = stored;
+  } else {
+    data = Buffer.from(doc.data ?? new Uint8Array());
+  }
+  return { fileName: doc.fileName, mimeType: doc.mimeType, sizeBytes: doc.sizeBytes, data };
+}
+
+export interface CompanyDocumentMigrationResult {
+  total: number;
+  moved: number;
+  failed: { id: string; fileName: string; error: string }[];
+}
+
+/** Move legacy database-stored company document bytes to R2. Metadata rows stay in the database. */
+export async function migrateCompanyDocumentsToR2(options: { apply?: boolean } = {}): Promise<CompanyDocumentMigrationResult> {
+  if (!(await r2Available())) {
+    throw new ApiError(503, 'R2 storage is not configured.', 'R2_NOT_CONFIGURED');
+  }
+  const rows = await prisma.companyDocument.findMany({
+    where: { storage: 'db' },
+    select: { id: true, fileName: true, mimeType: true, sizeBytes: true, data: true },
+  });
+  const result: CompanyDocumentMigrationResult = { total: rows.length, moved: 0, failed: [] };
+  if (!options.apply) return result;
+  for (const row of rows) {
+    try {
+      const bytes = row.data ? Buffer.from(row.data) : Buffer.alloc(0);
+      if (bytes.byteLength !== row.sizeBytes) {
+        throw new Error(`Stored size ${bytes.byteLength} does not match ${row.sizeBytes}.`);
+      }
+      const r2Key = r2KeyFor(row.fileName, 'documents');
+      await uploadToR2(r2Key, new Uint8Array(bytes), row.mimeType);
+      await prisma.companyDocument.update({
+        where: { id: row.id },
+        data: { storage: 'r2', r2Key, data: null },
+      });
+      result.moved += 1;
+    } catch (error) {
+      result.failed.push({ id: row.id, fileName: row.fileName, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return result;
 }

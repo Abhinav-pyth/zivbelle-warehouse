@@ -6,8 +6,9 @@ Backups are JSON files created by `createBackup()`. Each backup contains every d
 
 ## Storage
 
-- On Vercel, backups are written to `/tmp` (ephemeral). They are not permanent. Upload to Google Drive or S3 for persistence.
-- Local backups are stored in `storage/backups`.
+- On Cloudflare Workers, backups are stored in the R2 bucket under `files/backups/` when the R2 binding is available. They stay available across requests for listing, download and restore.
+- On Vercel, backups are written to `/tmp` (ephemeral) unless R2 is configured. Upload to Google Drive, S3 or R2 for persistence.
+- Local backups are stored in `storage/backups`. When R2 is configured, a copy is also stored in R2.
 
 ## Restore Safeguards
 

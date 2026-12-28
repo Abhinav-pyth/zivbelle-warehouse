@@ -8,6 +8,13 @@ export interface LabelData {
   productName: string;
   colour: string;
   size: string;
+  mrp?: number | string | null;
+}
+
+function formatMrp(value: number | string | null | undefined) {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return '';
+  return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
 /** Visual 50 mm x 25 mm product label. JsBarcode renders the Code 128 SVG in the browser. */
@@ -21,11 +28,11 @@ export function ProductLabel({ label }: { label: LabelData }) {
         width: 1.6,
         height: 36,
         displayValue: false,
-        margin: 0,
+        margin: 10,
         background: '#ffffff',
         lineColor: '#000000',
       });
-      svgRef.current.setAttribute('preserveAspectRatio', 'none');
+      svgRef.current.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     } catch {
       // Invalid characters are prevented by server-side SKU validation; leave the barcode area empty.
     }
@@ -39,13 +46,13 @@ export function ProductLabel({ label }: { label: LabelData }) {
         fontFamily: 'Arial, Helvetica, sans-serif', overflow: 'hidden', display: 'flex', flexDirection: 'column',
       }}
     >
-      <div style={{ fontSize: '7pt', fontWeight: 800, letterSpacing: '0.08em', lineHeight: 1 }}>ZIVBELLE</div>
-      <div style={{ fontSize: '6pt', fontWeight: 500, marginTop: '0.7mm', lineHeight: 1.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label.productName}</div>
-      <div style={{ fontSize: '5.4pt', marginTop: '0.6mm', lineHeight: 1.05, whiteSpace: 'nowrap' }}>Colour: {label.colour}</div>
-      <div style={{ fontSize: '5.4pt', marginTop: '0.2mm', lineHeight: 1.05, whiteSpace: 'nowrap' }}>Size: {label.size}</div>
-      <div style={{ fontSize: '5.4pt', fontWeight: 700, marginTop: '0.5mm', lineHeight: 1.05, whiteSpace: 'nowrap' }}>SKU: {label.sku}</div>
+      <div style={{ fontSize: '7pt', fontWeight: 800, letterSpacing: '0.08em', lineHeight: 1, color: '#000' }}>ZIVBELLE</div>
+      <div style={{ fontSize: '6pt', fontWeight: 600, marginTop: '0.7mm', lineHeight: 1.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#000' }}>Model: {label.productName}</div>
+      <div style={{ fontSize: '5.4pt', marginTop: '0.6mm', lineHeight: 1.05, whiteSpace: 'nowrap', color: '#000' }}>Colour: {label.colour} | Size: {label.size}</div>
+      {label.mrp != null ? <div style={{ fontSize: '5.4pt', marginTop: '0.2mm', lineHeight: 1.05, whiteSpace: 'nowrap', fontWeight: 700, color: '#000' }}>MRP: {formatMrp(label.mrp)} (Incl. of all taxes)</div> : null}
+      <div style={{ fontSize: '5.4pt', fontWeight: 700, marginTop: '0.5mm', lineHeight: 1.05, whiteSpace: 'nowrap', color: '#000' }}>SKU: {label.sku}</div>
       <div style={{ flex: 1, minHeight: 0, marginTop: '0.5mm', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <svg ref={svgRef} style={{ width: '100%', height: '100%', display: 'block' }} aria-label={`Code 128 barcode for ${label.sku}`} />
+        <svg ref={svgRef} style={{ width: 'auto', height: '100%', maxWidth: '100%', display: 'block' }} aria-label={`Code 128 barcode for ${label.sku}`} />
       </div>
     </div>
   );

@@ -713,7 +713,9 @@ model Setting {
   updatedAt   DateTime @updatedAt
 }
 
-// Company files stored in the database: registrations, tax papers, contracts, bank letters and more.
+// Company files: registrations, tax papers, contracts, bank letters and more.
+// Metadata stays in this table. storage is "r2" when the bytes are in Cloudflare R2,
+// or "db" for legacy rows whose bytes remain in data.
 model CompanyDocument {
   id           String   @id @default(cuid())
   title        String
@@ -722,7 +724,9 @@ model CompanyDocument {
   fileName     String
   mimeType     String
   sizeBytes    Int
-  data         Bytes
+  data         Bytes?
+  storage      String   @default("db")
+  r2Key        String?
   uploadedById String?
   uploadedBy   User?    @relation("DocumentUploadedBy", fields: [uploadedById], references: [id])
   createdAt    DateTime @default(now())
@@ -730,6 +734,7 @@ model CompanyDocument {
 
   @@index([category])
   @@index([createdAt])
+  @@index([storage])
 }
 
 // Uploaded product images, expense bills and courier PDFs.

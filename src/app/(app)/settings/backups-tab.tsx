@@ -14,7 +14,7 @@ import { apiFetch } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
 import type { BackupNotice, LastUpload, GoogleDriveStatus } from './settings-types';
 
-export function BackupsTab({ backups, backupLocations, googleDrive, notice, lastUpload: initialLastUpload, defaultAutoUpload }: { backups: string[]; backupLocations?: Record<string, { local: boolean; s3: boolean; googleDrive: boolean }>; googleDrive: GoogleDriveStatus; notice: BackupNotice | null; lastUpload: LastUpload | null; defaultAutoUpload: boolean }) {
+export function BackupsTab({ backups, backupLocations, googleDrive, notice, lastUpload: initialLastUpload, defaultAutoUpload }: { backups: string[]; backupLocations?: Record<string, { local: boolean; r2?: boolean; s3: boolean; googleDrive: boolean }>; googleDrive: GoogleDriveStatus; notice: BackupNotice | null; lastUpload: LastUpload | null; defaultAutoUpload: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
@@ -206,7 +206,7 @@ export function BackupsTab({ backups, backupLocations, googleDrive, notice, last
                   {(() => {
                     const loc = backupLocations?.[name];
                     if (!loc) return null;
-                    const durable = loc.s3 || loc.googleDrive;
+                    const durable = loc.r2 || loc.s3 || loc.googleDrive;
                     return <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${durable ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{durable ? 'Durable' : 'Local only'}</span>;
                   })()}
                   <div className="flex flex-wrap items-center gap-2">

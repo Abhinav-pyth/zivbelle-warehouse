@@ -12,6 +12,7 @@ export default async function LoginPage() {
   const user = await getCurrentUser();
   if (user) redirect('/');
   const [config, company] = await Promise.all([getAppConfig(), getCompanyInfo()]);
+  const turnstileSiteKey = (process.env.TURNSTILE_SITE_KEY ?? '').trim();
   return (
     <main className="flex min-h-screen bg-white">
       <section className="relative hidden w-[46%] flex-col justify-between overflow-hidden bg-ink p-10 text-white lg:flex">
@@ -53,7 +54,7 @@ export default async function LoginPage() {
           <h2 className="mt-2 text-2xl font-bold tracking-tight text-ink">Sign in to your workspace</h2>
           <p className="mt-1.5 text-sm text-neutral-500">Use the account given by your administrator.</p>
           <div className="mt-7">
-            <LoginForm landingPath={config.options.landingPath} />
+            <LoginForm landingPath={config.options.landingPath} turnstileSiteKey={turnstileSiteKey} />
           </div>
           <p className="mt-8 text-xs leading-relaxed text-neutral-500">
             Access is logged. Contact an administrator if you cannot sign in or need a different role.

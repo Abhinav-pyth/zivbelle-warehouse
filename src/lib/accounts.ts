@@ -111,6 +111,11 @@ export async function deleteOrderMoney(id: string) {
 
 /** Folder for expense bill files. It is outside public, so files are only served to signed-in users. */
 export function receiptDir() {
+  const isServerless = process.env.VERCEL === '1' || (typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers');
+  if (isServerless) {
+    const root = (process.env.VERCEL && process.env.TMPDIR?.trim()) || '/tmp';
+    return path.join(root, 'zivbelle-receipts');
+  }
   return path.join(process.cwd(), 'storage', 'receipts');
 }
 

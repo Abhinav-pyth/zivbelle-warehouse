@@ -3,8 +3,9 @@ import path from 'path';
 import { cache } from 'react';
 import { prisma } from './db';
 import { DEFAULT_WHATSAPP_MESSAGE } from './qr-defaults';
-import { CACHE_TAGS, cachedRead, dropCache } from './server-cache';
+import { CACHE_TAGS, dropCache } from './server-cache';
 import { defaultAppConfig, mergeAppConfig, type AppConfig } from './app-config';
+import { getKvBinding, kvGetJson, kvSetJson, kvDelete } from './kv';
 
 export const APP_CONFIG_SETTING_KEY = 'app_config';
 
@@ -73,18 +74,41 @@ async function filePatch(): Promise<unknown> {
  * config/app.config.json property file, then the saved database row (Settings page).
  */
 /** Cached across requests; dropped when the config is saved or reset. */
-const loadAppConfig = cachedRead('app-config', [CACHE_TAGS.appConfig], async (): Promise<AppConfig> => {
+interface CachedEntry<T> { marker: number | null; data: T }
+
+async function loadAppConfig(): Promise<AppConfig> {
+  const kv = await getKvBinding();
+  if (kv) {
+    // Freshness probe: a direct database change moves updatedAt, which invalidates the cached entry.
+    let dbMarker: number | null = null;
+    try {
+      const row = await prisma.setting.findUnique({ where: { key: APP_CONFIG_SETTING_KEY }, select: { updatedAt: true } });
+      dbMarker = row?.updatedAt ? new Date(row.updatedAt).getTime() : null;
+    } catch {
+      dbMarker = null;
+    }
+    const entry = await kvGetJson<CachedEntry<AppConfig>>('app_config');
+    if (entry && entry.marker === dbMarker) {
+      return entry.data;
+    }
+    if (entry) await kvDelete('app_config');
+  }
   let config = mergeAppConfig(defaultAppConfig(), envPatch());
   config = mergeAppConfig(config, await filePatch());
+  let dbMarker: number | null = null;
   try {
     const row = await prisma.setting.findUnique({ where: { key: APP_CONFIG_SETTING_KEY } });
-    if (row) config = mergeAppConfig(config, row.value);
+    if (row) {
+      config = mergeAppConfig(config, row.value);
+      dbMarker = new Date(row.updatedAt).getTime();
+    }
   } catch (error) {
     // Allow the build and error pages to work when the database is not ready.
     console.warn('[app-config] Could not read app config from database:', error instanceof Error ? error.message : String(error));
   }
+  if (kv) await kvSetJson('app_config', { marker: dbMarker, data: config } as CachedEntry<AppConfig>, 300);
   return config;
-}, 300);
+}
 
 /** Cached per request so the layout and the page share one read. */
 export const getAppConfig = cache(() => loadAppConfig());
@@ -95,22 +119,41 @@ export async function saveAppConfig(config: AppConfig, userId: string) {
     create: { key: APP_CONFIG_SETTING_KEY, value: config as unknown as object, updatedById: userId },
     update: { value: config as unknown as object, updatedById: userId },
   });
+  await kvDelete('app_config');
   dropCache(CACHE_TAGS.appConfig);
   return config;
 }
 
 export async function resetAppConfig() {
   await prisma.setting.deleteMany({ where: { key: APP_CONFIG_SETTING_KEY } });
+  await kvDelete('app_config');
   dropCache(CACHE_TAGS.appConfig);
   return getAppConfig();
 }
 
 /** Company legal details, used on printouts, login footer and the config page. */
-const loadCompanyInfo = cachedRead('company-info', [CACHE_TAGS.companyInfo], async (): Promise<CompanyInfo> => {
+async function loadCompanyInfo(): Promise<CompanyInfo> {
+  const kv = await getKvBinding();
+  if (kv) {
+    let dbMarker: number | null = null;
+    try {
+      const row = await prisma.setting.findUnique({ where: { key: 'company_info' }, select: { updatedAt: true } });
+      dbMarker = row?.updatedAt ? new Date(row.updatedAt).getTime() : null;
+    } catch {
+      dbMarker = null;
+    }
+    const entry = await kvGetJson<CachedEntry<CompanyInfo>>('company_info');
+    if (entry && entry.marker === dbMarker) {
+      return entry.data;
+    }
+    if (entry) await kvDelete('company_info');
+  }
   let raw: Record<string, unknown> = {};
+  let dbMarker: number | null = null;
   try {
     const row = await prisma.setting.findUnique({ where: { key: 'company_info' } });
     raw = (row?.value ?? {}) as Record<string, unknown>;
+    dbMarker = row?.updatedAt ? new Date(row.updatedAt).getTime() : null;
   } catch {
     // Fall back to environment values when the database is not ready.
   }
@@ -118,7 +161,7 @@ const loadCompanyInfo = cachedRead('company-info', [CACHE_TAGS.companyInfo], asy
     const value = typeof raw[key] === 'string' ? String(raw[key]).trim() : '';
     return value || fallback;
   };
-  return {
+  const info: CompanyInfo = {
     name: pick('name', process.env.COMPANY_NAME?.trim() || 'ZIVBELLE LIFESTYLE PRIVATE LIMITED'),
     address: pick('address', process.env.COMPANY_ADDRESS?.trim() || 'Indore, Madhya Pradesh, India'),
     gstin: pick('gstin', process.env.COMPANY_GSTIN?.trim() || ''),
@@ -130,6 +173,8 @@ const loadCompanyInfo = cachedRead('company-info', [CACHE_TAGS.companyInfo], asy
     whatsappPhone: pick('whatsappPhone', process.env.COMPANY_WHATSAPP_PHONE?.trim() || ''),
     whatsappMessage: pick('whatsappMessage', process.env.COMPANY_WHATSAPP_MESSAGE?.trim() || DEFAULT_WHATSAPP_MESSAGE),
   };
-}, 300);
+  if (kv) await kvSetJson('company_info', { marker: dbMarker, data: info } as CachedEntry<CompanyInfo>, 300);
+  return info;
+}
 
 export const getCompanyInfo = cache(() => loadCompanyInfo());

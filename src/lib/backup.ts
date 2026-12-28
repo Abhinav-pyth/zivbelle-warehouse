@@ -2,10 +2,12 @@ import { mkdir, readdir, readFile, writeFile, unlink } from 'fs/promises';
 import path from 'path';
 import { gunzipSync } from 'zlib';
 import crypto from 'crypto';
-import { prisma } from './db';
+import type { Prisma } from '@prisma/client';
+import { getD1Binding, prisma } from './db';
 import { ApiError } from './http';
 import { RECEIPT_NAME, receiptDir } from './accounts';
 import { APP_VERSION } from './version';
+import { backupR2Key, deleteFromR2, downloadFromR2, listBackupsInR2, r2Available, r2KeyFor, uploadToR2 } from './r2-storage';
 
 const BYTES_FIELDS = new Set(['data', 'labelPdf']);
 
@@ -44,12 +46,57 @@ function fromBackupRow(row: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
+async function inlineCompanyDocumentBytes(rows: Record<string, unknown>[]): Promise<void> {
+  for (const row of rows) {
+    if (row.storage !== 'r2' || !row.r2Key || row.data) continue;
+    try {
+      const bytes = await downloadFromR2(String(row.r2Key));
+      if (bytes) row.data = bytes;
+    } catch {
+      // Keep the backup going when one object cannot be read.
+    }
+  }
+}
+
+async function prepareCompanyDocumentRestore(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
+  let r2Ready = false;
+  try {
+    r2Ready = await r2Available();
+  } catch {
+    r2Ready = false;
+  }
+  const out: Record<string, unknown>[] = [];
+  for (const source of rows) {
+    const row = fromBackupRow(source);
+    const storage = row.storage === 'r2' ? 'r2' : 'db';
+    const rawData = row.data;
+    const bytes = rawData instanceof Uint8Array ? Buffer.from(rawData) : null;
+    const fileName = typeof row.fileName === 'string' ? row.fileName : 'document';
+    const mimeType = typeof row.mimeType === 'string' ? row.mimeType : 'application/octet-stream';
+    const existingKey = typeof row.r2Key === 'string' && row.r2Key ? row.r2Key : null;
+    if (storage === 'r2' && bytes && bytes.length > 0) {
+      if (r2Ready) {
+        const key = existingKey ?? r2KeyFor(fileName, 'documents');
+        await uploadToR2(key, new Uint8Array(bytes), mimeType);
+        out.push({ ...row, data: null, storage: 'r2', r2Key: key });
+      } else {
+        out.push({ ...row, data: bytes, storage: 'db', r2Key: null });
+      }
+    } else if (storage === 'r2') {
+      out.push({ ...row, data: null, storage: 'r2', r2Key: existingKey });
+    } else {
+      out.push({ ...row, data: bytes ?? null, storage: 'db', r2Key: null });
+    }
+  }
+  return out;
+}
+
 /** Tables in an order that satisfies foreign keys when rows are inserted. */
 export const BACKUP_MODELS = [
-  'role', 'permission', 'rolePermission', 'user', 'session', 'rateLimitBucket',
+  'role', 'permission', 'rolePermission', 'user', 'recoveryCode', 'twoFactorChallenge', 'session', 'rateLimitBucket',
   'category', 'colour', 'size', 'warehouse', 'warehouseLocation',
   'manufacturer', 'supplier', 'customer', 'customerFollowUp', 'salesChannel', 'product', 'productVariant', 'inventoryBalance', 'barcode',
-  'integrationConfig', 'setting', 'partner', 'bankAccount', 'order', 'orderItem', 'purchase', 'purchaseItem',
+  'integrationConfig', 'setting', 'partner', 'bankAccount', 'order', 'orderItem', 'purchaseOrder', 'purchase', 'purchaseItem', 'purchaseOrderItem',
   'shipment', 'return', 'returnItem', 'inventoryMovement', 'stockCount', 'stockCountItem', 'auditLog', 'investment',
   'expense', 'bankTransfer', 'orderMoney', 'codSettlement', 'recurringExpense', 'importantContact', 'companyDocument', 'fileAsset',
   'invoice', 'invoiceItem', 'invoicePayment', 'scanIdempotency',
@@ -78,7 +125,7 @@ export interface BackupManifest {
   createdAt: string;
   appVersion: string;
   checksum: string;
-  storage: 'ephemeral' | 'local' | 'external';
+  storage: 'ephemeral' | 'local' | 'r2' | 'external';
   totalRows: number;
   receiptFiles: number;
   models: Record<string, number>;
@@ -173,6 +220,19 @@ export function validateBackupPayload(payload: unknown): asserts payload is Back
       invalidBackup(`file asset "${row.fileName}" data is corrupt.`);
     }
   }
+  for (const row of rowsOf('companyDocument')) {
+    if (typeof row.fileName !== 'string' || !row.fileName) invalidBackup('company document row has no file name.');
+    if (typeof row.mimeType !== 'string' || !row.mimeType) invalidBackup('company document row has no MIME type.');
+    if (!Number.isInteger(row.sizeBytes) || (row.sizeBytes as number) < 0) invalidBackup('company document row has a bad size.');
+    const storage = row.storage === 'r2' ? 'r2' : 'db';
+    const hasData = row.data !== undefined && row.data !== null;
+    if (storage === 'db' && !hasData) invalidBackup(`company document "${row.fileName}" has no data.`);
+    if (hasData) {
+      const bytes = decodeBytesStrict(row.data);
+      if (!bytes) invalidBackup(`company document "${row.fileName}" has bad data.`);
+      if (bytes.byteLength !== row.sizeBytes) invalidBackup(`company document "${row.fileName}" size does not match its data.`);
+    }
+  }
   // Checksum verification if present.
   if (typeof payload.checksum === 'string') {
     const clone = JSON.parse(JSON.stringify(payload)) as Record<string, unknown>;
@@ -208,16 +268,23 @@ export function verifyBackupChecksum(raw: string): boolean {
   return computeChecksum(JSON.stringify(clone)) === (payload as Record<string, unknown>).checksum;
 }
 
-/** Write a full backup of the database and bill files to storage/backups. */
+async function r2ReadyForBackups(): Promise<boolean> {
+  try {
+    return await r2Available();
+  } catch {
+    return false;
+  }
+}
+
+/** Write a full backup of the database and bill files to R2 and/or storage/backups. */
 export async function createBackup(client: unknown = prisma) {
   const dbClient = client as typeof prisma;
-  const dir = backupDir();
-  await mkdir(dir, { recursive: true });
   const tables: Record<string, Record<string, unknown>[]> = {};
   const modelCounts: Record<string, number> = {};
   let totalRows = 0;
   for (const model of BACKUP_MODELS) {
     const rows = await (dbClient as unknown as Record<string, { findMany: (args?: unknown) => Promise<Record<string, unknown>[]> }>)[model].findMany();
+    if (model === 'companyDocument') await inlineCompanyDocumentBytes(rows);
     const mapped = rows.map((row) => toBackupRow(row));
     tables[model] = mapped;
     modelCounts[model] = mapped.length;
@@ -233,7 +300,9 @@ export async function createBackup(client: unknown = prisma) {
     // No receipts folder yet.
   }
   const createdAt = new Date().toISOString();
-  const storage: 'ephemeral' | 'local' = isEphemeralStorage() ? 'ephemeral' : 'local';
+  const ephemeral = isEphemeralStorage();
+  const useR2 = await r2ReadyForBackups();
+  const storage: 'ephemeral' | 'local' | 'r2' = useR2 ? 'r2' : ephemeral ? 'ephemeral' : 'local';
   const payload: BackupFile = {
     version: 1,
     createdAt,
@@ -256,9 +325,16 @@ export async function createBackup(client: unknown = prisma) {
   payload.manifest.checksum = checksum;
   const json = JSON.stringify(payload);
   const fileName = `backup-${createdAt.replace(/[:.]/g, '-')}.json`;
-  await writeFile(path.join(dir, fileName), json, 'utf8');
-  if (isEphemeralStorage()) {
-    console.warn('WARNING: backup written to ephemeral /tmp storage on Vercel. Upload to external storage for persistence.');
+  if (useR2) {
+    await uploadToR2(backupR2Key(fileName), Buffer.from(json, 'utf8'), 'application/json');
+  }
+  if (!ephemeral || !useR2) {
+    const dir = backupDir();
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, fileName), json, 'utf8');
+  }
+  if (ephemeral && !useR2) {
+    console.warn('WARNING: backup written to ephemeral /tmp storage. Configure R2, S3 or Google Drive for persistence.');
   }
   return {
     fileName,
@@ -274,6 +350,7 @@ export async function createBackup(client: unknown = prisma) {
 
 export interface BackupLocationStatus {
   local: boolean;
+  r2: boolean;
   s3: boolean;
   googleDrive: boolean;
 }
@@ -292,8 +369,13 @@ async function listLocalBackupNames(): Promise<string[]> {
   }
 }
 
-async function listRemoteBackupNames(): Promise<{ s3: string[]; googleDrive: string[] }> {
-  const result = { s3: [] as string[], googleDrive: [] as string[] };
+async function listRemoteBackupNames(): Promise<{ s3: string[]; googleDrive: string[]; r2: string[] }> {
+  const result = { s3: [] as string[], googleDrive: [] as string[], r2: [] as string[] };
+  try {
+    result.r2 = await listBackupsInR2();
+  } catch {
+    // Remote listing is optional; never break local listing.
+  }
   try {
     const mod = await import('./s3-storage');
     if (typeof mod.listBackupsS3 === 'function') result.s3 = await mod.listBackupsS3();
@@ -317,13 +399,14 @@ export async function listBackupRecords(): Promise<BackupRecord[]> {
   const remote = await listRemoteBackupNames();
   const s3 = new Set(remote.s3);
   const googleDrive = new Set(remote.googleDrive);
-  const all = new Set([...local, ...s3, ...googleDrive]);
+  const r2 = new Set(remote.r2);
+  const all = new Set([...local, ...s3, ...googleDrive, ...r2]);
   return [...all]
     .sort()
     .reverse()
     .map((name) => {
-      const locations = { local: local.has(name), s3: s3.has(name), googleDrive: googleDrive.has(name) };
-      return { name, locations, durable: locations.s3 || locations.googleDrive };
+      const locations = { local: local.has(name), r2: r2.has(name), s3: s3.has(name), googleDrive: googleDrive.has(name) };
+      return { name, locations, durable: locations.r2 || locations.s3 || locations.googleDrive };
     });
 }
 
@@ -338,6 +421,14 @@ export async function readBackupFile(fileName: string) {
     return await readFile(localPath, 'utf8');
   } catch {
     // Fall back to durable storage when the local copy is missing (for example after an ephemeral serverless instance restarts).
+  }
+  try {
+    if (await r2Available()) {
+      const bytes = await downloadFromR2(backupR2Key(fileName));
+      if (bytes) return bytes.toString('utf8');
+    }
+  } catch {
+    // Try the next provider.
   }
   try {
     const mod = await import('./s3-storage');
@@ -391,6 +482,77 @@ export function previewBackup(raw: string): BackupPreview {
   };
 }
 
+interface D1StatementLike {
+  bind(...values: unknown[]): D1StatementLike;
+}
+
+interface D1DatabaseLike {
+  prepare(sql: string): D1StatementLike;
+  batch(statements: D1StatementLike[]): Promise<unknown>;
+}
+
+const D1_MAX_PARAMS_PER_QUERY = 90;
+
+function quoteSqlIdentifier(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+function backupTableName(modelKey: string): string {
+  return modelKey.charAt(0).toUpperCase() + modelKey.slice(1);
+}
+
+function d1BindValue(value: unknown): unknown {
+  if (value === undefined || value === null) return null;
+  if (value instanceof Uint8Array) return Uint8Array.from(value).buffer;
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (typeof value === 'bigint') return Number(value);
+  if (typeof value === 'object') return JSON.stringify(value);
+  return value;
+}
+
+/** D1 only supports atomic writes through its own batch API; Prisma transactions are ignored on D1. */
+async function restoreWithD1Batch(
+  d1: D1DatabaseLike,
+  payload: BackupFile,
+  companyDocumentRows: Record<string, unknown>[] | null,
+): Promise<number> {
+  const statements: D1StatementLike[] = [];
+  for (const modelKey of [...BACKUP_MODELS].reverse()) {
+    statements.push(d1.prepare(`DELETE FROM ${quoteSqlIdentifier(backupTableName(modelKey))}`));
+  }
+  let restored = 0;
+  for (const modelKey of BACKUP_MODELS) {
+    const rows = modelKey === 'companyDocument' && companyDocumentRows
+      ? companyDocumentRows
+      : (payload.tables[modelKey] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
+    if (!rows.length) continue;
+    const table = backupTableName(modelKey);
+    const groups = new Map<string, { columns: string[]; rows: Record<string, unknown>[] }>();
+    for (const row of rows) {
+      const rowColumns = Object.keys(row).filter((column) => row[column] !== undefined).sort();
+      if (!rowColumns.length) continue;
+      const groupKey = rowColumns.join('\u0000');
+      const group = groups.get(groupKey);
+      if (group) group.rows.push(row);
+      else groups.set(groupKey, { columns: rowColumns, rows: [row] });
+    }
+    for (const group of groups.values()) {
+      const chunkSize = Math.max(1, Math.floor(D1_MAX_PARAMS_PER_QUERY / group.columns.length));
+      for (let offset = 0; offset < group.rows.length; offset += chunkSize) {
+        const chunk = group.rows.slice(offset, offset + chunkSize);
+        const placeholder = `(${group.columns.map(() => '?').join(', ')})`;
+        const sql = `INSERT INTO ${quoteSqlIdentifier(table)} (${group.columns.map(quoteSqlIdentifier).join(', ')}) VALUES ${chunk.map(() => placeholder).join(', ')}`;
+        const params = chunk.flatMap((row) => group.columns.map((column) => d1BindValue(row[column])));
+        statements.push(d1.prepare(sql).bind(...params));
+        restored += chunk.length;
+      }
+    }
+  }
+  await d1.batch(statements);
+  return restored;
+}
+
 /** Replace all data with the contents of a backup. Bill files are restored too. */
 export async function restoreBackup(raw: string, client: unknown = prisma) {
   const dbClient = client as typeof prisma;
@@ -402,22 +564,31 @@ export async function restoreBackup(raw: string, client: unknown = prisma) {
   }
   validateBackupPayload(payload);
   let restored = 0;
-  await dbClient.$transaction(async (tx) => {
-    // Defer foreign-key checks (SQLite) so bulk deletes/inserts don't fail mid-way.
-    await tx.$executeRawUnsafe('PRAGMA defer_foreign_keys = ON');
+  const companyDocumentRows = Array.isArray(payload.tables.companyDocument) && payload.tables.companyDocument.length
+    ? await prepareCompanyDocumentRestore(payload.tables.companyDocument as Record<string, unknown>[])
+    : null;
+  const d1 = getD1Binding() as D1DatabaseLike | null;
+  if (d1 && typeof d1.prepare === 'function' && typeof d1.batch === 'function') {
+    restored = await restoreWithD1Batch(d1, payload, companyDocumentRows);
+  } else {
+  const operations: Prisma.PrismaPromise<unknown>[] = [];
+    // Use one batch transaction so it works on SQLite, PostgreSQL and Cloudflare D1.
     // Delete in reverse dependency order (children first) so foreign keys are respected.
     for (const model of [...BACKUP_MODELS].reverse()) {
       const table = model.charAt(0).toUpperCase() + model.slice(1);
-      await tx.$executeRawUnsafe(`DELETE FROM "${table.replace(/"/g, '""')}"`);
+      operations.push(dbClient.$executeRawUnsafe(`DELETE FROM "${table.replace(/"/g, '""')}"`));
     }
     for (const model of BACKUP_MODELS) {
-      const rows = (payload.tables[model] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
+      const rows = model === 'companyDocument' && companyDocumentRows
+        ? companyDocumentRows
+        : (payload.tables[model] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
       if (!rows.length) continue;
-      const delegate = (tx as unknown as Record<string, { createMany: (args: unknown) => Promise<unknown> }>)[model];
-      await delegate.createMany({ data: rows as never[] });
+      const delegate = (dbClient as unknown as Record<string, { createMany: (args: unknown) => Prisma.PrismaPromise<unknown> }>)[model];
+      operations.push(delegate.createMany({ data: rows as never[] }));
       restored += rows.length;
     }
-  }, { timeout: 120000 });
+  await dbClient.$transaction(operations);
+  }
   const dir = receiptDir();
   await mkdir(dir, { recursive: true });
   let files = 0;
@@ -435,6 +606,9 @@ export async function pruneBackups(keepCount: number) {
   const toDelete = names.slice(0, Math.max(0, names.length - keepCount));
   for (const name of toDelete) {
     try { await unlink(path.join(backupDir(), name)); } catch { /* ignore */ }
+    try {
+      if (await r2Available()) await deleteFromR2(backupR2Key(name));
+    } catch { /* ignore */ }
   }
   return { deleted: toDelete.length, kept: names.length - toDelete.length };
 }

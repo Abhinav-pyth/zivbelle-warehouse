@@ -33,7 +33,7 @@ function isCloudflareWorker() {
   return typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
 }
 
-function getD1Binding(): any {
+export function getD1Binding(): any {
   try {
     const mod = require('@opennextjs/cloudflare');
     const ctx = mod.getCloudflareContext?.({ async: false });

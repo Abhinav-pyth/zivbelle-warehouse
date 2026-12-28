@@ -26,7 +26,7 @@ const ProductLabel = dynamic(() => import('@/components/barcode/product-label').
 interface BarcodeInfo { format: string; value: string; printCount: number; lastPrintedAt: string | null }
 interface Variant {
   id: string; sku: string; barcodeValue: string; gtin: string | null; productId: string; productName: string; designCode: string; category: string;
-  colour: string; size: string; location: string | null; onHand: number; available: number; reorderLevel: number; isActive: boolean;
+  colour: string; size: string; location: string | null; onHand: number; available: number; reorderLevel: number; isActive: boolean; mrp: number | null;
   barcodes: BarcodeInfo[];
 }
 interface SelectedItem { variant: Variant; quantity: number }
@@ -61,6 +61,7 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [imgError, setImgError] = React.useState(false);
+  const [dpi, setDpi] = React.useState<203 | 300>(300);
 
   const focused = items.find((v) => v.id === focusedId) ?? items[0] ?? null;
   const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
@@ -135,7 +136,7 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
   function expandLabels(list: SelectedItem[]): LabelData[] {
     const labels: LabelData[] = [];
     for (const { variant, quantity } of list) {
-      const label = { sku: variant.sku, productName: variant.productName, colour: variant.colour, size: variant.size };
+      const label = { sku: variant.sku, productName: variant.productName, colour: variant.colour, size: variant.size, mrp: variant.mrp };
       for (let i = 0; i < quantity; i += 1) labels.push(label);
     }
     return labels;
@@ -173,7 +174,7 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
     setBusy('pdf');
     try {
       await registerSelection(list);
-      await downloadFrom('/api/barcodes/pdf', { method: 'POST', json: { items: list.map(({ variant, quantity }) => ({ variantId: variant.id, quantity })) } }, 'zivbelle-product-labels-50x25mm.pdf');
+      await downloadFrom('/api/barcodes/pdf', { method: 'POST', json: { items: list.map(({ variant, quantity }) => ({ variantId: variant.id, quantity })), dpi } }, 'zivbelle-product-labels-50x25mm.pdf');
       toast(`Downloaded PDF with ${totalLabels} labels (50 × 25 mm pages).`, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'PDF download failed.', 'error');
@@ -287,7 +288,13 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
                 <p className="text-sm font-semibold text-ink">{totalLabels > 0 ? `${totalLabels} label${totalLabels === 1 ? '' : 's'} ready for ${selectedList.length} SKU${selectedList.length === 1 ? '' : 's'}` : 'No labels selected yet'}</p>
                 <p className="mt-0.5 text-xs text-neutral-500">Labels print on 50 × 25 mm stock, one label per page. The preview opens before printing.</p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1 text-xs text-neutral-500">Printer DPI
+                  <select value={dpi} onChange={(e) => setDpi(Number(e.target.value) as 203 | 300)} className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs">
+                    <option value={203}>203</option>
+                    <option value={300}>300</option>
+                  </select>
+                </label>
                 <Button variant="secondary" loading={busy === 'pdf'} disabled={Boolean(busy) || totalLabels === 0} onClick={downloadPdf}><FileDown /> Download PDF</Button>
                 <Button loading={busy === 'preview'} disabled={Boolean(busy) || totalLabels === 0} onClick={openPreview}><Printer /> Preview &amp; print labels</Button>
               </div>
@@ -332,7 +339,7 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
                     <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Label preview · 50 × 25 mm</p>
                     <div className="overflow-x-auto pb-1">
                       <div className="mx-auto w-[50mm] border border-dashed border-neutral-300">
-                        <ProductLabel label={{ sku: focused.sku, productName: focused.productName, colour: focused.colour, size: focused.size }} />
+                        <ProductLabel label={{ sku: focused.sku, productName: focused.productName, colour: focused.colour, size: focused.size, mrp: focused.mrp }} />
                       </div>
                     </div>
                   </div>

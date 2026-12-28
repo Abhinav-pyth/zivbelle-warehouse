@@ -121,7 +121,7 @@ S3_SECRET_KEY="..."
 S3_PREFIX="zivbelle-backups"   # optional folder prefix
 ```
 
-When these are set, **Create backup now** uploads to S3 after writing the local copy and reports success or failure separately. The backup list shows `Durable` when a copy exists in S3 or OneDrive, and `Local only` when only the local (or ephemeral) copy exists. On Vercel the local copy is ephemeral, so configure at least one durable store before relying on backups.
+When these are set, **Create backup now** uploads to S3 after writing the local copy and reports success or failure separately. The backup list shows `Durable` when a copy exists in R2, S3 or OneDrive, and `Local only` when only the local (or ephemeral) copy exists. On Cloudflare Workers, backup files are stored in the R2 bucket under `files/backups/` when R2 is available, so the list, download and restore work across requests. On Vercel the local copy is ephemeral, so configure R2, S3 or Google Drive before relying on backups.
 
 S3 listing and download are used automatically when a local file is missing, so a backup created on one serverless instance can still be listed and downloaded later.
 

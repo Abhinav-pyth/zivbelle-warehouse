@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { ApiError, jsonError } from '@/lib/http';
-import { createBackup } from '@/lib/backup';
+import { createBackup, pruneBackups } from '@/lib/backup';
 import { auditSafe } from '@/lib/audit';
 import { getGoogleDriveStatus, uploadBackupToGoogleDrive } from '@/lib/google-drive';
 import { s3Configured, uploadBackupToS3 } from '@/lib/s3-storage';
@@ -46,8 +46,15 @@ async function run(request: Request) {
         }
       }
     }
-    await auditSafe({ userId: user.id, action: 'BACKUP_CREATED', entityType: 'BACKUP', entityId: result.fileName, details: { rows: result.rows, sizeBytes: result.sizeBytes, remote, scheduled: true } });
-    return NextResponse.json({ ...result, remote, scheduled: true });
+    const keepCount = Number(process.env.BACKUP_KEEP_COUNT ?? '30');
+    let pruned: { deleted: number; kept: number } = { deleted: 0, kept: 0 };
+    try {
+      pruned = await pruneBackups(Number.isFinite(keepCount) && keepCount > 0 ? keepCount : 30);
+    } catch (err) {
+      console.warn('[cron/backup] prune failed:', err instanceof Error ? err.message : String(err));
+    }
+    await auditSafe({ userId: user.id, action: 'BACKUP_CREATED', entityType: 'BACKUP', entityId: result.fileName, details: { rows: result.rows, sizeBytes: result.sizeBytes, remote, pruned, scheduled: true } });
+    return NextResponse.json({ ...result, remote, pruned, scheduled: true });
   } catch (error) {
     return jsonError(error);
   }

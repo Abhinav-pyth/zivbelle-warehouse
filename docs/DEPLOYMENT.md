@@ -311,7 +311,7 @@ The app runs on Cloudflare Workers through `@opennextjs/cloudflare`. This uses t
 
 ### R2 file storage (optional, free tier)
 
-New product images, expense receipts and courier PDFs can be stored in Cloudflare R2 instead of PostgreSQL. R2 free tier: 10 GB-month storage, 1 million Class A operations per month, 10 million Class B operations per month, free egress. Stay inside these limits to avoid charges.
+Company documents, new product images, expense receipts and courier PDFs can be stored in Cloudflare R2 instead of the database. R2 free tier: 10 GB-month storage, 1 million Class A operations per month, 10 million Class B operations per month, free egress. Stay inside these limits to avoid charges.
 
 1. Create a bucket:
    ```bash
@@ -335,8 +335,10 @@ New product images, expense receipts and courier PDFs can be stored in Cloudflar
    ```bash
    DATABASE_URL="<prod>" R2_ACCOUNT_ID=... R2_BUCKET=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... npx tsx scripts/migrate-files-to-r2.ts
    DATABASE_URL="<prod>" R2_ACCOUNT_ID=... R2_BUCKET=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... npx tsx scripts/migrate-files-to-r2.ts --apply
+   DATABASE_URL="<prod>" R2_ACCOUNT_ID=... R2_BUCKET=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... npx tsx scripts/migrate-company-documents-to-r2.ts
+   DATABASE_URL="<prod>" R2_ACCOUNT_ID=... R2_BUCKET=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... npx tsx scripts/migrate-company-documents-to-r2.ts --apply
    ```
-   Files already in R2 are skipped. The database rows keep their metadata; only the bytes move.
+   Files already in R2 are skipped. The database rows keep their metadata; only the bytes move. On Cloudflare D1, apply the D1 migrations first (`npx wrangler d1 migrations apply zivbelle-crm --remote`) and run the company document move with the protected endpoint: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" "https://<worker-url>/api/cron/migrate-company-documents?apply=1"` (without `apply=1` it is a dry run).
 
 Notes:
 

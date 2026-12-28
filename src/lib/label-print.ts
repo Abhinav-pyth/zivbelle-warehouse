@@ -7,6 +7,12 @@ import { calibrationCss, clampCalibration, getPrinterCalibration, type PrinterCa
 export { PRINTER_CALIBRATION_KEY, calibrationCss, clampCalibration, getPrinterCalibration } from './printer-calibration';
 export type { PrinterCalibration } from './printer-calibration';
 
+function formatMrp(value: number | string | null | undefined) {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return '';
+  return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+}
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string));
 }
@@ -28,15 +34,16 @@ body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !
 .ziv-line { font-size: 5.4pt; margin-top: 0.2mm; line-height: 1.05; white-space: nowrap; }
 .ziv-colour { margin-top: 0.6mm; }
 .ziv-sku { font-weight: 700; margin-top: 0.5mm; }
+.ziv-mrp { font-weight: 700; margin-top: 0.2mm; }
 .ziv-bars { flex: 1; min-height: 0; margin-top: 0.5mm; display: flex; align-items: center; justify-content: center; }
-.ziv-bars svg { width: 100%; height: 100%; display: block; }
+.ziv-bars svg { width: auto; height: 100%; max-width: 100%; display: block; }
 `;
 
 /** Creates standalone SVG markup for a Code 128 barcode using JsBarcode. */
 export function barcodeSvgMarkup(value: string) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  JsBarcode(svg, value, { format: 'CODE128', width: 1.6, height: 36, displayValue: false, margin: 0, background: '#ffffff', lineColor: '#000000' });
-  svg.setAttribute('preserveAspectRatio', 'none');
+  JsBarcode(svg, value, { format: 'CODE128', width: 1.6, height: 36, displayValue: false, margin: 10, background: '#ffffff', lineColor: '#000000' });
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   return new XMLSerializer().serializeToString(svg);
 }
 
@@ -45,9 +52,9 @@ export function buildProductLabelsPrintHtml(labels: LabelData[], calibration: Pr
   const pages = labels.map((l) => `
     <div class="ziv-label">
       <div class="ziv-brand">ZIVBELLE</div>
-      <div class="ziv-product">${escapeHtml(l.productName)}</div>
-      <div class="ziv-line ziv-colour">Colour: ${escapeHtml(l.colour)}</div>
-      <div class="ziv-line">Size: ${escapeHtml(l.size)}</div>
+      <div class="ziv-product">Model: ${escapeHtml(l.productName)}</div>
+      <div class="ziv-line ziv-colour">Colour: ${escapeHtml(l.colour)} | Size: ${escapeHtml(l.size)}</div>
+      ${l.mrp != null ? `<div class="ziv-line ziv-mrp">MRP: ${escapeHtml(formatMrp(l.mrp))} (Incl. of all taxes)</div>` : ''}
       <div class="ziv-line ziv-sku">SKU: ${escapeHtml(l.sku)}</div>
       <div class="ziv-bars">${barcodeSvgMarkup(l.sku)}</div>
     </div>`).join('');

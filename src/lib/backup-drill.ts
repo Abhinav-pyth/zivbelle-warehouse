@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { createBackup, restoreBackup, verifyBackupChecksum } from './backup';
+import { createBackup, readBackupFile, restoreBackup, verifyBackupChecksum } from './backup';
 
 export interface DrillDatabaseUrls {
   sourceUrl: string;
@@ -8,7 +8,10 @@ export interface DrillDatabaseUrls {
 
 export function databaseName(url: string): string {
   try {
-    return new URL(url).pathname.replace(/^\/+/, '').split('?')[0] || '';
+    const raw = new URL(url).pathname.replace(/^\/+/, '').split('?')[0] || '';
+    // SQLite file URLs end with a file name such as "target_drill.db".
+    // Strip the extension so the safety check can match the database stem.
+    return raw.replace(/\.[^.]+$/, '');
   } catch {
     return '';
   }
@@ -44,16 +47,17 @@ export async function runRestoreDrill(urls: DrillDatabaseUrls): Promise<RestoreD
 
   try {
     const backup = await createBackup(source);
-    const { readFile } = await import('node:fs/promises');
-    const { join } = await import('node:path');
-    const { backupDir } = await import('./backup');
-    const content = await readFile(join(backupDir(), backup.fileName), 'utf8');
+    const content = await readBackupFile(backup.fileName);
     if (!verifyBackupChecksum(content)) {
       throw new Error('The backup checksum failed before restore.');
     }
 
     const { execSync } = await import('node:child_process');
-    execSync('npx prisma migrate deploy', {
+    const isSqlite = urls.targetUrl.startsWith('file:') || urls.targetUrl.startsWith('sqlite:');
+    const migrateCmd = isSqlite
+      ? 'npx prisma db push --skip-generate --accept-data-loss'
+      : 'npx prisma migrate deploy';
+    execSync(migrateCmd, {
       stdio: 'inherit',
       env: { ...process.env, DATABASE_URL: urls.targetUrl, PRISMA_HIDE_UPDATE_MESSAGE: '1' },
     });

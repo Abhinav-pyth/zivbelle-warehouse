@@ -23,10 +23,13 @@ export const REQUIRED_TABLES_AND_COLUMNS: Array<{ table: string; column: string 
   { table: 'Role', column: 'id' },
   { table: 'Setting', column: 'key' },
   { table: 'QrCode', column: 'id' },
+  { table: 'CompanyDocument', column: 'storage' },
+  { table: 'CompanyDocument', column: 'r2Key' },
 ];
 
 export const EXPECTED_MIGRATIONS: string[] = [
   '0001_init.sql',
+  '0002_company_documents_r2.sql',
 ];
 
 export interface CheckResult {
@@ -96,7 +99,9 @@ export async function runReadinessChecks(): Promise<{ ok: boolean; checks: Recor
       SELECT m.name AS table_name, p.name AS column_name
       FROM sqlite_master m
       JOIN pragma_table_info(m.name) p
-      WHERE m.type = 'table'`;
+      WHERE m.type = 'table'
+        AND m.name NOT GLOB '_cf_*'
+        AND m.name NOT GLOB 'sqlite_*'`;
     const present = new Set(rows.map((r) => `${r.table_name}.${r.column_name}`));
     const missing = REQUIRED_TABLES_AND_COLUMNS.filter((r) => !present.has(`${r.table}.${r.column}`));
     if (missing.length > 0) {

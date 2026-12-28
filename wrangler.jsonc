@@ -13,6 +13,12 @@
       "bucket_name": "zivbelle-files"
     }
   ],
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "579c411b79f94f17a5e012f8a8b85aeb"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

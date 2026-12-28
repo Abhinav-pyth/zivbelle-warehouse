@@ -12,6 +12,7 @@ import { isLocked, lockMessage, nextLockState } from '@/lib/login-guard';
 const schema = z.object({
   email: z.string().trim().email().max(200),
   password: z.string().min(1).max(200),
+  turnstileToken: z.string().optional(),
 });
 
 export async function POST(request: Request) {
@@ -20,6 +21,17 @@ export async function POST(request: Request) {
     const body = schema.parse(await readJson(request));
     await rateLimit(`login-ip:${ip}`, 30, 5 * 60 * 1000);
     await rateLimit(`login:${ip}:${body.email.toLowerCase()}`, 10, 5 * 60 * 1000);
+    const turnstileSecret = (process.env.TURNSTILE_SECRET_KEY ?? '').trim();
+    if (turnstileSecret) {
+      if (!body.turnstileToken) throw new ApiError(400, 'Please complete the verification and try again.', 'TURNSTILE_MISSING');
+      const params = new URLSearchParams();
+      params.set('secret', turnstileSecret);
+      params.set('response', body.turnstileToken);
+      params.set('remoteip', ip);
+      const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: params });
+      const verifyData = (await verifyRes.json().catch(() => ({}))) as { success?: boolean };
+      if (!verifyData.success) throw new ApiError(400, 'Verification failed. Please try again.', 'TURNSTILE_FAILED');
+    }
     const user = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() }, include: { role: true } });
     if (user && isLocked(user.lockedUntil)) {
       await auditSafe({ action: 'LOGIN_LOCKED', entityType: 'AUTH', details: { email: body.email.toLowerCase() }, ipAddress: ip });

@@ -52,4 +52,4 @@ The dashboard can never be hidden. Role permissions still apply to every menu it
 
 ## Company documents
 
-**Company Documents** in the menu stores files in the database (`CompanyDocument` table): PDF, JPEG, PNG, WebP, Word, Excel, CSV and TXT files. The size limit is set in App configuration. Documents are included in JSON backups and the audit log records uploads, edits and deletes. Administrators and warehouse managers can upload, edit and delete. All signed-in users can view and download.
+**Company Documents** in the menu stores files in Cloudflare R2 when it is set up (the `FILES` binding on Workers, or the `R2_*` environment variables elsewhere). Without R2, the bytes stay in the database (`CompanyDocument.data`). The metadata (`title`, `category`, `fileName`, `mimeType`, `sizeBytes`, upload time and uploader) always stays in the `CompanyDocument` table. The size limit is set in App configuration. Documents are included in JSON backups and the audit log records uploads, edits and deletes. Administrators and warehouse managers can upload, edit and delete. All signed-in users can view and download, and the public GST share link reads the same R2 files.

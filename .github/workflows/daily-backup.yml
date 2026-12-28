@@ -1,0 +1,38 @@
+name: Daily backup
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    name: Create scheduled backup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate required secrets
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          set -e
+          if [ -z "$CRON_SECRET" ]; then echo "Missing CRON_SECRET"; exit 1; fi
+          if [ -z "$APP_URL" ]; then echo "Missing APP_URL"; exit 1; fi
+          echo "Secrets present."
+
+      - name: Call backup endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          set -e
+          response=$(curl -s -w "\n%{http_code}" -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$APP_URL/api/cron/backup")
+          code=$(echo "$response" | tail -n1)
+          body=$(echo "$response" | sed '$d')
+          echo "$body"
+          if [ "$code" != "200" ]; then
+            echo "Backup request failed with HTTP $code"
+            exit 1
+          fi

@@ -13,6 +13,7 @@ const schema = z.object({
     sku: z.string().trim().optional(),
     quantity: z.number().int().min(1).max(1000),
   })).min(1).max(500),
+  dpi: z.union([z.literal(203), z.literal(300)]).optional(),
 });
 
 /** Printable 50 mm x 25 mm CODE128 product labels as a PDF, one page per label. */
@@ -35,10 +36,10 @@ export async function POST(request: Request) {
       const v = item.variantId ? byId.get(item.variantId) : bySku.get(item.sku?.toUpperCase() ?? '');
       if (!v) throw new ApiError(404, `Variant not found for ${item.sku ?? item.variantId}.`, 'VARIANT_NOT_FOUND');
       for (let i = 0; i < item.quantity; i += 1) {
-        labels.push({ productName: v.product.name, colour: v.colour.name, size: v.size.label, sku: v.sku });
+        labels.push({ productName: v.product.name, colour: v.colour.name, size: v.size.label, sku: v.sku, mrp: Number(v.mrp ?? v.product.mrp) });
       }
     }
-    const pdf = await generateProductLabelsPdf(labels);
+    const pdf = await generateProductLabelsPdf(labels, { dpi: body.dpi });
     return new Response(Buffer.from(pdf), {
       headers: {
         'Content-Type': 'application/pdf',
