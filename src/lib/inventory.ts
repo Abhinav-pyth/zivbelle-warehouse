@@ -86,6 +86,9 @@ export async function moveLockedBalance(
   if (newReserved < 0) {
     throw new ApiError(409, `Reserved stock cannot become negative for this item.`, 'INVALID_RESERVATION');
   }
+  if (input.type === 'QUALITY_RELEASED' && balance.qualityHold + onHandDelta < 0) {
+    throw new ApiError(409, `Quality-hold stock cannot become negative.`, 'INSUFFICIENT_QUALITY_HOLD');
+  }
   if (!allowNegative) {
     if (newOnHand < 0) {
       throw new ApiError(409, `Insufficient physical stock. On hand: ${balance.onHand}, requested change: ${onHandDelta}.`, 'INSUFFICIENT_STOCK');
@@ -105,13 +108,19 @@ export async function moveLockedBalance(
     onHand: newOnHand,
     reserved: newReserved,
   };
-  if (input.type === 'OPENING') data.openingStock = { increment: onHandDelta };
-  if (input.type === 'STOCK_IN') data.totalReceived = { increment: onHandDelta };
-  if (input.type === 'SALE') data.totalSold = { increment: -onHandDelta };
-  if (input.type === 'RETURN') data.totalReturned = { increment: onHandDelta };
-  if (input.type === 'DAMAGE') {
+  if (input.type === 'OPENING' || input.type === 'OPENING_STOCK') data.openingStock = { increment: onHandDelta };
+  if (input.type === 'STOCK_IN' || input.type === 'MANUAL_STOCK_IN' || input.type === 'PURCHASE_RECEIVED') data.totalReceived = { increment: onHandDelta };
+  if (input.type === 'SALE' || input.type === 'ORDER_DISPATCHED') data.totalSold = { increment: -onHandDelta };
+  if (input.type === 'RETURN' || input.type === 'CUSTOMER_RETURN') data.totalReturned = { increment: onHandDelta };
+  if (input.type === 'DAMAGE' || input.type === 'DAMAGED') {
     data.damaged = { increment: -onHandDelta };
     data.totalDamaged = { increment: -onHandDelta };
+  }
+  if (input.type === 'QUALITY_HOLD') {
+    data.qualityHold = { increment: -onHandDelta };
+  }
+  if (input.type === 'QUALITY_RELEASED') {
+    data.qualityHold = { increment: -onHandDelta };
   }
 
   const updated = await tx.inventoryBalance.update({ where: { id: balance.id }, data });
@@ -237,4 +246,78 @@ export async function transferLocation(tx: Tx, input: LocationTransferInput) {
   });
 
   return { movement, balance: updatedBalance, duplicate: false };
+}
+
+/**
+ * Creates a reversal movement for an existing ledger entry.
+ *
+ * The original movement is never edited or deleted. A new movement is written
+ * with the negated deltas, referencing the original via reversalOfId.
+ * Returns the reversal movement and the updated balance.
+ */
+export async function reverseMovement(
+  tx: Tx,
+  input: {
+    originalMovementId: string;
+    reason: string;
+    createdById?: string | null;
+    idempotencyKey?: string | null;
+    notes?: string | null;
+  },
+) {
+  if (!input.reason || input.reason.trim().length < 3) {
+    throw new ApiError(422, 'A reason is required to reverse a movement.', 'REASON_REQUIRED');
+  }
+  const original = await tx.inventoryMovement.findUnique({ where: { id: input.originalMovementId } });
+  if (!original) throw new ApiError(404, 'Original movement not found.', 'MOVEMENT_NOT_FOUND');
+  if (original.reversalOfId) {
+    // Already reversed; idempotent return of the existing reversal.
+    const existing = await tx.inventoryMovement.findUnique({ where: { reversalOfId: original.id } });
+    if (existing) return { movement: existing, duplicate: true };
+  }
+  // Check if a reversal already exists for this original.
+  const existingReversal = await tx.inventoryMovement.findUnique({ where: { reversalOfId: original.id } });
+  if (existingReversal) {
+    return { movement: existingReversal, duplicate: true };
+  }
+  const whId = original.warehouseId;
+  const { balance, warehouseId } = await lockBalance(tx, original.variantId, whId);
+  const reversalType = `REVERSAL_${original.type}`;
+  const onHandDelta = -original.onHandDelta;
+  const reservedDelta = -original.reservedDelta;
+  const idempotencyKey = input.idempotencyKey ?? `rev:${original.id}`;
+  const existingByIdem = await tx.inventoryMovement.findUnique({ where: { idempotencyKey } });
+  if (existingByIdem) {
+    return { movement: existingByIdem, balance, duplicate: true };
+  }
+  const newOnHand = balance.onHand + onHandDelta;
+  const newReserved = balance.reserved + reservedDelta;
+  if (newOnHand < 0) {
+    throw new ApiError(409, 'Reversal would make on-hand stock negative.', 'INSUFFICIENT_STOCK');
+  }
+  if (newReserved < 0) {
+    throw new ApiError(409, 'Reversal would make reserved stock negative.', 'INVALID_RESERVATION');
+  }
+  const data: Prisma.InventoryBalanceUpdateInput = { onHand: newOnHand, reserved: newReserved };
+  const updated = await tx.inventoryBalance.update({ where: { id: balance.id }, data });
+  const movement = await tx.inventoryMovement.create({
+    data: {
+      variantId: original.variantId,
+      warehouseId,
+      type: reversalType,
+      quantity: original.quantity,
+      onHandDelta,
+      reservedDelta,
+      balanceOnHand: newOnHand,
+      balanceReserved: newReserved,
+      reason: input.reason.trim(),
+      referenceType: 'REVERSAL',
+      referenceId: original.id,
+      notes: input.notes?.trim() || null,
+      createdById: input.createdById ?? null,
+      idempotencyKey,
+      reversalOfId: original.id,
+    },
+  });
+  return { movement, balance: updated, duplicate: false };
 }

@@ -21,7 +21,7 @@ import { useSortHeader } from '@/components/ui/table-sort';
 
 interface InventoryRow {
   id: string; sku: string; barcodeValue: string; productName: string; productId: string; category: string; designCode: string; colour: string; size: string;
-  location: string | null; locationId: string | null; onHand: number; reserved: number; available: number; damaged: number; reorderLevel: number; openingStock: number;
+  location: string | null; locationId: string | null; onHand: number; reserved: number; available: number; damaged: number; qualityHold: number; reorderLevel: number; openingStock: number;
   totalReceived: number; totalSold: number; totalReturned: number; isActive: boolean;
 }
 interface CountRow { id: string; countNumber: string; status: string; notes: string | null; createdAt: string; warehouse: { name: string; code: string }; createdBy: { name: string }; approvedBy: { name: string } | null; _count: { items: number } }
@@ -127,6 +127,8 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                 <SortTh k="onHand" label="On hand" className="text-right" />
                 <SortTh k="reserved" label="Reserved" className="text-right" />
                 <SortTh k="available" label="Available" className="text-right" />
+                <SortTh k="damaged" label="Damaged" className="text-right" />
+                <SortTh k="qualityHold" label="Q. hold" className="text-right" />
                 <SortTh k="reorderLevel" label="Reorder" className="text-right" />
                 <th>Status</th>
                 <th className="text-right">Actions</th>
@@ -151,7 +153,7 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                           <p className="text-xs text-neutral-500">{g.category} · {g.rows.length} SKU{g.rows.length === 1 ? '' : 's'} · {totalOnHand} on hand · {totalAvail} available</p>
                         </div>
                       </td>
-                      <td colSpan={12}></td>
+                      <td colSpan={14}></td>
                     </tr>
                     {isOpen && g.rows.map((v) => (
                       <tr key={v.id}>
@@ -166,6 +168,8 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                         <td className="text-right font-semibold tabular-nums">{v.onHand}</td>
                         <td className="text-right tabular-nums">{v.reserved}</td>
                         <td className="text-right font-bold tabular-nums">{v.available}</td>
+                        <td className="text-right tabular-nums">{v.damaged}</td>
+                        <td className="text-right tabular-nums">{v.qualityHold}</td>
                         <td className="text-right tabular-nums">{v.reorderLevel}</td>
                         <td><Badge variant={v.available <= 0 ? 'danger' : v.available <= v.reorderLevel ? 'warning' : 'success'}>{v.available <= 0 ? 'Out of stock' : v.available <= v.reorderLevel ? 'Low stock' : 'In stock'}</Badge></td>
                         <td>
@@ -198,6 +202,8 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                 <SortTh k="onHand" label="On hand" className="text-right" />
                 <SortTh k="reserved" label="Reserved" className="text-right" />
                 <SortTh k="available" label="Available" className="text-right" />
+                <SortTh k="damaged" label="Damaged" className="text-right" />
+                <SortTh k="qualityHold" label="Q. hold" className="text-right" />
                 <SortTh k="reorderLevel" label="Reorder" className="text-right" />
                 <th>Status</th>
                 <th className="text-right">Actions</th>
@@ -215,8 +221,10 @@ export function InventoryClient({ initial, counts, meta, canStockOut, canAdjust,
                   <td className="text-right tabular-nums text-neutral-600">{v.totalReturned}</td>
                   <td className="text-right font-semibold tabular-nums">{v.onHand}</td>
                   <td className="text-right tabular-nums">{v.reserved}</td>
-                  <td className="text-right font-bold tabular-nums">{v.available}</td>
-                  <td className="text-right tabular-nums">{v.reorderLevel}</td>
+                                    <td className="text-right font-bold tabular-nums">{v.available}</td>
+                  <td className="text-right tabular-nums">{v.damaged}</td>
+                  <td className="text-right tabular-nums">{v.qualityHold}</td>
+                  <td className="text-right tabular-nums">{v.reorderLevel}</td>
                   <td><Badge variant={v.available <= 0 ? 'danger' : v.available <= v.reorderLevel ? 'warning' : 'success'}>{v.available <= 0 ? 'Out of stock' : v.available <= v.reorderLevel ? 'Low stock' : 'In stock'}</Badge></td>
                   <td>
                     <div className="flex justify-end gap-1">

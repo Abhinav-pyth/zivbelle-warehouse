@@ -22,7 +22,7 @@ const schema = z.object({
 /** Manual stock adjustment. Administrator only; every adjustment is ledgered with its reason and user. */
 export async function POST(request: Request) {
   try {
-    const user = await requireApiUser(request, { permission: 'inventory.adjust', roles: ['ADMIN'] });
+    const user = await requireApiUser(request, { permission: 'inventory.adjust', roles: ['ADMIN', 'WAREHOUSE_MANAGER'] });
     const body = schema.parse(await readJson(request));
     const variant = body.variantId
       ? await prisma.productVariant.findUnique({ where: { id: body.variantId }, include: variantInclude })

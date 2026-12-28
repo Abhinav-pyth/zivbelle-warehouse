@@ -60,6 +60,8 @@ export default async function VariantDetailPage({ params }: { params: Promise<{ 
         <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Reserved</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{v.balance?.reserved ?? 0}</p></CardContent></Card>
         <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Available</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{(v.balance?.onHand ?? 0) - (v.balance?.reserved ?? 0)}</p></CardContent></Card>
         <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Damaged</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{v.balance?.damaged ?? 0}</p></CardContent></Card>
+        <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Quality hold</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{v.balance?.qualityHold ?? 0}</p></CardContent></Card>
+        <Card><CardContent className="px-4 py-3.5"><p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Physical total</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink">{(v.balance?.onHand ?? 0) + (v.balance?.damaged ?? 0) + (v.balance?.qualityHold ?? 0)}</p></CardContent></Card>
       </div>
 
       {v.barcodes?.length ? (

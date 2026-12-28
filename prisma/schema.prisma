@@ -356,6 +356,7 @@ model InventoryBalance {
   onHand        Int            @default(0)
   reserved      Int            @default(0)
   damaged       Int            @default(0)
+  qualityHold   Int            @default(0)
   totalReceived Int            @default(0)
   totalSold     Int            @default(0)
   totalReturned Int            @default(0)
@@ -389,6 +390,7 @@ model InventoryMovement {
   createdById    String?
   createdBy      User?          @relation(fields: [createdById], references: [id])
   idempotencyKey String?        @unique
+  reversalOfId   String?        @unique
   fromLocationId String?
   fromLocation   WarehouseLocation? @relation("InventoryMovementFromLocation", fields: [fromLocationId], references: [id])
   toLocationId   String?

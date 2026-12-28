@@ -52,6 +52,7 @@ export function variantPublic(v: Awaited<ReturnType<typeof findVariantByCode>>) 
     reserved,
     available: onHand - reserved,
     damaged: balance?.damaged ?? 0,
+    qualityHold: balance?.qualityHold ?? 0,
     totalReceived: balance?.totalReceived ?? 0,
     totalSold: balance?.totalSold ?? 0,
     totalReturned: balance?.totalReturned ?? 0,
