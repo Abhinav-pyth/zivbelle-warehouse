@@ -11,6 +11,7 @@ type R2BucketLike = {
   put: (key: string, value: Uint8Array | ArrayBuffer | string, options?: { httpMetadata?: { contentType?: string } }) => Promise<unknown>;
   get: (key: string) => Promise<{ arrayBuffer: () => Promise<ArrayBuffer>; httpMetadata?: { contentType?: string } } | null>;
   delete: (key: string) => Promise<void>;
+  list?: (options: { prefix?: string; cursor?: string }) => Promise<{ objects: { key: string }[]; truncated?: boolean; cursor?: string }>;
 };
 
 async function getBinding(): Promise<R2BucketLike | null> {
@@ -80,11 +81,74 @@ function signRequest(method: string, url: URL, headers: Record<string, string>, 
   headers['Authorization'] = `AWS4-HMAC-SHA256 Credential=${accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 }
 
-export function r2KeyFor(fileName: string): string {
+export function r2KeyFor(fileName: string, folder = ''): string {
   const c = cfg();
   const prefix = c.prefix || 'files';
   const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
-  return `${prefix}/${crypto.randomUUID()}-${safe}`;
+  const cleanFolder = folder.replace(/^\/+|\/+$/g, '');
+  const base = cleanFolder ? `${prefix}/${cleanFolder}` : prefix;
+  return `${base}/${crypto.randomUUID()}-${safe}`;
+}
+
+const BACKUP_FILE_NAME = /^backup-[0-9TZ-]+\.json$/;
+
+function backupKeyPrefix(): string {
+  const c = cfg();
+  return `${c.prefix || 'files'}/backups/`;
+}
+
+/** R2 key for one backup JSON file. */
+export function backupR2Key(fileName: string): string {
+  return `${backupKeyPrefix()}${fileName}`;
+}
+
+/** List backup file names stored in R2. Returns an empty list when R2 is not configured or listing fails. */
+export async function listBackupsInR2(): Promise<string[]> {
+  const names = new Set<string>();
+  const prefix = backupKeyPrefix();
+  const binding = await getBinding();
+  if (binding) {
+    if (typeof binding.list !== 'function') return [];
+    try {
+      let cursor: string | undefined;
+      for (let page = 0; page < 100; page += 1) {
+        const result = await binding.list({ prefix, cursor });
+        for (const obj of result.objects ?? []) {
+          const name = obj.key.slice(obj.key.lastIndexOf('/') + 1);
+          if (BACKUP_FILE_NAME.test(name)) names.add(name);
+        }
+        if (!result.truncated || !result.cursor) break;
+        cursor = result.cursor;
+      }
+    } catch {
+      // Listing is optional; never break other backup sources.
+    }
+    return [...names];
+  }
+  const c = cfg();
+  if (!r2Configured()) return [];
+  const url = new URL(`${endpoint()}/${c.bucket}`);
+  url.searchParams.set('list-type', '2');
+  url.searchParams.set('prefix', prefix);
+  url.searchParams.set('max-keys', '1000');
+  const headers: Record<string, string> = {};
+  signRequest('GET', url, headers, '', c.accessKey, c.secretKey);
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), { method: 'GET', headers, signal: AbortSignal.timeout(30000) });
+  } catch {
+    return [];
+  }
+  if (!res.ok) return [];
+  const xml = await res.text();
+  const regex = /<Key>([^<]+)<\/Key>/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(xml)) !== null) {
+    const key = decodeURIComponent(match[1]);
+    const name = key.slice(key.lastIndexOf('/') + 1);
+    if (BACKUP_FILE_NAME.test(name)) names.add(name);
+  }
+  return [...names];
 }
 
 export async function uploadToR2(key: string, body: Uint8Array, mimeType: string): Promise<void> {
