@@ -76,10 +76,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (body.gstRate !== undefined) data.gstRate = body.gstRate;
     if (body.isActive !== undefined) data.isActive = body.isActive;
     // Existing variants, SKUs and barcodes are intentionally not changed when a product is edited,
-    // except product MRP which is copied to all its SKUs (in one transaction).
+    // except product MRP and selling price, which are copied to all its SKUs (in one transaction).
     const updated = await prisma.$transaction(async (tx) => {
       if (body.mrp !== undefined) {
         await tx.productVariant.updateMany({ where: { productId: id, deletedAt: null }, data: { mrp: body.mrp } });
+      }
+      if (body.sellingPrice !== undefined) {
+        await tx.productVariant.updateMany({ where: { productId: id, deletedAt: null }, data: { sellingPrice: body.sellingPrice } });
       }
       return tx.product.update({ where: { id }, data, include: { category: true, manufacturer: true } });
     });
