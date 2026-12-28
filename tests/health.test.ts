@@ -23,7 +23,7 @@ function sqlOf(args: unknown[]): string {
 function mockHealthy() {
   (vi.spyOn(prisma, "$queryRaw") as { mockImplementation: (fn: (...args: unknown[]) => unknown) => void }).mockImplementation(async (...args: unknown[]) => {
     const sql = sqlOf(args);
-    if (sql.includes('_prisma_migrations')) {
+    if (sql.includes('d1_migrations')) {
       return EXPECTED_MIGRATIONS.map((m) => ({ migration_name: m }));
     }
     if (sql.includes('pragma_table_info')) {
@@ -91,7 +91,7 @@ describe('health endpoint - missing migration', () => {
   it('returns 503 with migrations check in error', async () => {
     (vi.spyOn(prisma, "$queryRaw") as { mockImplementation: (fn: (...args: unknown[]) => unknown) => void }).mockImplementation(async (...args: unknown[]) => {
       const sql = sqlOf(args);
-      if (sql.includes('_prisma_migrations')) {
+      if (sql.includes('d1_migrations')) {
         return EXPECTED_MIGRATIONS.slice(1).map((m) => ({ migration_name: m })); // drop first
       }
       if (sql.includes('pragma_table_info')) {
@@ -110,7 +110,7 @@ describe('health endpoint - missing critical table', () => {
   it('returns 503 with schema check in error', async () => {
     (vi.spyOn(prisma, "$queryRaw") as { mockImplementation: (fn: (...args: unknown[]) => unknown) => void }).mockImplementation(async (...args: unknown[]) => {
       const sql = sqlOf(args);
-      if (sql.includes('_prisma_migrations')) {
+      if (sql.includes('d1_migrations')) {
         return EXPECTED_MIGRATIONS.map((m) => ({ migration_name: m }));
       }
       if (sql.includes('pragma_table_info')) {
@@ -131,7 +131,7 @@ describe('health endpoint - missing critical column', () => {
   it('returns 503 with schema check in error', async () => {
     (vi.spyOn(prisma, "$queryRaw") as { mockImplementation: (fn: (...args: unknown[]) => unknown) => void }).mockImplementation(async (...args: unknown[]) => {
       const sql = sqlOf(args);
-      if (sql.includes('_prisma_migrations')) {
+      if (sql.includes('d1_migrations')) {
         return EXPECTED_MIGRATIONS.map((m) => ({ migration_name: m }));
       }
       if (sql.includes('pragma_table_info')) {
