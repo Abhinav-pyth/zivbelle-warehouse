@@ -69,11 +69,16 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (body.imageUrl !== undefined) data.imageUrl = body.imageUrl || null;
     if (body.costPrice !== undefined) data.costPrice = body.costPrice;
     if (body.sellingPrice !== undefined) data.sellingPrice = body.sellingPrice;
-    if (body.mrp !== undefined) data.mrp = body.mrp;
+    if (body.mrp !== undefined) {
+      data.mrp = body.mrp;
+      // Keep SKU-level MRP in sync with the product MRP.
+      await prisma.productVariant.updateMany({ where: { productId: id, deletedAt: null }, data: { mrp: body.mrp } });
+    }
     if (body.hsnCode !== undefined) data.hsnCode = body.hsnCode;
     if (body.gstRate !== undefined) data.gstRate = body.gstRate;
     if (body.isActive !== undefined) data.isActive = body.isActive;
-    // Existing variants, SKUs and barcodes are intentionally not changed when a product is edited.
+    // Existing variants, SKUs and barcodes are intentionally not changed when a product is edited,
+    // except product MRP which is copied to all its SKUs.
     const updated = await prisma.product.update({ where: { id }, data, include: { category: true, manufacturer: true } });
     await auditSafe({ userId: user.id, action: 'PRODUCT_UPDATED', entityType: 'PRODUCT', entityId: id, details: body });
     return NextResponse.json(serialize({ product: updated }));
