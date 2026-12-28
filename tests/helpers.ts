@@ -20,8 +20,22 @@ export interface Fixture {
 
 /** Empties every application table (never _prisma_migrations). Uses the test database only. */
 export async function resetDatabase() {
+  const isSqlite = (process.env.DATABASE_URL || '').startsWith('file:');
+  if (isSqlite) {
+    const { BACKUP_MODELS } = await import('@/lib/backup');
+    const rows = await prisma.$queryRaw<{ name: string }[]>`
+      SELECT name AS name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_prisma_migrations'`;
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('PRAGMA defer_foreign_keys = ON');
+      for (const r of rows) {
+        const tbl = r.name.replace(/"/g, '""');
+        await tx.$executeRawUnsafe(`DELETE FROM "${tbl}"`);
+      }
+    });
+    return;
+  }
   const tables = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename::text AS tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+    SELECT tablename AS tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   if (tables.length === 0) return;
   const list = tables.map((t) => `"${t.tablename.replace(/"/g, '""')}"`).join(', ');
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);

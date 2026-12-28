@@ -31,9 +31,6 @@ export async function createPurchase(input: PurchaseInput, user: SessionUser) {
       purchaseOrder = await tx.purchaseOrder.findUnique({ where: { id: input.purchaseOrderId }, include: { items: true } });
       if (!purchaseOrder) throw new ApiError(404, 'Purchase order not found.', 'PO_NOT_FOUND');
       // Lock the order and its lines before validating or changing received quantities.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${purchaseOrder.id}))`;
-      await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${purchaseOrder.id} FOR UPDATE`;
-      await tx.$queryRaw`SELECT id FROM "PurchaseOrderItem" WHERE "purchaseOrderId" = ${purchaseOrder.id} FOR UPDATE`;
       purchaseOrder = await tx.purchaseOrder.findUnique({ where: { id: purchaseOrder.id }, include: { items: true } });
       if (!purchaseOrder) throw new ApiError(404, 'Purchase order not found.', 'PO_NOT_FOUND');
       if (!['APPROVED', 'PARTIALLY_RECEIVED'].includes(purchaseOrder.status)) {

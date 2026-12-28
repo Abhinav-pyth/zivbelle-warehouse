@@ -30,8 +30,8 @@ export async function searchVariants(rawQuery: string, limit = VARIANT_SEARCH_LI
     available: number;
     label: string;
   }>>`
-    SELECT v.id, v.sku, v."sellingPrice"::float8 AS "sellingPrice",
-           (COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0))::int AS available,
+    SELECT v.id, v.sku, v."sellingPrice" AS "sellingPrice",
+           (COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0)) AS available,
            p.name || ' · ' || col.name || ' / ' || sz.label AS label
     FROM "ProductVariant" v
     JOIN "Product" p ON p.id = v."productId"
@@ -41,13 +41,13 @@ export async function searchVariants(rawQuery: string, limit = VARIANT_SEARCH_LI
     WHERE v."deletedAt" IS NULL AND v."isActive" = true
       AND p."deletedAt" IS NULL AND p."isActive" = true
       AND (
-        v.sku ILIKE ${prefix} ESCAPE '\\'
-        OR v."barcodeValue" ILIKE ${prefix} ESCAPE '\\'
-        OR v.sku ILIKE ${contains} ESCAPE '\\'
-        OR v."barcodeValue" ILIKE ${contains} ESCAPE '\\'
-        OR p.name ILIKE ${contains} ESCAPE '\\'
+        v.sku LIKE ${prefix} ESCAPE '\\'
+        OR v."barcodeValue" LIKE ${prefix} ESCAPE '\\'
+        OR v.sku LIKE ${contains} ESCAPE '\\'
+        OR v."barcodeValue" LIKE ${contains} ESCAPE '\\'
+        OR p.name LIKE ${contains} ESCAPE '\\'
       )
-    ORDER BY CASE WHEN v.sku ILIKE ${prefix} ESCAPE '\\' OR v."barcodeValue" ILIKE ${prefix} ESCAPE '\\' THEN 0 ELSE 1 END,
+    ORDER BY CASE WHEN v.sku LIKE ${prefix} ESCAPE '\\' OR v."barcodeValue" LIKE ${prefix} ESCAPE '\\' THEN 0 ELSE 1 END,
              v.sku ASC
     LIMIT ${max}
   `;

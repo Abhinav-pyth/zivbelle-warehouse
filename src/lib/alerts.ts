@@ -1,6 +1,5 @@
 import { prisma } from './db';
 import { cachedRead, CACHE_TAGS } from './server-cache';
-import { utcTimestamp } from './sql-utils';
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -42,28 +41,28 @@ async function loadAlertsSummary(now = new Date()): Promise<AlertsSummary> {
     WITH stock AS (
       SELECT
         COUNT(*) FILTER (WHERE COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) > 0
-          AND COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) <= v."reorderLevel")::int AS low_stock,
-        COUNT(*) FILTER (WHERE COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) <= 0)::int AS out_of_stock,
-        COUNT(*) FILTER (WHERE COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) > v."reorderLevel")::int AS healthy
+          AND COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) <= v."reorderLevel") AS low_stock,
+        COUNT(*) FILTER (WHERE COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) <= 0) AS out_of_stock,
+        COUNT(*) FILTER (WHERE COALESCE(b."onHand", 0) - COALESCE(b."reserved", 0) > v."reorderLevel") AS healthy
       FROM "InventoryBalance" b
       JOIN "ProductVariant" v ON v.id = b."variantId"
       JOIN "Product" p ON p.id = v."productId"
       WHERE v."deletedAt" IS NULL AND p."deletedAt" IS NULL
     ),
     stuck AS (
-      SELECT COUNT(*)::int AS stuck_orders
+      SELECT COUNT(*) AS stuck_orders
       FROM "Order" o
-      WHERE (o.status IN ('NEW', 'CONFIRMED', 'PICKING', 'PICKED') AND o."orderDate" <= ${utcTimestamp(oneDayAgo)}::timestamp)
-         OR (o.status = 'PACKED' AND o."orderDate" <= ${utcTimestamp(twoDaysAgo)}::timestamp)
-         OR (o.status = 'SHIPPED' AND o."orderDate" <= ${utcTimestamp(sevenDaysAgo)}::timestamp)
+      WHERE (o.status IN ('NEW', 'CONFIRMED', 'PICKING', 'PICKED') AND o."orderDate" <= ${oneDayAgo})
+         OR (o.status = 'PACKED' AND o."orderDate" <= ${twoDaysAgo})
+         OR (o.status = 'SHIPPED' AND o."orderDate" <= ${sevenDaysAgo})
     )
     SELECT
       stock.low_stock,
       stock.out_of_stock,
       stock.healthy,
       stuck.stuck_orders,
-      (SELECT COUNT(*)::int FROM "Return" r WHERE r.status = 'RECEIVED') AS pending_inspection,
-      (SELECT COUNT(*)::int FROM "CustomerFollowUp" f WHERE f.status = 'OPEN' AND f."dueDate" <= ${utcTimestamp(followUpEnd)}::timestamp) AS follow_ups_due
+      (SELECT COUNT(*) FROM "Return" r WHERE r.status = 'RECEIVED') AS pending_inspection,
+      (SELECT COUNT(*) FROM "CustomerFollowUp" f WHERE f.status = 'OPEN' AND f."dueDate" <= ${followUpEnd}) AS follow_ups_due
     FROM stock, stuck
   `;
 

@@ -26,7 +26,7 @@ function mockHealthy() {
     if (sql.includes('_prisma_migrations')) {
       return EXPECTED_MIGRATIONS.map((m) => ({ migration_name: m }));
     }
-    if (sql.includes('information_schema.columns')) {
+    if (sql.includes('pragma_table_info')) {
       return REQUIRED_TABLES_AND_COLUMNS.map((r) => ({ table_name: r.table, column_name: r.column }));
     }
     return [{ ok: 1 }];
@@ -94,7 +94,7 @@ describe('health endpoint - missing migration', () => {
       if (sql.includes('_prisma_migrations')) {
         return EXPECTED_MIGRATIONS.slice(1).map((m) => ({ migration_name: m })); // drop first
       }
-      if (sql.includes('information_schema.columns')) {
+      if (sql.includes('pragma_table_info')) {
         return REQUIRED_TABLES_AND_COLUMNS.map((r) => ({ table_name: r.table, column_name: r.column }));
       }
       return [{ ok: 1 }];
@@ -113,7 +113,7 @@ describe('health endpoint - missing critical table', () => {
       if (sql.includes('_prisma_migrations')) {
         return EXPECTED_MIGRATIONS.map((m) => ({ migration_name: m }));
       }
-      if (sql.includes('information_schema.columns')) {
+      if (sql.includes('pragma_table_info')) {
         return REQUIRED_TABLES_AND_COLUMNS
           .filter((r) => r.table !== 'RateLimitBucket')
           .map((r) => ({ table_name: r.table, column_name: r.column }));
@@ -134,7 +134,7 @@ describe('health endpoint - missing critical column', () => {
       if (sql.includes('_prisma_migrations')) {
         return EXPECTED_MIGRATIONS.map((m) => ({ migration_name: m }));
       }
-      if (sql.includes('information_schema.columns')) {
+      if (sql.includes('pragma_table_info')) {
         return REQUIRED_TABLES_AND_COLUMNS
           .filter((r) => !(r.table === 'User' && r.column === 'failedLoginAttempts'))
           .map((r) => ({ table_name: r.table, column_name: r.column }));

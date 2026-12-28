@@ -43,7 +43,6 @@ export async function lockBalance(tx: Tx, variantId: string, warehouseId?: strin
     create: { variantId, warehouseId: whId, locationId: variant.locationId },
     update: {},
   });
-  await tx.$queryRaw`SELECT id FROM "InventoryBalance" WHERE "variantId" = ${variantId} FOR UPDATE`;
   const balance = await tx.inventoryBalance.findUniqueOrThrow({ where: { variantId } });
   return { balance, warehouseId: whId, locationId: variant.locationId };
 }

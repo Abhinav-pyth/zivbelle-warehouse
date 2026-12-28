@@ -113,7 +113,7 @@ export async function runReadinessChecks(): Promise<{ ok: boolean; checks: Recor
   // 2. Migration readiness: _prisma_migrations must exist and contain all expected migrations.
   await run('migrations', async () => {
     const rows = await prisma.$queryRaw<{ migration_name: string }[]>`
-      SELECT migration_name::text AS migration_name FROM "_prisma_migrations"
+      SELECT migration_name AS migration_name FROM "_prisma_migrations"
       WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`;
     const applied = new Set(rows.map((r) => r.migration_name));
     const missing = EXPECTED_MIGRATIONS.filter((m) => !applied.has(m));
@@ -127,12 +127,11 @@ export async function runReadinessChecks(): Promise<{ ok: boolean; checks: Recor
 
   // 3. Critical tables and columns via PostgreSQL metadata.
   await run('schema', async () => {
-    const requiredTables = [...new Set(REQUIRED_TABLES_AND_COLUMNS.map((r) => r.table))];
     const rows = await prisma.$queryRaw<{ table_name: string; column_name: string }[]>`
-      SELECT table_name::text AS table_name, column_name::text AS column_name
-      FROM information_schema.columns
-      WHERE table_schema = 'public'
-        AND table_name = ANY(${requiredTables}::text[])`;
+      SELECT m.name AS table_name, p.name AS column_name
+      FROM sqlite_master m
+      JOIN pragma_table_info(m.name) p
+      WHERE m.type = 'table'`;
     const present = new Set(rows.map((r) => `${r.table_name}.${r.column_name}`));
     const missing = REQUIRED_TABLES_AND_COLUMNS.filter((r) => !present.has(`${r.table}.${r.column}`));
     if (missing.length > 0) {

@@ -271,7 +271,6 @@ export async function createStockCount(input: { warehouseId?: string; notes?: st
 }
 
 async function lockCount(tx: Prisma.TransactionClient, countId: string) {
-  await tx.$queryRaw`SELECT id FROM "StockCount" WHERE "id" = ${countId} FOR UPDATE`;
   const count = await tx.stockCount.findUnique({ where: { id: countId }, include: { items: true } });
   if (!count) throw new ApiError(404, 'Stock count not found.', 'COUNT_NOT_FOUND');
   return count;

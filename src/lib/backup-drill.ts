@@ -65,7 +65,7 @@ export async function runRestoreDrill(urls: DrillDatabaseUrls): Promise<RestoreD
     for (const model of BACKUP_MODELS) {
       const tableName = model.charAt(0).toUpperCase() + model.slice(1);
       const rows = await target.$queryRawUnsafe<Array<{ count: bigint }>>(
-        `SELECT COUNT(*)::bigint AS count FROM "${tableName}"`,
+        `SELECT COUNT(*) AS count FROM "${tableName}"`,
       );
       const actual = Number(rows[0]?.count ?? 0);
       const expected = backup.manifest.models[model] ?? 0;

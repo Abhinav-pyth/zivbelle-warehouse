@@ -16,7 +16,6 @@ export function dateStamp(date = new Date()) {
  */
 export async function nextDocumentNumber(tx: Tx, kind: 'ORD' | 'PUR' | 'RET' | 'CNT' | 'PRD' | 'INV' | 'PO', date = new Date()) {
   const prefix = `ZB-${kind}-${dateStamp(date)}-`;
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`;
   let table: 'Order' | 'Purchase' | 'Return' | 'StockCount' | 'Product' | 'Invoice' | 'PurchaseOrder';
   let column: string;
   if (kind === 'ORD') {

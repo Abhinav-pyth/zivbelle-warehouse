@@ -94,14 +94,14 @@ export async function listCustomers(
   // Count and page run together. Order aggregates join only the customers on the page.
   const [countRows, rows] = await Promise.all([
     prisma.$queryRaw<Array<{ total: number }>>`
-      SELECT COUNT(*)::int AS total
+      SELECT COUNT(*) AS total
       FROM "Customer" c
       WHERE (
         ${search} = ''
-        OR c.name ILIKE ${pattern}
-        OR c.phone ILIKE ${pattern}
-        OR c.email ILIKE ${pattern}
-        OR c.city ILIKE ${pattern}
+        OR c.name LIKE ${pattern}
+        OR c.phone LIKE ${pattern}
+        OR c.email LIKE ${pattern}
+        OR c.city LIKE ${pattern}
       )
     `,
     prisma.$queryRaw<Array<{
@@ -121,17 +121,17 @@ export async function listCustomers(
         FROM "Customer" c
         WHERE (
           ${search} = ''
-          OR c.name ILIKE ${pattern}
-          OR c.phone ILIKE ${pattern}
-          OR c.email ILIKE ${pattern}
-          OR c.city ILIKE ${pattern}
+          OR c.name LIKE ${pattern}
+          OR c.phone LIKE ${pattern}
+          OR c.email LIKE ${pattern}
+          OR c.city LIKE ${pattern}
         )
         ORDER BY c.name ASC, c.id ASC
-        OFFSET ${offset} LIMIT ${pageSize}
+        LIMIT ${pageSize} OFFSET ${offset}
       )
       SELECT page.id, page.name, page.phone, page.email, page.city, page.state, page."createdAt",
-        COUNT(o.id)::int AS "orderCount",
-        COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status <> 'CANCELLED'), 0)::float8 AS "totalSpent",
+        COUNT(o.id) AS "orderCount",
+        COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status <> 'CANCELLED'), 0) AS "totalSpent",
         MAX(o."orderDate") AS "lastOrderDate"
       FROM page
       LEFT JOIN "Order" o ON o."customerId" = page.id
@@ -151,8 +151,8 @@ export async function listCustomers(
     state: row.state,
     orderCount: Number(row.orderCount ?? 0),
     totalSpent: Math.round(Number(row.totalSpent ?? 0) * 100) / 100,
-    lastOrderDate: row.lastOrderDate ? new Date(row.lastOrderDate) : null,
-    createdAt: new Date(row.createdAt),
+    lastOrderDate: row.lastOrderDate ? new Date(Number(row.lastOrderDate)) : null,
+    createdAt: new Date(Number(row.createdAt)),
   }));
 
   const totalPages = pageSize > 0 ? Math.ceil(total / pageSize) : 0;

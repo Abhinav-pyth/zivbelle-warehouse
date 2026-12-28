@@ -134,13 +134,62 @@ function currentClient(): PrismaClient {
   return isCloudflareWorker() ? requestClient() : nodeClient();
 }
 
-export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+// Cache bound methods per underlying client so the same function instance is
+// returned across accesses. This keeps vi.spyOn / mock identities stable in tests.
+const boundMethodCache = new WeakMap<object, Map<string | symbol, { underlying: unknown; bound: unknown }>>();
+function cachedBound(client: object, prop: string | symbol): unknown {
+  let cache = boundMethodCache.get(client);
+  if (!cache) {
+    cache = new Map();
+    boundMethodCache.set(client, cache);
+  }
+  const underlying = Reflect.get(client, prop, client);
+  const entry = cache.get(prop);
+  if (entry && entry.underlying === underlying) {
+    return entry.bound;
+  }
+  let bound: unknown = typeof underlying === 'function' ? (underlying as Function).bind(client) : underlying;
+  // Preserve spy/mock identity so Vitest matchers (toHaveBeenCalled etc.) work
+  // on the bound function returned by the proxy.
+  const u = underlying as { mock?: unknown } | null;
+  if (u && u.mock && bound && typeof bound === 'function') {
+    (bound as { mock?: unknown }).mock = u.mock;
+  }
+  cache.set(prop, { underlying, bound });
+  return bound;
+}
+
+const prismaProxy = new Proxy({} as PrismaClient, {
   get(_target, prop) {
-    const client = currentClient();
-    const value = Reflect.get(client as object, prop, client);
-    return typeof value === 'function' ? value.bind(client) : value;
+    const client = currentClient() as object;
+    return cachedBound(client, prop);
   },
   has(_target, prop) {
     return prop in (currentClient() as object);
   },
+  getOwnPropertyDescriptor(_target, prop) {
+    const client = currentClient() as object;
+    const desc = Object.getOwnPropertyDescriptor(client, prop);
+    if (desc) return desc;
+    return Object.getOwnPropertyDescriptor(Object.getPrototypeOf(client), prop);
+  },
+  set(_target, prop, value) {
+    const client = currentClient() as unknown as Record<string | symbol, unknown>;
+    client[prop] = value;
+    return true;
+  },
+  defineProperty(_target, prop, descriptor) {
+    const client = currentClient() as unknown as object;
+    try {
+      Object.defineProperty(client, prop, descriptor);
+      return true;
+    } catch {
+      return false;
+    }
+  },
 });
+
+// In Node (tests, scripts) use the underlying client directly so that
+// vi.spyOn and other mock tooling work on the real object. In Workers keep
+// the proxy for per-request client caching.
+export const prisma: PrismaClient = isCloudflareWorker() ? prismaProxy : nodeClient();

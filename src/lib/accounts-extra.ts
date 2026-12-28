@@ -42,7 +42,6 @@ export async function recordPurchasePayment(purchaseId: string, input: PurchaseP
   if (Number.isNaN(paidOn.getTime())) throw new ApiError(422, 'Date is invalid.', 'INVALID_DATE');
   await assertUniqueTxn(input.transactionId);
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Purchase" WHERE id = ${purchaseId} FOR UPDATE`;
     const purchase = await tx.purchase.findUnique({
       where: { id: purchaseId },
       include: { expense: true, supplier: { select: { name: true } } },

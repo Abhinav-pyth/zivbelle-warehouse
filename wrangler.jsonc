@@ -17,7 +17,7 @@
     {
       "binding": "DB",
       "database_name": "zivbelle-crm",
-      "database_id": "PLACEHOLDER_REPLACE_WITH_REAL_ID",
+      "database_id": "9a778051-7c18-4bba-b984-137887c7ce73",
       "migrations_dir": "d1/migrations"
     }
   ]

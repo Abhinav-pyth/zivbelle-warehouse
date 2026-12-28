@@ -401,12 +401,15 @@ export async function restoreBackup(raw: string, client: unknown = prisma) {
     throw new ApiError(422, 'The backup file is not valid JSON.', 'INVALID_BACKUP');
   }
   validateBackupPayload(payload);
-  const tables = await dbClient.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename::text AS tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  const list = tables.map((t) => `"${t.tablename.replace(/"/g, '""')}"`).join(', ');
   let restored = 0;
   await dbClient.$transaction(async (tx) => {
-    if (list) await tx.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+    // Defer foreign-key checks (SQLite) so bulk deletes/inserts don't fail mid-way.
+    await tx.$executeRawUnsafe('PRAGMA defer_foreign_keys = ON');
+    // Delete in reverse dependency order (children first) so foreign keys are respected.
+    for (const model of [...BACKUP_MODELS].reverse()) {
+      const table = model.charAt(0).toUpperCase() + model.slice(1);
+      await tx.$executeRawUnsafe(`DELETE FROM "${table.replace(/"/g, '""')}"`);
+    }
     for (const model of BACKUP_MODELS) {
       const rows = (payload.tables[model] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
       if (!rows.length) continue;

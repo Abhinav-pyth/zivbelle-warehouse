@@ -75,7 +75,6 @@ export async function createOrderMoney(orderId: string, input: OrderMoneyInput, 
   await assertUniqueTxn(input.transactionId);
   return prisma.$transaction(async (tx) => {
     // Lock the order so two clicks cannot record the income twice.
-    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
     const order = await tx.order.findUnique({ where: { id: orderId }, select: { id: true, orderNumber: true } });
     if (!order) throw new ApiError(404, 'Order not found.', 'ORDER_NOT_FOUND');
     if (input.bankAccountId) {

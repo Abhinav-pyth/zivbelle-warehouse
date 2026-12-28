@@ -6,7 +6,6 @@ import { auditSafe } from './audit';
 import { nextDocumentNumber } from './numbering';
 import type { SessionUser } from './auth';
 import { startOfTodayUtc } from './customers';
-import { utcTimestamp } from './sql-utils';
 
 /** State shown to the user: stored status plus payment and due-date facts. */
 export type InvoiceDisplayState = 'DRAFT' | 'CANCELLED' | 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERDUE';
@@ -284,7 +283,6 @@ export async function updateInvoice(id: string, input: InvoiceInput, user: Sessi
   const notes = cleanText(input.notes, 2000);
 
   const invoice = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
     const existing = await tx.invoice.findUnique({ where: { id }, include: { payments: { select: { id: true } } } });
     if (!existing) throw new ApiError(404, 'Invoice not found.', 'INVOICE_NOT_FOUND');
     if (existing.status !== 'DRAFT') {
@@ -330,7 +328,6 @@ export async function updateInvoice(id: string, input: InvoiceInput, user: Sessi
 
 export async function sendInvoice(id: string, user: SessionUser) {
   const invoice = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
     const existing = await tx.invoice.findUnique({ where: { id } });
     if (!existing) throw new ApiError(404, 'Invoice not found.', 'INVOICE_NOT_FOUND');
     if (existing.status !== 'DRAFT') {
@@ -344,7 +341,6 @@ export async function sendInvoice(id: string, user: SessionUser) {
 
 export async function cancelInvoice(id: string, user: SessionUser) {
   const invoice = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
     const existing = await tx.invoice.findUnique({ where: { id }, include: { payments: { select: { id: true } } } });
     if (!existing) throw new ApiError(404, 'Invoice not found.', 'INVOICE_NOT_FOUND');
     if (existing.status === 'CANCELLED') {
@@ -364,7 +360,6 @@ export async function cancelInvoice(id: string, user: SessionUser) {
 
 export async function deleteInvoice(id: string, user: SessionUser) {
   const deleted = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
     const existing = await tx.invoice.findUnique({ where: { id }, include: { payments: { select: { id: true } } } });
     if (!existing) throw new ApiError(404, 'Invoice not found.', 'INVOICE_NOT_FOUND');
     if (existing.status !== 'DRAFT') {
@@ -391,7 +386,6 @@ export async function recordInvoicePayment(invoiceId: string, input: InvoicePaym
   const notes = cleanText(input.notes, 500);
 
   const invoice = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${invoiceId} FOR UPDATE`;
     const existing = await tx.invoice.findUnique({
       where: { id: invoiceId },
       include: { payments: { select: { amount: true } } },
@@ -434,7 +428,6 @@ export async function deleteInvoicePayment(paymentId: string, user: SessionUser)
       include: { invoice: { select: { id: true, invoiceNumber: true } } },
     });
     if (!existing) throw new ApiError(404, 'Payment not found.', 'PAYMENT_NOT_FOUND');
-    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${existing.invoiceId} FOR UPDATE`;
     const result = await tx.invoicePayment.deleteMany({ where: { id: paymentId } });
     if (result.count === 0) throw new ApiError(404, 'Payment not found.', 'PAYMENT_NOT_FOUND');
     return existing;
@@ -472,9 +465,9 @@ export async function listInvoices(filters: { search?: string | null; state?: st
   let paramIndex = 1;
 
   if (search) {
-    conditions.push(`(i."invoiceNumber" ILIKE $${paramIndex} OR i."customerName" ILIKE $${paramIndex} OR COALESCE(i."customerPhone", '') ILIKE $${paramIndex} OR COALESCE(i."customerGstin", '') ILIKE $${paramIndex})`);
-    params.push(`%${search}%`);
-    paramIndex += 1;
+    conditions.push(`(i."invoiceNumber" LIKE ? OR i."customerName" LIKE ? OR COALESCE(i."customerPhone", '') LIKE ? OR COALESCE(i."customerGstin", '') LIKE ?)`);
+    params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+    paramIndex += 4;
   }
 
   if (state && state !== 'ALL') {
@@ -493,13 +486,13 @@ export async function listInvoices(filters: { search?: string | null; state?: st
         conditions.push(`i.status = 'SENT' AND ${paidSubquery} > 0.004 AND ${paidSubquery} < i."totalAmount" - 0.004`);
         break;
       case 'UNPAID':
-        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" >= $${paramIndex}::timestamp`);
-        params.push(utcTimestamp(todayStart));
+        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" >= ?`);
+        params.push(todayStart);
         paramIndex += 1;
         break;
       case 'OVERDUE':
-        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" < $${paramIndex}::timestamp`);
-        params.push(utcTimestamp(todayStart));
+        conditions.push(`i.status = 'SENT' AND ${paidSubquery} <= 0.004 AND i."dueDate" < ?`);
+        params.push(todayStart);
         paramIndex += 1;
         break;
       default:
@@ -512,12 +505,12 @@ export async function listInvoices(filters: { search?: string | null; state?: st
   const offset = (page - 1) * pageSize;
   const offsetParam = paramIndex;
   const limitParam = paramIndex + 1;
-  const pageParams = [...params, offset, pageSize];
+  const pageParams = [...params, pageSize, offset];
 
   // Count, page rows and global summary are independent, so they run together.
   const [countRows, itemRows, summary] = await Promise.all([
     prisma.$queryRawUnsafe<Array<{ total: number }>>(
-      `SELECT COUNT(*)::int AS total FROM "Invoice" i ${whereSql}`,
+      `SELECT COUNT(*) AS total FROM "Invoice" i ${whereSql}`,
       ...params,
     ),
     prisma.$queryRawUnsafe<Array<{
@@ -538,12 +531,12 @@ export async function listInvoices(filters: { search?: string | null; state?: st
     }>>(
       `SELECT i.id, i."invoiceNumber", i."customerId", i."customerName", i."customerPhone", i."customerGstin",
         i."invoiceDate", i."dueDate", i.status, i.subtotal, i."gstAmount", i."totalAmount",
-        COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0)::float8 AS "paidAmount",
-        (SELECT COUNT(*)::int FROM "InvoicePayment" p WHERE p."invoiceId" = i.id) AS "paymentCount"
+        COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id), 0) AS "paidAmount",
+        (SELECT COUNT(*) FROM "InvoicePayment" p WHERE p."invoiceId" = i.id) AS "paymentCount"
       FROM "Invoice" i
       ${whereSql}
       ORDER BY i."invoiceDate" DESC, i."createdAt" DESC
-      OFFSET $${offsetParam} LIMIT $${limitParam}`,
+      LIMIT ? OFFSET ?`,
       ...pageParams,
     ),
     getInvoiceSummary(now),
@@ -563,7 +556,7 @@ export async function listInvoices(filters: { search?: string | null; state?: st
             ? 'PAID'
             : paidAmount > 0.004
               ? 'PARTIAL'
-              : new Date(row.dueDate).getTime() < todayStart.getTime()
+              : new Date(Number(row.dueDate)).getTime() < todayStart.getTime()
                 ? 'OVERDUE'
                 : 'UNPAID';
     return {
@@ -573,8 +566,8 @@ export async function listInvoices(filters: { search?: string | null; state?: st
       customerName: row.customerName,
       customerPhone: row.customerPhone,
       customerGstin: row.customerGstin,
-      invoiceDate: new Date(row.invoiceDate),
-      dueDate: new Date(row.dueDate),
+      invoiceDate: new Date(Number(row.invoiceDate)),
+      dueDate: new Date(Number(row.dueDate)),
       status: row.status,
       state: stateValue,
       subtotal: Number(row.subtotal),
@@ -605,10 +598,10 @@ export async function getInvoiceSummary(now = new Date()): Promise<InvoiceSummar
       SELECT "invoiceId", SUM(amount) AS amount FROM "InvoicePayment" GROUP BY "invoiceId"
     )
     SELECT
-      COALESCE(SUM(CASE WHEN i.status = 'SENT' THEN GREATEST(0::numeric, i."totalAmount" - COALESCE(paid.amount, 0)) ELSE 0 END), 0)::float8 AS outstanding,
-      COALESCE(SUM(CASE WHEN i.status = 'SENT' AND COALESCE(paid.amount, 0) <= 0.004 AND i."dueDate" < ${utcTimestamp(todayStart)}::timestamp THEN i."totalAmount" - COALESCE(paid.amount, 0) ELSE 0 END), 0)::float8 AS overdue,
-      COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."paidOn" >= ${utcTimestamp(monthStart)}::timestamp AND p."paidOn" < ${utcTimestamp(nextMonthStart)}::timestamp), 0)::float8 AS "paidThisMonth",
-      COUNT(*) FILTER (WHERE i.status = 'DRAFT')::int AS "draftCount"
+      COALESCE(SUM(CASE WHEN i.status = 'SENT' THEN max(0, i."totalAmount" - COALESCE(paid.amount, 0)) ELSE 0 END), 0) AS outstanding,
+      COALESCE(SUM(CASE WHEN i.status = 'SENT' AND COALESCE(paid.amount, 0) <= 0.004 AND i."dueDate" < ${todayStart} THEN i."totalAmount" - COALESCE(paid.amount, 0) ELSE 0 END), 0) AS overdue,
+      COALESCE((SELECT SUM(p.amount) FROM "InvoicePayment" p WHERE p."paidOn" >= ${monthStart} AND p."paidOn" < ${nextMonthStart}), 0) AS "paidThisMonth",
+      COUNT(*) FILTER (WHERE i.status = 'DRAFT') AS "draftCount"
     FROM "Invoice" i
     LEFT JOIN paid ON paid."invoiceId" = i.id
   `;
