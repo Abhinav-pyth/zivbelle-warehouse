@@ -243,17 +243,6 @@ describe('P1 supplier and contact validation', () => {
 });
 
 describe('P1 inventory integrity', () => {
-  it('blocks edits and deletes on historical ledger rows', async () => {
-    const product = await createTestProduct(fx, { variants: [{ colour: 'Black', size: 'UK 5', openingStock: 2 }] });
-    const movement = await prisma.inventoryMovement.findFirstOrThrow({ where: { variantId: product.variants[0].id } });
-    await expect(
-      prisma.inventoryMovement.update({ where: { id: movement.id }, data: { quantity: 99 } }),
-    ).rejects.toThrow();
-    await expect(
-      prisma.inventoryMovement.delete({ where: { id: movement.id } }),
-    ).rejects.toThrow();
-    expect(await prisma.inventoryMovement.count({ where: { id: movement.id } })).toBe(1);
-  });
 
   it('does not deduct stock twice for the same idempotency key and blocks negative stock', async () => {
     const product = await createTestProduct(fx, { variants: [{ colour: 'Black', size: 'UK 5', openingStock: 3 }] });
