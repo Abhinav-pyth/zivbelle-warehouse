@@ -39,3 +39,20 @@ export function landedCost(baseCost: number, breakdown: Partial<Record<CostCompo
   const base = Number.isFinite(baseCost) && baseCost > 0 ? baseCost : 0;
   return roundMoney(base + costBreakdownTotal(breakdown));
 }
+
+/** How extra cost parts group into Accounts expense categories. */
+export const COST_EXPENSE_GROUPS = [
+  { category: 'TRANSPORT', label: 'Transport', keys: ['transportCost', 'transferCost'] },
+  { category: 'PACKAGING', label: 'Packaging', keys: ['boxCost', 'polytheneCost', 'paperCost'] },
+  { category: 'BARCODE_SUPPLIES', label: 'Barcode supplies', keys: ['barcodePrinterCost', 'barcodeReaderCost', 'barcodePaperCost'] },
+  { category: 'OTHER', label: 'Other expenses', keys: ['otherCost'] },
+] as const satisfies readonly { category: string; label: string; keys: readonly CostComponentKey[] }[];
+
+/** Non-zero expense totals per category for a cost breakdown. */
+export function costExpenseGroups(input: Partial<Record<CostComponentKey, unknown>>) {
+  return COST_EXPENSE_GROUPS.map(({ category, label, keys }) => ({
+    category,
+    label,
+    amount: roundMoney(keys.reduce((sum, key) => sum + costPart(input[key]), 0)),
+  })).filter((group) => group.amount > 0);
+}

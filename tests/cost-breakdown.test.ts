@@ -271,6 +271,93 @@ describe('cost breakdown: purchase landed cost', () => {
     expect(Number(latest.items[0].landedUnitCost)).toBe(150);
   });
 
+  it('saves purchase extra costs as Accounts expenses grouped by category', async () => {
+    await signInAdmin();
+    const { json } = await createProductThroughApi({
+      designCode: '504',
+      name: 'Expense Breakdown Flats',
+      variants: [{ colourId: fx.colours.Black.id, sizeId: fx.sizes['UK 5'].id }],
+    });
+    const variant = await prisma.productVariant.findFirstOrThrow({ where: { productId: json.product!.id } });
+    const supplier = await prisma.supplier.create({ data: { name: 'Expense Supplier' } });
+    const bank = await prisma.bankAccount.create({ data: { accountHolder: 'Test Co', bankName: 'HDFC', accountNumber: '123456', ifsc: 'HDFC0000001' } });
+
+    const response = await createPurchaseRoute(request('POST', '/api/purchases', {
+      supplierId: supplier.id,
+      purchaseDate: '2026-12-29',
+      items: [{ variantId: variant.id, quantity: 2, unitCost: 100 }],
+      recordExpense: true,
+      bankAccountId: bank.id,
+      paidBy: 'Abhinav',
+      expenseTransactionId: 'TXN-EXTRA-1',
+      transportCost: 6.5,
+      transferCost: 3.5,
+      boxCost: 2.5,
+      polytheneCost: 1,
+      paperCost: 0.5,
+      barcodePrinterCost: 20,
+      barcodeReaderCost: 5,
+      barcodePaperCost: 1,
+      otherCost: 2,
+    }));
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as { purchase: { id: string; purchaseNumber: string } };
+    const purchaseNumber = body.purchase.purchaseNumber;
+    const expenses = await prisma.expense.findMany({ orderBy: { category: 'asc' } });
+
+    const stock = expenses.find((e) => e.category === 'STOCK')!;
+    expect(Number(stock.amount)).toBe(200);
+    expect(stock.purchaseId).toBe(body.purchase.id);
+    expect(stock.transactionId).toBe('TXN-EXTRA-1');
+    const extras = expenses.filter((e) => e.category !== 'STOCK');
+    expect(Object.fromEntries(extras.map((e) => [e.category, Number(e.amount)]))).toEqual({
+      TRANSPORT: 10,
+      PACKAGING: 4,
+      BARCODE_SUPPLIES: 26,
+      OTHER: 2,
+    });
+    for (const e of extras) {
+      expect(e.purchaseId).toBeNull();
+      expect(e.transactionId).toBeNull();
+      expect(e.bankAccountId).toBe(bank.id);
+      expect(e.paidBy).toBe('Abhinav');
+      expect(e.spentOn.toISOString()).toContain('2026-12-29');
+      expect(e.description).toContain(purchaseNumber);
+      expect(e.notes).toContain(purchaseNumber);
+    }
+    expect(expenses.reduce((sum, e) => sum + Number(e.amount), 0)).toBe(242);
+  });
+
+  it('saves extra cost expenses without the optional STOCK expense, and saves none when there are no extras', async () => {
+    await signInAdmin();
+    const { json } = await createProductThroughApi({
+      designCode: '505',
+      name: 'Extra Only Flats',
+      variants: [{ colourId: fx.colours.Black.id, sizeId: fx.sizes['UK 5'].id }],
+    });
+    const variant = await prisma.productVariant.findFirstOrThrow({ where: { productId: json.product!.id } });
+    const supplier = await prisma.supplier.create({ data: { name: 'Extra Only Supplier' } });
+
+    const withExtras = await createPurchaseRoute(request('POST', '/api/purchases', {
+      supplierId: supplier.id,
+      items: [{ variantId: variant.id, quantity: 1, unitCost: 150 }],
+      transportCost: 7.25,
+      otherCost: 1.75,
+    }));
+    expect(withExtras.status).toBe(201);
+    const expenses = await prisma.expense.findMany({ orderBy: { category: 'asc' } });
+    expect(expenses.map((e) => [e.category, Number(e.amount)])).toEqual([['OTHER', 1.75], ['TRANSPORT', 7.25]]);
+    expect(await prisma.purchase.findFirstOrThrow({ where: { id: ((await withExtras.json()) as { purchase: { id: string } }).purchase.id } })).toBeTruthy();
+    expect(await prisma.expense.count({ where: { category: 'STOCK' } })).toBe(0);
+
+    const withoutExtras = await createPurchaseRoute(request('POST', '/api/purchases', {
+      supplierId: supplier.id,
+      items: [{ variantId: variant.id, quantity: 1, unitCost: 150 }],
+    }));
+    expect(withoutExtras.status).toBe(201);
+    expect(await prisma.expense.count()).toBe(2);
+  });
+
   it('rejects a negative cost part without creating a purchase or changing stock', async () => {
     await signInAdmin();
     const { json } = await createProductThroughApi({

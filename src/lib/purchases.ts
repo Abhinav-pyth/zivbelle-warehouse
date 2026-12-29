@@ -4,7 +4,7 @@ import { ApiError } from './http';
 import { applyMovement, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
 import type { SessionUser } from './auth';
-import { costBreakdownTotal, readCostBreakdown, roundMoney, type CostBreakdown } from './cost-breakdown';
+import { costBreakdownTotal, costExpenseGroups, readCostBreakdown, roundMoney, type CostBreakdown } from './cost-breakdown';
 
 export type PurchaseInput = {
   supplierId: string;
@@ -128,12 +128,13 @@ export async function createPurchase(input: PurchaseInput, user: SessionUser) {
       });
     }
 
+    const extraExpenses = costExpenseGroups(breakdown);
+    const bankAccountId = input.bankAccountId?.trim() || null;
+    if (bankAccountId && (input.recordExpense || extraExpenses.length > 0)) {
+      const bank = await tx.bankAccount.findUnique({ where: { id: bankAccountId }, select: { id: true } });
+      if (!bank) throw new ApiError(422, 'Select a valid bank account.', 'INVALID_BANK_ACCOUNT');
+    }
     if (input.recordExpense) {
-      const bankAccountId = input.bankAccountId?.trim() || null;
-      if (bankAccountId) {
-        const bank = await tx.bankAccount.findUnique({ where: { id: bankAccountId }, select: { id: true } });
-        if (!bank) throw new ApiError(422, 'Select a valid bank account.', 'INVALID_BANK_ACCOUNT');
-      }
       await tx.expense.create({
         data: {
           category: 'STOCK',
@@ -145,6 +146,22 @@ export async function createPurchase(input: PurchaseInput, user: SessionUser) {
           spentOn: purchaseDate,
           paidBy: input.paidBy?.trim() || null,
           notes: `Linked to purchase ${purchaseNumber}${input.invoiceNumber?.trim() ? `, invoice ${input.invoiceNumber.trim()}` : ''}`,
+          createdById: user.id,
+        },
+      });
+    }
+    // Extra purchase costs always become Accounts expenses so spending totals match.
+    // They are not linked through purchaseId: that link belongs to the STOCK expense used for supplier payments.
+    for (const group of extraExpenses) {
+      await tx.expense.create({
+        data: {
+          category: group.category,
+          description: `Purchase ${purchaseNumber} (${group.label}) from ${supplier.name}`,
+          amount: group.amount,
+          bankAccountId,
+          spentOn: purchaseDate,
+          paidBy: input.paidBy?.trim() || null,
+          notes: `Extra cost from purchase ${purchaseNumber}${input.invoiceNumber?.trim() ? `, invoice ${input.invoiceNumber.trim()}` : ''}`,
           createdById: user.id,
         },
       });

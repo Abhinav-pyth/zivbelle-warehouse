@@ -39,7 +39,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
   const [breakdown, setBreakdown] = React.useState<CostBreakdownStrings>(() => costBreakdownStrings());
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const [lastResult, setLastResult] = React.useState<{ purchaseNumber: string; units: number; total: number; expenseRecorded: boolean } | null>(null);
+  const [lastResult, setLastResult] = React.useState<{ purchaseNumber: string; units: number; total: number; extra: number; expenseRecorded: boolean } | null>(null);
   const [recordExpense, setRecordExpense] = React.useState(false);
   const [paidBy, setPaidBy] = React.useState('');
   const [bankAccountId, setBankAccountId] = React.useState((bankAccounts.find((b) => /hdfc/i.test(b.label)) ?? bankAccounts[0])?.id ?? '');
@@ -89,7 +89,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
           expenseTransactionId: linkExpense ? expenseTxnId || null : null,
         },
       });
-      setLastResult({ purchaseNumber: res.purchase.purchaseNumber, units: res.purchase.items.reduce((s, i) => s + i.quantity, 0), total: totalValue, expenseRecorded: linkExpense });
+      setLastResult({ purchaseNumber: res.purchase.purchaseNumber, units: res.purchase.items.reduce((s, i) => s + i.quantity, 0), total: totalValue, extra: extraCost, expenseRecorded: linkExpense });
       toast(res.message, 'success');
       for (const it of items) { const v = variantBySku.get(it.sku); if (v) invalidateProductQuickView(v.productId, v.id); }
       setInvoiceNumber(''); setNotes(''); setLines([newLine()]); setBreakdown(costBreakdownStrings()); setRecordExpense(false); setPaidBy(''); setBankAccountId((bankAccounts.find((b) => /hdfc/i.test(b.label)) ?? bankAccounts[0])?.id ?? ''); setExpenseTxnId('');
@@ -111,7 +111,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
             <form onSubmit={submit} className="space-y-4">
               {error ? <Alert variant="error">{error}</Alert> : null}
               {initialSku ? <Alert variant="info">SKU <span className="font-mono font-semibold">{initialSku}</span> is filled in below. Choose the supplier and quantity, then receive the purchase.</Alert> : null}
-              {lastResult ? <Alert variant="success" title={`Purchase ${lastResult.purchaseNumber} received`}>Received {lastResult.units} unit(s) worth {formatCurrency(lastResult.total)} into stock. The stock balances and ledger are updated.{lastResult.expenseRecorded ? ' A STOCK expense was also recorded and linked to this purchase in Accounts.' : ''}</Alert> : null}
+              {lastResult ? <Alert variant="success" title={`Purchase ${lastResult.purchaseNumber} received`}>Received {lastResult.units} unit(s) worth {formatCurrency(lastResult.total)} into stock. The stock balances and ledger are updated.{lastResult.expenseRecorded ? ' A STOCK expense was also recorded and linked to this purchase in Accounts.' : ''}{lastResult.extra > 0 ? ' Extra costs were saved to Accounts automatically.' : ''}</Alert> : null}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Supplier" htmlFor="pur-supplier" className="sm:col-span-2"><Select id="pur-supplier" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}><option value="">Select supplier…</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
                 <Field label="Supplier invoice number (optional)" htmlFor="pur-invoice"><Input id="pur-invoice" value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} placeholder="Invoice / bill number" /></Field>
@@ -123,7 +123,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
                 <div className="rounded-xl border border-neutral-200 bg-neutral-50/50 p-3.5">
                   <label className="flex cursor-pointer items-start gap-2.5 text-sm font-medium text-ink">
                     <Checkbox className="mt-0.5" checked={recordExpense} onChange={(e) => setRecordExpense(e.target.checked)} />
-                    <span>Also record this purchase as a STOCK expense<span className="block text-xs font-normal text-neutral-500">The expense amount equals the purchase total and stays linked to this purchase in Accounts.</span></span>
+                    <span>Also record the goods value as a STOCK expense<span className="block text-xs font-normal text-neutral-500">The expense amount equals the goods total and stays linked to this purchase in Accounts. Extra costs below are always saved to Accounts automatically.</span></span>
                   </label>
                   {recordExpense ? (
                     <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -169,6 +169,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
                 units={totalUnits}
                 summaryLabel="Landed value"
               />
+              <p className="text-xs text-neutral-500">Extra costs are saved to Accounts automatically under Transport, Packaging, Barcode supplies, or Other.</p>
 
               <div className="flex flex-col gap-2 rounded-xl bg-neutral-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-neutral-600"><strong className="text-ink">{totalUnits}</strong> unit(s) · goods {formatCurrency(totalValue)} · extra {formatCurrency(extraCost)} · landed <strong className="text-ink">{formatCurrency(landedValue)}</strong></p>
