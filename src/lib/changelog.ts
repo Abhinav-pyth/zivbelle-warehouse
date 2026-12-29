@@ -27,7 +27,7 @@ export const CHANGELOG: ReleaseNote[] = [
       'Added aliasName to Product and a migration; set aliases on AIRA/RIVA/MIRA and soft-deleted the duplicate products.',
       'Applied the alias-name mapping and alias updates on the production database.',
       'Added location management, purchase orders, reorder planner, returns intelligence and the cron reorder summary.',
-      'Reset all production stock balances and movements for a fresh start; verified zero balances.',
+      'Correction (2026-12-29 QA): the stock balance and movement reset listed in this entry was a manual production action, not part of the release. A pre-reset stock backup exists at backups/prod-stock-backup-1798129214430.json. See docs/QA_DEFECT_FIX_REPORT_2026-12-29.md for the reconciliation status.',
       'Applied all pending production migrations (reorder planner, warehouse rack/bin, return reason code, product alias).',
       'Redeployed to production and verified health.',
     ],

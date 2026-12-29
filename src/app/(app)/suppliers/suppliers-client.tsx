@@ -10,7 +10,8 @@ import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
-import { apiFetch } from '@/lib/client';
+import { apiFetch, ClientApiError } from '@/lib/client';
+import { fieldErrorMap, INDIAN_MOBILE_ERROR, EMAIL_ERROR, GSTIN_ERROR, isValidEmail, isValidGstin, isValidIndianMobile } from '@/lib/validation';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader } from '@/components/ui/table-sort';
 
@@ -99,31 +100,58 @@ function SupplierFormDialog({ supplier, onClose, onSaved }: { supplier: Supplier
   const isEdit = Boolean(supplier);
   const [form, setForm] = React.useState({ name: supplier?.name ?? '', contactPerson: supplier?.contactPerson ?? '', phone: supplier?.phone ?? '', email: supplier?.email ?? '', gstin: supplier?.gstin ?? '', address: supplier?.address ?? '', isActive: supplier?.isActive ?? true, leadTimeDays: String(supplier?.leadTimeDays ?? 7), safetyStockDays: String(supplier?.safetyStockDays ?? 7) });
   const [error, setError] = React.useState('');
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
   const set = (k: keyof typeof form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
+  function validate(): Record<string, string> {
+    const errs: Record<string, string> = {};
+    if (form.name.trim().length < 2) errs.name = 'Supplier name is required.';
+    if (form.phone.trim() && !isValidIndianMobile(form.phone)) errs.phone = INDIAN_MOBILE_ERROR;
+    if (form.email.trim() && !isValidEmail(form.email)) errs.email = EMAIL_ERROR;
+    if (form.gstin.trim() && !isValidGstin(form.gstin)) errs.gstin = GSTIN_ERROR;
+    const lead = Number(form.leadTimeDays);
+    if (!Number.isInteger(lead) || lead < 0 || lead > 365) errs.leadTimeDays = 'Lead time must be 0 to 365 days.';
+    const safety = Number(form.safetyStockDays);
+    if (!Number.isInteger(safety) || safety < 0 || safety > 365) errs.safetyStockDays = 'Safety stock must be 0 to 365 days.';
+    return errs;
+  }
+
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setError(''); setBusy(true);
+    e.preventDefault();
+    if (busy) return;
+    setError('');
+    const errs = validate();
+    if (Object.keys(errs).length) {
+      setFieldErrors(errs);
+      setError('Check the highlighted fields and try again.');
+      return;
+    }
+    setFieldErrors({});
+    setBusy(true);
     try {
-      const payload = { name: form.name, contactPerson: form.contactPerson || null, phone: form.phone || null, email: form.email || null, gstin: form.gstin || null, address: form.address || null, isActive: form.isActive, leadTimeDays: Number(form.leadTimeDays), safetyStockDays: Number(form.safetyStockDays) };
+      const payload = { name: form.name.trim(), contactPerson: form.contactPerson || null, phone: form.phone.trim() || null, email: form.email.trim() || null, gstin: form.gstin.trim() || null, address: form.address || null, isActive: form.isActive, leadTimeDays: Number(form.leadTimeDays), safetyStockDays: Number(form.safetyStockDays) };
       if (isEdit) { await apiFetch(`/api/suppliers/${supplier!.id}`, { method: 'PUT', json: payload }); onSaved('Supplier updated.'); }
       else { await apiFetch('/api/suppliers', { method: 'POST', json: payload }); onSaved('Supplier created.'); }
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save supplier.'); } finally { setBusy(false); }
+    } catch (err) {
+      if (err instanceof ClientApiError) setFieldErrors(fieldErrorMap(err.details));
+      setError(err instanceof Error ? err.message : 'Could not save supplier.');
+    } finally { setBusy(false); }
   }
 
   return (
     <Dialog open onClose={onClose} title={isEdit ? 'Edit supplier' : 'New supplier'} size="lg">
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="space-y-4" noValidate>
         {error ? <Alert variant="error">{error}</Alert> : null}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Supplier name" htmlFor="sup-name" className="sm:col-span-2"><Input id="sup-name" required value={form.name} onChange={(e) => set('name', e.target.value)} /></Field>
+          <Field label="Supplier name" htmlFor="sup-name" className="sm:col-span-2" error={fieldErrors.name}><Input id="sup-name" required value={form.name} onChange={(e) => set('name', e.target.value)} /></Field>
           <Field label="Contact person" htmlFor="sup-contact"><Input id="sup-contact" value={form.contactPerson} onChange={(e) => set('contactPerson', e.target.value)} /></Field>
-          <Field label="Phone" htmlFor="sup-phone"><Input id="sup-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
-          <Field label="Email" htmlFor="sup-email"><Input id="sup-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} /></Field>
-          <Field label="GSTIN" htmlFor="sup-gstin"><Input id="sup-gstin" value={form.gstin} onChange={(e) => set('gstin', e.target.value.toUpperCase())} className="font-mono" /></Field>
+          <Field label="Phone" htmlFor="sup-phone" error={fieldErrors.phone} hint="Optional. 10-digit Indian mobile number."><Input id="sup-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="9876543210" /></Field>
+          <Field label="Email" htmlFor="sup-email" error={fieldErrors.email}><Input id="sup-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} /></Field>
+          <Field label="GSTIN" htmlFor="sup-gstin" error={fieldErrors.gstin}><Input id="sup-gstin" value={form.gstin} onChange={(e) => set('gstin', e.target.value.toUpperCase())} className="font-mono" placeholder="23AABCS1234F1Z5" /></Field>
           <Field label="Address" htmlFor="sup-address" className="sm:col-span-2"><Textarea id="sup-address" rows={2} value={form.address} onChange={(e) => set('address', e.target.value)} /></Field>
-          <Field label="Lead time (days)" htmlFor="sup-lead" hint="Used to set the reorder date and the expected delivery date on new purchase orders."><Input id="sup-lead" type="number" min={0} max={365} value={form.leadTimeDays} onChange={(e) => set('leadTimeDays', e.target.value)} /></Field>
-          <Field label="Safety stock (days)" htmlFor="sup-safety" hint="Extra days of stock kept for demand changes."><Input id="sup-safety" type="number" min={0} max={365} value={form.safetyStockDays} onChange={(e) => set('safetyStockDays', e.target.value)} /></Field>
+          <Field label="Lead time (days)" htmlFor="sup-lead" error={fieldErrors.leadTimeDays} hint="Used to set the reorder date and the expected delivery date on new purchase orders."><Input id="sup-lead" type="number" min={0} max={365} value={form.leadTimeDays} onChange={(e) => set('leadTimeDays', e.target.value)} /></Field>
+          <Field label="Safety stock (days)" htmlFor="sup-safety" error={fieldErrors.safetyStockDays} hint="Extra days of stock kept for demand changes."><Input id="sup-safety" type="number" min={0} max={365} value={form.safetyStockDays} onChange={(e) => set('safetyStockDays', e.target.value)} /></Field>
         </div>
         {isEdit ? <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} /> Supplier is active</label> : null}
         <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>{isEdit ? 'Save changes' : 'Create supplier'}</Button></div>

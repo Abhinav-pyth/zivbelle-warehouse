@@ -3,7 +3,7 @@ import { requireApiUser } from '@/lib/auth';
 import { ApiError, jsonError, parseSearchParams } from '@/lib/http';
 import { findVariantByCode } from '@/lib/variant-lookup';
 import { parseBarcodeFormat } from '@/lib/barcode-service';
-import { formatToSymbology, generateProductLabelsPdf, renderBarcodePng, renderBarcodeSvg } from '@/lib/barcode';
+import { formatToSymbology, generateProductLabelsPdf, isLabelOrientation, renderBarcodePng, renderBarcodeSvg } from '@/lib/barcode';
 import { slugSafeFileName } from '@/lib/utils';
 
 /** GET /api/barcodes/:sku - barcode image (PNG default), SVG, PDF label, or JSON metadata with ?meta=1. */
@@ -46,11 +46,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ sku:
       });
     }
     if (output === 'pdf') {
-      if (format !== 'CODE128') throw new ApiError(422, 'The 50 x 25 mm label PDF is available for CODE128 product labels.', 'UNSUPPORTED_PDF_FORMAT');
+      if (format !== 'CODE128') throw new ApiError(422, 'The 50 x 25 mm / 25 x 50 mm label PDF is available for CODE128 product labels.', 'UNSUPPORTED_PDF_FORMAT');
+      const orientationQuery = q.get('orientation', 'landscape');
+      const orientation = isLabelOrientation(orientationQuery) ? orientationQuery : 'landscape';
+      const dpiQuery = Number(q.get('dpi', '203'));
+      const dpi = dpiQuery === 300 ? 300 : 203;
       const pdf = await generateProductLabelsPdf([{
         productName: variant.product.name, colour: variant.colour.name, size: variant.size.label, sku: variant.sku,
         mrp: variant.mrp === null ? null : Number(variant.mrp),
-      }]);
+      }], { orientation, dpi });
       return new Response(Buffer.from(pdf), {
         headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': disposition('pdf') },
       });

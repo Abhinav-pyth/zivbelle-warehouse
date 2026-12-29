@@ -11,7 +11,9 @@ import { Dialog } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
-import { apiFetch } from '@/lib/client';
+import { apiFetch, ClientApiError } from '@/lib/client';
+import { fieldErrorMap } from '@/lib/validation';
+import { isValidEan13 } from '@/lib/sku';
 import { formatLocation } from '@/lib/location';
 import { ProductQuickView } from '@/components/product-quick-view';
 import { useSortable } from '@/lib/use-sortable';
@@ -189,14 +191,14 @@ export function VariantsClient({ initial, meta, canWrite, canEditSku, canDelete 
 
 function VariantFormDialog({ open, variant, meta, canEditSku, onClose, onSaved }: { open: boolean; variant: VariantRow | null; meta: Meta; canEditSku: boolean; onClose: () => void; onSaved: (message: string) => void }) {
   const isEdit = Boolean(variant);
-  const firstProduct = meta.products[0];
-  const [productId, setProductId] = React.useState(variant?.productId ?? firstProduct?.id ?? '');
-  const [colourId, setColourId] = React.useState(variant?.colourId ?? meta.colours[0]?.id ?? '');
-  const [sizeId, setSizeId] = React.useState(variant?.sizeId ?? meta.sizes[0]?.id ?? '');
+  // No automatic selection: the user must pick product, colour and size explicitly.
+  const [productId, setProductId] = React.useState(variant?.productId ?? '');
+  const [colourId, setColourId] = React.useState(variant?.colourId ?? '');
+  const [sizeId, setSizeId] = React.useState(variant?.sizeId ?? '');
   const [sku, setSku] = React.useState(variant?.sku ?? '');
-  const [costPrice, setCostPrice] = React.useState(variant ? String(variant.costPrice) : firstProduct ? String(firstProduct.costPrice) : '');
-  const [sellingPrice, setSellingPrice] = React.useState(variant ? String(variant.sellingPrice) : firstProduct ? String(firstProduct.sellingPrice) : '');
-  const [mrp, setMrp] = React.useState(variant?.mrp != null ? String(variant.mrp) : firstProduct ? String(firstProduct.mrp) : '');
+  const [costPrice, setCostPrice] = React.useState(variant ? String(variant.costPrice) : '');
+  const [sellingPrice, setSellingPrice] = React.useState(variant ? String(variant.sellingPrice) : '');
+  const [mrp, setMrp] = React.useState(variant?.mrp != null ? String(variant.mrp) : '');
   const [reorderLevel, setReorderLevel] = React.useState(variant ? String(variant.reorderLevel) : '5');
   const [openingStock, setOpeningStock] = React.useState('0');
   const [weightGrams, setWeightGrams] = React.useState(variant?.weightGrams != null ? String(variant.weightGrams) : '');
@@ -206,19 +208,72 @@ function VariantFormDialog({ open, variant, meta, canEditSku, onClose, onSaved }
   const [isActive, setIsActive] = React.useState(variant?.isActive ?? true);
   const [preview, setPreview] = React.useState('');
   const [error, setError] = React.useState('');
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
 
   const product = meta.products.find((p) => p.id === productId);
 
+  React.useEffect(() => {
+    if (isEdit || !product) return;
+    setCostPrice((v) => (v === '' ? String(product.costPrice) : v));
+    setSellingPrice((v) => (v === '' ? String(product.sellingPrice) : v));
+    setMrp((v) => (v === '' ? String(product.mrp) : v));
+  }, [isEdit, product]);
+
   async function previewSku() {
+    if (!productId || !colourId || !sizeId) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        ...(!productId ? { productId: 'Select a product.' } : {}),
+        ...(!colourId ? { colourId: 'Select a colour.' } : {}),
+        ...(!sizeId ? { sizeId: 'Select a size.' } : {}),
+      }));
+      return;
+    }
     try {
       const res = await apiFetch<{ sku: string }>('/api/variants/sku-preview', { method: 'POST', json: { productId, colourId, sizeId } });
       setPreview(res.sku); setSku(res.sku); setError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not generate SKU preview.'); }
   }
 
+  function validate(): Record<string, string> {
+    const errs: Record<string, string> = {};
+    if (!productId) errs.productId = 'Select a product.';
+    if (!colourId) errs.colourId = 'Select a colour.';
+    if (!sizeId) errs.sizeId = 'Select a size.';
+    const cost = Number(costPrice);
+    const sell = Number(sellingPrice);
+    const m = Number(mrp);
+    if (costPrice === '' || !Number.isFinite(cost) || cost < 0) errs.costPrice = 'Enter a valid cost price (zero or more).';
+    if (sellingPrice === '' || !Number.isFinite(sell) || sell < 0) errs.sellingPrice = 'Enter a valid selling price (zero or more).';
+    if (mrp === '' || !Number.isFinite(m) || m < 0) errs.mrp = 'Enter a valid MRP (zero or more).';
+    else if (Number.isFinite(sell) && m + 0.005 < sell) errs.mrp = 'MRP cannot be less than the selling price.';
+    const reorder = Number(reorderLevel);
+    if (!Number.isInteger(reorder) || reorder < 0) errs.reorderLevel = 'Reorder level must be a whole number, zero or more.';
+    if (!isEdit) {
+      const opening = Number(openingStock);
+      if (openingStock === '' || !Number.isInteger(opening) || opening < 0) errs.openingStock = 'Opening stock must be a whole number, zero or more.';
+    }
+    if (weightGrams !== '') {
+      const w = Number(weightGrams);
+      if (!Number.isInteger(w) || w < 0) errs.weightGrams = 'Weight must be a whole number of grams.';
+    }
+    if (gtin.trim() && !/^\d{13}$/.test(gtin.trim())) errs.gtin = 'GTIN must be 13 digits.';
+    else if (gtin.trim() && !isValidEan13(gtin.trim())) errs.gtin = 'GTIN has a wrong EAN-13 check digit.';
+    return errs;
+  }
+
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setError('');
+    e.preventDefault();
+    if (saving) return; // block double submissions
+    setError('');
+    const errs = validate();
+    if (Object.keys(errs).length) {
+      setFieldErrors(errs);
+      setError('Check the highlighted fields and try again.');
+      return;
+    }
+    setFieldErrors({});
     const payload: Record<string, unknown> = {
       colourId, sizeId, costPrice: Number(costPrice), sellingPrice: Number(sellingPrice), mrp: Number(mrp),
       reorderLevel: Number(reorderLevel), weightGrams: weightGrams === '' ? null : Number(weightGrams), locationId: locationId || null,
@@ -235,30 +290,36 @@ function VariantFormDialog({ open, variant, meta, canEditSku, onClose, onSaved }
     try {
       if (isEdit) { await apiFetch(`/api/variants/${variant!.id}`, { method: 'PUT', json: payload }); onSaved(`${sku || variant!.sku} updated.`); }
       else { const res = await apiFetch<{ variant: { sku: string } }>('/api/variants', { method: 'POST', json: payload }); onSaved(`Variant ${res.variant.sku} created with a Code 128 barcode.`); }
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not save variant.'); } finally { setSaving(false); }
+    } catch (e) {
+      const mapped = e instanceof ClientApiError ? fieldErrorMap(e.details) : {};
+      setFieldErrors(mapped);
+      setError(e instanceof Error ? e.message : 'Could not save variant.');
+    } finally { setSaving(false); }
   }
 
   return (
     <Dialog open={open} onClose={onClose} title={isEdit ? `Edit ${variant?.sku}` : 'Add product variant'} description={isEdit ? 'Editing colour, size or prices never changes the SKU automatically.' : 'SKU and Code 128 barcode are generated automatically when SKU is left blank.'} size="lg">
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="space-y-4" noValidate>
         {error ? <Alert variant="error">{error}</Alert> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           {!isEdit ? (
-            <Field label="Product" htmlFor="v-product" className="sm:col-span-2">
+            <Field label="Product" htmlFor="v-product" className="sm:col-span-2" error={fieldErrors.productId}>
               <Select id="v-product" required value={productId} onChange={(e) => {
-                setProductId(e.target.value);
-                const p = meta.products.find((x) => x.id === e.target.value);
+                const nextId = e.target.value;
+                setProductId(nextId);
+                const p = meta.products.find((x) => x.id === nextId);
                 if (p) { setCostPrice(String(p.costPrice)); setSellingPrice(String(p.sellingPrice)); setMrp(String(p.mrp)); }
                 setPreview('');
               }}>
+                <option value="">Select a product</option>
                 {meta.products.map((p) => <option key={p.id} value={p.id}>{p.name} · Design {p.designCode} ({p.category.name})</option>)}
               </Select>
             </Field>
           ) : (
             <div className="sm:col-span-2 rounded-lg bg-neutral-50 px-3.5 py-2.5 text-sm"><span className="font-semibold">{variant!.productName}</span> <span className="text-neutral-500">· Design {variant!.designCode}</span></div>
           )}
-          <Field label="Colour" htmlFor="v-colour"><Select id="v-colour" value={colourId} onChange={(e) => setColourId(e.target.value)}>{meta.colours.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
-          <Field label="Shoe size" htmlFor="v-size"><Select id="v-size" value={sizeId} onChange={(e) => setSizeId(e.target.value)}>{meta.sizes.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</Select></Field>
+          <Field label="Colour" htmlFor="v-colour" error={fieldErrors.colourId}><Select id="v-colour" required value={colourId} onChange={(e) => setColourId(e.target.value)}><option value="">Select a colour</option>{meta.colours.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+          <Field label="Shoe size" htmlFor="v-size" error={fieldErrors.sizeId}><Select id="v-size" required value={sizeId} onChange={(e) => setSizeId(e.target.value)}><option value="">Select a size</option>{meta.sizes.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</Select></Field>
           <Field label="SKU" htmlFor="v-sku" className="sm:col-span-2" hint={isEdit ? (canEditSku ? 'Administrator: you can edit the SKU before labels are printed. Barcode value follows the SKU.' : 'Only an administrator can edit an existing SKU.') : 'Leave blank to auto-generate, or type a custom SKU. Letters, numbers, dash, dot and underscore.'}>
             <div className="flex gap-2">
               <Input id="v-sku" value={sku} onChange={(e) => setSku(e.target.value.toUpperCase())} disabled={isEdit && !canEditSku} placeholder={preview || 'Auto-generated on save'} className="font-mono" />
@@ -267,18 +328,18 @@ function VariantFormDialog({ open, variant, meta, canEditSku, onClose, onSaved }
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          <Field label="Cost price ₹" htmlFor="v-cost"><Input id="v-cost" required type="number" min="0" step="0.01" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} /></Field>
-          <Field label="Selling price ₹" htmlFor="v-sell"><Input id="v-sell" required type="number" min="0" step="0.01" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} /></Field>
-          <Field label="MRP ₹" htmlFor="v-mrp"><Input id="v-mrp" required type="number" min="0" step="0.01" value={mrp} onChange={(e) => setMrp(e.target.value)} /></Field>
-          <Field label="Reorder level" htmlFor="v-reorder"><Input id="v-reorder" type="number" min="0" step="1" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} /></Field>
-          {!isEdit ? <Field label="Opening stock" htmlFor="v-opening" hint="Starting units for this SKU. Recorded as an OPENING movement."><Input id="v-opening" type="number" min="0" step="1" value={openingStock} onChange={(e) => setOpeningStock(e.target.value)} /></Field> : null}
-          <Field label="Weight (grams)" htmlFor="v-weight"><Input id="v-weight" type="number" min="0" step="1" value={weightGrams} onChange={(e) => setWeightGrams(e.target.value)} placeholder={product ? 'Optional' : ''} /></Field>
+          <Field label="Cost price ₹" htmlFor="v-cost" error={fieldErrors.costPrice}><Input id="v-cost" required type="number" min="0" step="0.01" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} /></Field>
+          <Field label="Selling price ₹" htmlFor="v-sell" error={fieldErrors.sellingPrice}><Input id="v-sell" required type="number" min="0" step="0.01" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} /></Field>
+          <Field label="MRP ₹" htmlFor="v-mrp" error={fieldErrors.mrp}><Input id="v-mrp" required type="number" min="0" step="0.01" value={mrp} onChange={(e) => setMrp(e.target.value)} /></Field>
+          <Field label="Reorder level" htmlFor="v-reorder" error={fieldErrors.reorderLevel}><Input id="v-reorder" type="number" min="0" step="1" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} /></Field>
+          {!isEdit ? <Field label="Opening stock" htmlFor="v-opening" error={fieldErrors.openingStock} hint="Starting units for this SKU. Recorded as an OPENING movement."><Input id="v-opening" type="number" min="0" step="1" value={openingStock} onChange={(e) => setOpeningStock(e.target.value)} /></Field> : null}
+          <Field label="Weight (grams)" htmlFor="v-weight" error={fieldErrors.weightGrams}><Input id="v-weight" type="number" min="0" step="1" value={weightGrams} onChange={(e) => setWeightGrams(e.target.value)} placeholder={product ? 'Optional' : ''} /></Field>
           <Field label="Warehouse location" htmlFor="v-location"><Select id="v-location" value={locationId} onChange={(e) => setLocationId(e.target.value)}><option value="">Not assigned</option>{meta.locations.map((l) => <option key={l.id} value={l.id}>{formatLocation(l)}</option>)}</Select></Field>
-          <Field label="GTIN for EAN-13 (optional)" htmlFor="v-gtin" hint="Only a legitimately allocated 13-digit GTIN."><Input id="v-gtin" value={gtin} onChange={(e) => setGtin(e.target.value.replace(/\D/g, '').slice(0, 13))} placeholder="13 digits" className="font-mono" /></Field>
+          <Field label="GTIN for EAN-13 (optional)" htmlFor="v-gtin" error={fieldErrors.gtin} hint="Only a legitimately allocated 13-digit GTIN."><Input id="v-gtin" value={gtin} onChange={(e) => setGtin(e.target.value.replace(/\D/g, '').slice(0, 13))} placeholder="13 digits" className="font-mono" /></Field>
           <Field label="Variant image URL (optional)" htmlFor="v-image"><Input id="v-image" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" /></Field>
         </div>
         {isEdit ? <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> SKU is active (available for new orders)</label> : null}
-        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={saving}>{isEdit ? 'Save changes' : 'Create variant'}</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button><Button type="submit" loading={saving} disabled={saving}>{isEdit ? 'Save changes' : 'Create variant'}</Button></div>
       </form>
     </Dialog>
   );

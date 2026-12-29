@@ -6,7 +6,7 @@ import { requireApiUser } from '@/lib/auth';
 import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { createOrder, orderInclude } from '@/lib/orders';
 import { serialize } from '@/lib/utils';
-import { isValidPhone, PHONE_ERROR } from '@/lib/validation';
+import { EMAIL_ERROR, INDIAN_MOBILE_ERROR, isValidEmail, isValidIndianMobile } from '@/lib/validation';
 import { auditSafe } from '@/lib/audit';
 
 const orderSchema = z.object({
@@ -17,23 +17,25 @@ const orderSchema = z.object({
   paymentStatus: z.enum(['PENDING', 'PAID', 'COD', 'FAILED', 'REFUNDED']).optional(),
   paymentMethod: z.string().trim().max(50).nullable().optional(),
   customer: z.object({
-    name: z.string().trim().min(2).max(120),
-    phone: z.string().trim().max(25, 'Phone number is too long.').refine((v) => isValidPhone(v), { message: PHONE_ERROR }),
-    email: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
-    addressLine1: z.string().trim().min(3).max(200),
+    name: z.string().trim().min(2, 'Customer name is required.').max(120, 'Customer name is too long.'),
+    phone: z.string().trim().min(1, 'Mobile number is required.').max(25, 'Phone number is too long.').refine(isValidIndianMobile, { message: INDIAN_MOBILE_ERROR }),
+    email: z.string().trim().max(200, 'Email address is too long.').nullable().optional()
+      .refine((v) => !v || isValidEmail(v), { message: EMAIL_ERROR }),
+    addressLine1: z.string().trim().min(3, 'Shipping address is required.').max(200),
     addressLine2: z.string().trim().max(200).nullable().optional(),
-    city: z.string().trim().min(2).max(80),
-    state: z.string().trim().min(2).max(80),
-    pincode: z.string().trim().regex(/^\d{6}$/, 'Pincode must be 6 digits.'),
+    city: z.string().trim().min(2, 'Shipping city is required.').max(80),
+    state: z.string().trim().min(2, 'Shipping state is required.').max(80),
+    pincode: z.string().trim().regex(/^\d{6}$/, 'PIN code must be exactly 6 digits.'),
   }),
   items: z.array(z.object({
     variantId: z.string().optional(),
     sku: z.string().trim().optional(),
-    quantity: z.number().int().min(1).max(10_000),
-    unitPrice: z.number().finite().min(0).max(10_000_000).optional(),
+    quantity: z.number().int('Quantity must be a whole number.').min(1, 'Quantity must be at least 1.').max(10_000),
+    unitPrice: z.number({ invalid_type_error: 'Enter a valid price.' }).finite('Enter a valid price.').min(0, 'Price cannot be negative.').max(10_000_000).optional(),
   }).refine((i) => Boolean(i.variantId || i.sku), { message: 'Each item needs a SKU.' })).min(1).max(100),
   shippingCharges: z.number().finite().min(0).max(1_000_000).optional(),
   discount: z.number().finite().min(0).max(1_000_000).optional(),
+  discountOverride: z.boolean().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
 });
 
@@ -88,6 +90,7 @@ export async function POST(request: Request) {
     const order = await createOrder({
       ...raw,
       customer: { ...raw.customer, email: raw.customer.email || null },
+      allowDiscountOverride: Boolean(raw.discountOverride) && user.role === 'ADMIN',
       createdById: user.id,
     });
     await auditSafe({

@@ -12,7 +12,8 @@ import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader, Spinner } from '@/components/ui/feedback';
 import { FilterBar, SearchInput } from '@/components/ui/filters';
 import { useToast } from '@/components/ui/toast';
-import { apiFetch } from '@/lib/client';
+import { apiFetch, ClientApiError } from '@/lib/client';
+import { EMAIL_ERROR, INDIAN_MOBILE_ERROR, isValidEmail, isValidIndianMobile, isValidPinCode } from '@/lib/validation';
 import { ProductQuickView } from '@/components/product-quick-view';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
@@ -450,6 +451,7 @@ function NewOrderDialog({ channels, canReserve, onClose, onCreated }: { channels
   const [discount, setDiscount] = React.useState('0');
   const [notes, setNotes] = React.useState('');
   const [error, setError] = React.useState('');
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
   const [reserveNow, setReserveNow] = React.useState(canReserve);
   const [knownVariants, setKnownVariants] = React.useState<Record<string, VariantOpt>>({});
@@ -501,8 +503,13 @@ function NewOrderDialog({ channels, canReserve, onClose, onCreated }: { channels
     };
   }, [skuQuery]);
 
-  const subtotal = lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0);
-  const total = subtotal + (Number(shipping) || 0) - (Number(discount) || 0);
+  // Same rounding as the server: round each line to 2 decimals, then sum.
+  const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const subtotal = round2(lines.reduce((s, l) => s + round2((Number(l.quantity) || 0) * (Number(l.unitPrice) || 0)), 0));
+  const shippingValue = round2(Number(shipping) || 0);
+  const discountValue = round2(Number(discount) || 0);
+  const total = round2(subtotal + shippingValue - discountValue);
+  const discountTooHigh = discountValue > subtotal + 0.0001;
 
   function updateLine(key: number, patch: Partial<OrderLine>) {
     setLines((prev) => prev.map((l) => {
@@ -525,13 +532,62 @@ function NewOrderDialog({ channels, canReserve, onClose, onCreated }: { channels
     }
   }
 
+  function validateNewOrder(items: { sku: string; quantity: number; unitPrice: number }[]): Record<string, string> {
+    const errs: Record<string, string> = {};
+    if (customer.name.trim().length < 2) errs.name = 'Customer name is required.';
+    if (!customer.phone.trim()) errs.phone = 'Mobile number is required.';
+    else if (!isValidIndianMobile(customer.phone)) errs.phone = INDIAN_MOBILE_ERROR;
+    if (customer.email.trim() && !isValidEmail(customer.email)) errs.email = EMAIL_ERROR;
+    if (customer.addressLine1.trim().length < 3) errs.addressLine1 = 'Shipping address is required.';
+    if (customer.city.trim().length < 2) errs.city = 'City is required.';
+    if (customer.state.trim().length < 2) errs.state = 'State is required.';
+    if (!isValidPinCode(customer.pincode)) errs.pincode = 'PIN code must be exactly 6 digits.';
+    items.forEach((item, idx) => {
+      if (!item.sku) errs[`line-${idx}-sku`] = 'Enter a SKU.';
+      if (!Number.isInteger(item.quantity) || item.quantity < 1) errs[`line-${idx}-qty`] = 'Quantity must be a whole number of at least 1.';
+      if (!Number.isFinite(item.unitPrice) || item.unitPrice < 0) errs[`line-${idx}-price`] = 'Enter a valid price (zero or more).';
+    });
+    if (!Number.isFinite(Number(shipping)) || Number(shipping) < 0) errs.shipping = 'Shipping charges must be zero or more.';
+    if (!Number.isFinite(Number(discount)) || Number(discount) < 0) errs.discount = 'Discount must be zero or more.';
+    else if (discountTooHigh) errs.discount = `Discount cannot be more than the eligible subtotal (${formatCurrency(subtotal)}).`;
+    else if (total < 0) errs.discount = 'Discount cannot make the total negative.';
+    return errs;
+  }
+
+  function mapServerDetails(details: unknown): Record<string, string> {
+    const mapped: Record<string, string> = {};
+    if (!Array.isArray(details)) return mapped;
+    for (const entry of details) {
+      if (!entry || typeof entry !== 'object') continue;
+      const { path, message } = entry as { path?: unknown; message?: unknown };
+      if (typeof path !== 'string' || typeof message !== 'string') continue;
+      const parts = path.split('.');
+      let key = path;
+      if (parts[0] === 'customer' && parts[1]) key = parts[1];
+      else if (parts[0] === 'shippingCharges') key = 'shipping';
+      else if (parts[0] === 'items' && parts[1] !== undefined && parts[2]) {
+        const idx = Number(parts[1]);
+        const field = parts[2] === 'quantity' ? 'qty' : parts[2] === 'unitPrice' ? 'price' : 'sku';
+        key = `line-${idx}-${field}`;
+      }
+      if (!mapped[key]) mapped[key] = message;
+    }
+    return mapped;
+  }
+
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setError('');
+    e.preventDefault();
+    if (busy) return;
+    setError('');
     if (channel?.requiresExternalId && !externalOrderId.trim()) { setError(`${channel.name} orders need an external marketplace order ID.`); return; }
     const items = lines.map((l) => ({ sku: l.sku.trim().toUpperCase(), quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) }));
-    if (lines.some((l) => !l.sku.trim())) { setError('Enter a SKU on every item line.'); return; }
-    if (items.some((i) => !i.sku || !Number.isInteger(i.quantity) || i.quantity < 1)) { setError('Each item needs a SKU and a whole-number quantity of at least 1.'); return; }
-    if (items.some((i) => !Number.isFinite(i.unitPrice) || i.unitPrice < 0)) { setError('Item prices must be zero or more.'); return; }
+    const errs = validateNewOrder(items);
+    if (Object.keys(errs).length) {
+      setFieldErrors(errs);
+      setError('Check the highlighted fields and try again.');
+      return;
+    }
+    setFieldErrors({});
     setBusy(true);
     try {
       // Typed or scanned SKUs that were never suggested are verified on the server before submit.
@@ -571,12 +627,15 @@ function NewOrderDialog({ channels, canReserve, onClose, onCreated }: { channels
         }
       }
       onCreated(message);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create order.'); } finally { setBusy(false); }
+    } catch (err) {
+      if (err instanceof ClientApiError) setFieldErrors(mapServerDetails(err.details));
+      setError(err instanceof Error ? err.message : 'Could not create order.');
+    } finally { setBusy(false); }
   }
 
   return (
     <Dialog open onClose={onClose} title="New order" description="Manual order entry for the website or a marketplace. Save time with Reserve stock right after creating, or reserve it later from the Orders list." size="xl">
-      <form onSubmit={submit} className="space-y-5">
+      <form onSubmit={submit} className="space-y-5" noValidate>
         {error ? <Alert variant="error">{error}</Alert> : null}
         <div className="grid gap-4 sm:grid-cols-4">
           <Field label="Sales channel" htmlFor="no-channel"><Select id="no-channel" value={channelCode} onChange={(e) => setChannelCode(e.target.value)}>{channels.map((c) => <option key={c.id} value={c.code}>{c.name}</option>)}</Select></Field>
@@ -589,14 +648,14 @@ function NewOrderDialog({ channels, canReserve, onClose, onCreated }: { channels
         <fieldset>
           <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">Customer &amp; shipping address</legend>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Full name" htmlFor="c-name"><Input id="c-name" required value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} /></Field>
-            <Field label="Phone" htmlFor="c-phone"><Input id="c-phone" required value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} placeholder="10-digit mobile" /></Field>
-            <Field label="Email (optional)" htmlFor="c-email"><Input id="c-email" type="email" value={customer.email} onChange={(e) => setCustomer({ ...customer, email: e.target.value })} /></Field>
-            <Field label="Address line 1" htmlFor="c-addr1" className="sm:col-span-2"><Input id="c-addr1" required value={customer.addressLine1} onChange={(e) => setCustomer({ ...customer, addressLine1: e.target.value })} /></Field>
+            <Field label="Full name" htmlFor="c-name" error={fieldErrors.name}><Input id="c-name" required value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} /></Field>
+            <Field label="Phone" htmlFor="c-phone" error={fieldErrors.phone}><Input id="c-phone" required value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} placeholder="10-digit mobile, e.g. 9876543210" /></Field>
+            <Field label="Email (optional)" htmlFor="c-email" error={fieldErrors.email}><Input id="c-email" type="email" value={customer.email} onChange={(e) => setCustomer({ ...customer, email: e.target.value })} /></Field>
+            <Field label="Address line 1" htmlFor="c-addr1" className="sm:col-span-2" error={fieldErrors.addressLine1}><Input id="c-addr1" required value={customer.addressLine1} onChange={(e) => setCustomer({ ...customer, addressLine1: e.target.value })} /></Field>
             <Field label="Address line 2 (optional)" htmlFor="c-addr2"><Input id="c-addr2" value={customer.addressLine2} onChange={(e) => setCustomer({ ...customer, addressLine2: e.target.value })} /></Field>
-            <Field label="City" htmlFor="c-city"><Input id="c-city" required value={customer.city} onChange={(e) => setCustomer({ ...customer, city: e.target.value })} /></Field>
-            <Field label="State" htmlFor="c-state"><Input id="c-state" required value={customer.state} onChange={(e) => setCustomer({ ...customer, state: e.target.value })} /></Field>
-            <Field label="Pincode" htmlFor="c-pin"><Input id="c-pin" required inputMode="numeric" maxLength={6} value={customer.pincode} onChange={(e) => setCustomer({ ...customer, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="452001" /></Field>
+            <Field label="City" htmlFor="c-city" error={fieldErrors.city}><Input id="c-city" required value={customer.city} onChange={(e) => setCustomer({ ...customer, city: e.target.value })} /></Field>
+            <Field label="State" htmlFor="c-state" error={fieldErrors.state}><Input id="c-state" required value={customer.state} onChange={(e) => setCustomer({ ...customer, state: e.target.value })} /></Field>
+            <Field label="Pincode" htmlFor="c-pin" error={fieldErrors.pincode}><Input id="c-pin" required inputMode="numeric" maxLength={6} value={customer.pincode} onChange={(e) => setCustomer({ ...customer, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="452001" /></Field>
           </div>
         </fieldset>
 
@@ -608,9 +667,9 @@ function NewOrderDialog({ channels, canReserve, onClose, onCreated }: { channels
               const known = variantBySku.get(l.sku.trim().toUpperCase());
               return (
                 <div key={l.key} className="grid gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/50 p-3 sm:grid-cols-[minmax(0,1fr)_92px_130px_auto] sm:items-end">
-                  <Field label={`SKU (line ${idx + 1})`} htmlFor={`ol-sku-${l.key}`}><Input id={`ol-sku-${l.key}`} list="order-sku-options" required value={l.sku} onChange={(e) => { const sku = e.target.value.toUpperCase(); setSkuQuery(sku); updateLine(l.key, { sku }); }} onFocus={() => setSkuQuery(l.sku)} placeholder="Type SKU, barcode or product name" className="font-mono text-xs font-semibold" autoComplete="off" /></Field>
-                  <Field label="Quantity" htmlFor={`ol-qty-${l.key}`}><Input id={`ol-qty-${l.key}`} type="number" min={1} step={1} required value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} /></Field>
-                  <Field label="Unit price ₹" htmlFor={`ol-price-${l.key}`}><Input id={`ol-price-${l.key}`} type="number" min={0} step="0.01" required value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} /></Field>
+                  <Field label={`SKU (line ${idx + 1})`} htmlFor={`ol-sku-${l.key}`} error={fieldErrors[`line-${idx}-sku`]}><Input id={`ol-sku-${l.key}`} list="order-sku-options" required value={l.sku} onChange={(e) => { const sku = e.target.value.toUpperCase(); setSkuQuery(sku); updateLine(l.key, { sku }); }} onFocus={() => setSkuQuery(l.sku)} placeholder="Type SKU, barcode or product name" className="font-mono text-xs font-semibold" autoComplete="off" /></Field>
+                  <Field label="Quantity" htmlFor={`ol-qty-${l.key}`} error={fieldErrors[`line-${idx}-qty`]}><Input id={`ol-qty-${l.key}`} type="number" min={1} step={1} required value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} /></Field>
+                  <Field label="Unit price ₹" htmlFor={`ol-price-${l.key}`} error={fieldErrors[`line-${idx}-price`]}><Input id={`ol-price-${l.key}`} type="number" min={0} step="0.01" required value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} /></Field>
                   <Button type="button" size="icon" variant="ghost" onClick={() => setLines((prev) => prev.length === 1 ? [newOrderLine()] : prev.filter((x) => x.key !== l.key))} aria-label="Remove item"><Ban className="text-red-600" /></Button>
                   {l.sku.trim() ? <p className="text-xs text-neutral-500 sm:col-span-4">{known ? `${known.label} · ${known.available} available · selling price ${formatCurrency(known.sellingPrice)}` : skuLoading ? 'Searching SKUs…' : 'SKU is not an active variant.'}</p> : null}
                 </div>
@@ -620,16 +679,16 @@ function NewOrderDialog({ channels, canReserve, onClose, onCreated }: { channels
         </div>
 
         <div className="grid gap-4 sm:grid-cols-4">
-          <Field label="Shipping charges ₹" htmlFor="no-ship"><Input id="no-ship" type="number" min={0} step="0.01" value={shipping} onChange={(e) => setShipping(e.target.value)} /></Field>
-          <Field label="Discount ₹" htmlFor="no-disc"><Input id="no-disc" type="number" min={0} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
+          <Field label="Shipping charges ₹" htmlFor="no-ship" error={fieldErrors.shipping}><Input id="no-ship" type="number" min={0} step="0.01" value={shipping} onChange={(e) => setShipping(e.target.value)} /></Field>
+          <Field label="Discount ₹" htmlFor="no-disc" error={fieldErrors.discount} hint={`Maximum ${formatCurrency(Math.max(0, subtotal))} (eligible subtotal).`}><Input id="no-disc" type="number" min={0} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
           <Field label="Notes (optional)" htmlFor="no-notes" className="sm:col-span-2"><Input id="no-notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         </div>
         <div className="flex flex-col gap-2 rounded-xl bg-neutral-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm text-neutral-600">Subtotal {formatCurrency(subtotal)} · Total <strong className="text-ink">{formatCurrency(Math.max(0, total))}</strong></p>
+            <p className="text-sm text-neutral-600">Subtotal {formatCurrency(subtotal)} · Shipping {formatCurrency(shippingValue)} · Discount {formatCurrency(discountValue)} · Total <strong className={discountTooHigh || total < 0 ? 'text-red-600' : 'text-ink'}>{formatCurrency(Math.max(0, total))}</strong></p>
             {canReserve ? <label className="mt-1.5 flex items-center gap-2 text-sm text-neutral-700"><Checkbox checked={reserveNow} onChange={(e) => setReserveNow(e.target.checked)} /> Reserve stock right after creating</label> : null}
           </div>
-          <div className="flex gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}><Plus /> Create order</Button></div>
+          <div className="flex gap-2"><Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" loading={busy} disabled={busy}><Plus /> Create order</Button></div>
         </div>
       </form>
     </Dialog>

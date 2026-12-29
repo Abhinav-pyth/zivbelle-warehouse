@@ -8,6 +8,7 @@ import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
 import { variantInclude } from '@/lib/products';
 import { COST_COMPONENTS, landedCost, readCostBreakdown } from '@/lib/cost-breakdown';
+import { assertProductCompliance } from '@/lib/product-compliance';
 
 const money = z.number().finite().min(0).max(10_000_000);
 const updateSchema = z.object({
@@ -21,8 +22,8 @@ const updateSchema = z.object({
   costPrice: money.optional(),
   sellingPrice: money.optional(),
   mrp: money.optional(),
-  hsnCode: z.string().trim().regex(/^\d{4,8}$/).optional(),
-  gstRate: z.number().finite().min(0).max(28).optional(),
+  hsnCode: z.string().trim().min(1, 'HSN code is required.').max(8, 'HSN code is too long.').optional(),
+  gstRate: z.number().finite().min(0, 'GST rate cannot be negative.').max(28, 'GST rate cannot be more than 28 percent.').optional(),
   isActive: z.boolean().optional(),
   transportCost: money.optional(),
   transferCost: money.optional(),
@@ -69,6 +70,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       const manufacturer = await prisma.manufacturer.findFirst({ where: { id: body.manufacturerId, deletedAt: null } });
       if (!manufacturer) throw new ApiError(422, 'Select a valid manufacturer.', 'INVALID_MANUFACTURER');
     }
+    // Check only the fields in this request. Existing values are never changed silently.
+    assertProductCompliance({
+      ...(body.hsnCode !== undefined ? { hsnCode: body.hsnCode } : {}),
+      ...(body.gstRate !== undefined ? { gstRate: body.gstRate } : {}),
+      ...(body.mrp !== undefined || body.sellingPrice !== undefined
+        ? { mrp: body.mrp ?? Number(product.mrp), sellingPrice: body.sellingPrice ?? Number(product.sellingPrice) }
+        : {}),
+    });
     const data: Prisma.ProductUncheckedUpdateInput = {};
     if (body.name !== undefined) data.name = body.name;
     if (body.designCode !== undefined) data.designCode = body.designCode.toUpperCase();

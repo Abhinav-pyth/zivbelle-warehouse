@@ -6,6 +6,7 @@ import { requireApiUser } from '@/lib/auth';
 import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { createProduct } from '@/lib/products';
+import { assertProductCompliance } from '@/lib/product-compliance';
 import { auditSafe } from '@/lib/audit';
 
 const money = z.number().finite().min(0).max(10_000_000);
@@ -20,7 +21,8 @@ const variantSchema = z.object({
   imageUrl: z.string().trim().max(1000).nullable().optional(),
   reorderLevel: z.number().int().min(0).max(100_000).optional(),
   locationId: z.string().nullable().optional(),
-  openingStock: z.number().int().min(0).max(1_000_000).optional(),
+  openingStock: z.number().int('Opening stock must be a whole number.').min(0, 'Opening stock cannot be negative.').max(1_000_000).optional(),
+  gtin: z.string().trim().max(14).nullable().optional(),
 });
 
 const createSchema = z.object({
@@ -34,8 +36,8 @@ const createSchema = z.object({
   costPrice: money,
   sellingPrice: money,
   mrp: money,
-  hsnCode: z.string().trim().regex(/^\d{4,8}$/, 'HSN code must be 4 to 8 digits.'),
-  gstRate: z.number().finite().min(0).max(28),
+  hsnCode: z.string().trim().min(1, 'HSN code is required.').max(8, 'HSN code is too long.'),
+  gstRate: z.number().finite().min(0, 'GST rate cannot be negative.').max(28, 'GST rate cannot be more than 28 percent.'),
   isActive: z.boolean().optional(),
   transportCost: money.optional(),
   transferCost: money.optional(),
@@ -107,6 +109,12 @@ export async function POST(request: Request) {
   try {
     const user = await requireApiUser(request, { permission: 'products.write' });
     const body = createSchema.parse(await readJson(request));
+    assertProductCompliance({
+      hsnCode: body.hsnCode,
+      gstRate: body.gstRate,
+      mrp: body.mrp,
+      sellingPrice: body.sellingPrice,
+    });
     const product = await createProduct(body, user);
     await auditSafe({
       userId: user.id,

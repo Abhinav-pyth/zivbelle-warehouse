@@ -5,15 +5,27 @@ import { prisma } from './db';
 import { ApiError } from './http';
 import { auditSafe } from './audit';
 import type { SessionUser } from './auth';
-import { isValidPhone, PHONE_ERROR } from './validation';
+import { EMAIL_ERROR, isValidEmail, isValidPhone, normalizeIndianPhone, PHONE_ERROR } from './validation';
 
 export const CONTACT_CATEGORIES = ['COURIER', 'SUPPLIER', 'BANK', 'OFFICE', 'STAFF', 'OTHER'] as const;
 export type ContactCategory = (typeof CONTACT_CATEGORIES)[number];
 
 const WRITE_ROLES: RoleCode[] = ['ADMIN', 'WAREHOUSE_MANAGER'];
 
-const phoneSchema = z.string().trim().min(6, 'Enter a phone number.').max(25, 'Phone number is too long.')
-  .refine(isValidPhone, PHONE_ERROR);
+const phoneSchema = z.string().trim().min(1, 'Phone number is required.').max(25, 'Phone number is too long.')
+  .refine(isValidPhone, PHONE_ERROR)
+  .transform((v) => normalizeIndianPhone(v));
+
+const optionalPhoneSchema = z.string().trim().max(25, 'Phone number is too long.')
+  .refine((v) => v === '' || isValidPhone(v), { message: PHONE_ERROR })
+  .transform((v) => (v === '' ? '' : normalizeIndianPhone(v)))
+  .nullable()
+  .optional();
+
+const optionalEmailSchema = z.string().trim().max(200, 'Email address is too long.')
+  .refine((v) => v === '' || isValidEmail(v), { message: EMAIL_ERROR })
+  .nullable()
+  .optional();
 
 const contactSchema = z.object({
   name: z.string().trim().min(2, 'Name is too short.').max(120),
@@ -21,8 +33,8 @@ const contactSchema = z.object({
   role: z.string().trim().max(100).nullable().optional(),
   company: z.string().trim().max(150).nullable().optional(),
   phone: phoneSchema,
-  altPhone: phoneSchema.nullable().optional().or(z.literal('')),
-  email: z.string().trim().email('Enter a valid email address.').max(200).nullable().optional().or(z.literal('')),
+  altPhone: optionalPhoneSchema,
+  email: optionalEmailSchema,
   notes: z.string().trim().max(500).nullable().optional(),
   isActive: z.boolean().optional(),
 });

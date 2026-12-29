@@ -5,6 +5,7 @@ import { requireApiUser } from '@/lib/auth';
 import { ApiError, jsonError, readJson } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { updateVariant, variantInclude } from '@/lib/products';
+import { assertProductCompliance } from '@/lib/product-compliance';
 import { variantPublic } from '@/lib/variant-lookup';
 import { auditSafe } from '@/lib/audit';
 
@@ -19,7 +20,7 @@ const updateSchema = z.object({
   imageUrl: z.string().trim().max(1000).nullable().optional(),
   reorderLevel: z.number().int().min(0).max(100_000).optional(),
   locationId: z.string().nullable().optional(),
-  gtin: z.string().trim().regex(/^\d{13}$/, 'GTIN must be 13 digits.').nullable().optional().or(z.literal('')),
+  gtin: z.string().trim().max(14, 'GTIN is too long.').nullable().optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -40,6 +41,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const user = await requireApiUser(request, { permission: 'variants.write' });
     const { id } = await params;
     const body = updateSchema.parse(await readJson(request));
+    if (body.gtin !== undefined) assertProductCompliance({ gtin: body.gtin });
     await updateVariant(id, { ...body, gtin: body.gtin === '' ? null : body.gtin }, user);
     const variant = await prisma.productVariant.findUniqueOrThrow({ where: { id }, include: variantInclude });
     await auditSafe({ userId: user.id, action: 'VARIANT_UPDATED', entityType: 'VARIANT', entityId: id, details: { fields: Object.keys(body), sku: body.sku } });

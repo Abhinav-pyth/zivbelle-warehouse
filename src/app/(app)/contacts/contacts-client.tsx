@@ -10,7 +10,8 @@ import { Dialog } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/feedback';
 import { useToast } from '@/components/ui/toast';
-import { apiFetch } from '@/lib/client';
+import { apiFetch, ClientApiError } from '@/lib/client';
+import { EMAIL_ERROR, fieldErrorMap, isValidEmail, isValidPhone, PHONE_ERROR } from '@/lib/validation';
 import { cn } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 
@@ -228,17 +229,36 @@ function ContactFormDialog({ contact, onClose, onSaved }: { contact: ContactRow 
     isActive: contact?.isActive ?? true,
   });
   const [error, setError] = React.useState('');
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
   const set = (k: keyof typeof form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
+  function validate(): Record<string, string> {
+    const errs: Record<string, string> = {};
+    if (form.name.trim().length < 2) errs.name = 'Name is too short.';
+    if (!form.phone.trim()) errs.phone = 'Phone number is required.';
+    else if (!isValidPhone(form.phone)) errs.phone = PHONE_ERROR;
+    if (form.altPhone.trim() && !isValidPhone(form.altPhone)) errs.altPhone = PHONE_ERROR;
+    if (form.email.trim() && !isValidEmail(form.email)) errs.email = EMAIL_ERROR;
+    return errs;
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError('');
+    const errs = validate();
+    if (Object.keys(errs).length) {
+      setFieldErrors(errs);
+      setError('Check the highlighted fields and try again.');
+      return;
+    }
+    setFieldErrors({});
     setBusy(true);
     try {
       const payload = {
-        name: form.name, category: form.category, role: form.role || null, company: form.company || null,
-        phone: form.phone, altPhone: form.altPhone || null, email: form.email || null, notes: form.notes || null, isActive: form.isActive,
+        name: form.name.trim(), category: form.category, role: form.role || null, company: form.company || null,
+        phone: form.phone.trim(), altPhone: form.altPhone.trim() || null, email: form.email.trim() || null, notes: form.notes || null, isActive: form.isActive,
       };
       if (isEdit) {
         await apiFetch(`/api/contacts/${contact!.id}`, { method: 'PUT', json: payload });
@@ -248,28 +268,31 @@ function ContactFormDialog({ contact, onClose, onSaved }: { contact: ContactRow 
         onSaved('Contact added.');
       }
     } catch (err) {
+      if (err instanceof ClientApiError) setFieldErrors(fieldErrorMap(err.details));
       setError(err instanceof Error ? err.message : 'Could not save contact.');
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <Dialog open onClose={onClose} title={isEdit ? 'Edit contact' : 'Add important contact'} description="These numbers show on the Important Contacts page for all signed-in users." size="md">
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="space-y-4" noValidate>
         {error ? <Alert variant="error">{error}</Alert> : null}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name" htmlFor="ct-name"><Input id="ct-name" required minLength={2} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Ramesh Courier Desk" /></Field>
+          <Field label="Name" htmlFor="ct-name" error={fieldErrors.name}><Input id="ct-name" required minLength={2} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Ramesh Courier Desk" /></Field>
           <Field label="Category" htmlFor="ct-cat"><Select id="ct-cat" value={form.category} onChange={(e) => set('category', e.target.value)}>{CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</Select></Field>
           <Field label="Role or relation" htmlFor="ct-role" hint="For example: Bank manager, Delivery boy, Accountant."><Input id="ct-role" maxLength={100} value={form.role} onChange={(e) => set('role', e.target.value)} /></Field>
           <Field label="Company" htmlFor="ct-company"><Input id="ct-company" maxLength={150} value={form.company} onChange={(e) => set('company', e.target.value)} /></Field>
-          <Field label="Phone number" htmlFor="ct-phone"><Input id="ct-phone" required maxLength={25} value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+91 98765 43210" /></Field>
-          <Field label="Alternate phone" htmlFor="ct-alt" hint="Optional."><Input id="ct-alt" maxLength={25} value={form.altPhone} onChange={(e) => set('altPhone', e.target.value)} /></Field>
-          <Field label="Email" htmlFor="ct-email" className="sm:col-span-2"><Input id="ct-email" type="email" maxLength={200} value={form.email} onChange={(e) => set('email', e.target.value)} /></Field>
+          <Field label="Phone number" htmlFor="ct-phone" error={fieldErrors.phone}><Input id="ct-phone" required maxLength={25} value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+91 98765 43210" /></Field>
+          <Field label="Alternate phone" htmlFor="ct-alt" error={fieldErrors.altPhone} hint="Optional."><Input id="ct-alt" maxLength={25} value={form.altPhone} onChange={(e) => set('altPhone', e.target.value)} /></Field>
+          <Field label="Email" htmlFor="ct-email" className="sm:col-span-2" error={fieldErrors.email}><Input id="ct-email" type="email" maxLength={200} value={form.email} onChange={(e) => set('email', e.target.value)} /></Field>
           <Field label="Notes" htmlFor="ct-notes" className="sm:col-span-2"><Textarea id="ct-notes" rows={2} maxLength={500} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Pickup timing, extension number, area covered, etc." /></Field>
         </div>
         {isEdit ? <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} /> Show this contact as active</label> : null}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={busy}>{isEdit ? 'Save changes' : 'Add contact'}</Button>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" loading={busy} disabled={busy}>{isEdit ? 'Save changes' : 'Add contact'}</Button>
         </div>
       </form>
     </Dialog>

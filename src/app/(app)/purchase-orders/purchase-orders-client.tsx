@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { ClipboardList, FileDown, Pencil, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { ClipboardList, FileDown, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -166,7 +167,25 @@ export function PurchaseOrdersClient({ initial, suppliers, canManage, canApprove
       <PageHeader title="Purchase Orders" description="Approve, edit, cancel and receive draft purchase orders created by the reorder planner." />
 
       {initial.length === 0 ? (
-        <EmptyState icon={ClipboardList} title="No purchase orders" description="Create draft purchase orders from the Smart Reorder Planner." />
+        <Card>
+          <EmptyState
+            icon={ClipboardList}
+            title="No purchase orders yet"
+            description="Start in the Smart Reorder Planner. Select the low-stock items you need, then create draft purchase orders grouped by supplier. Drafts can be edited, approved and received here."
+            action={
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {canManage ? (
+                  <Link href="/reorder-planner" className="inline-flex">
+                    <Button><Plus /> Create draft purchase order</Button>
+                  </Link>
+                ) : null}
+                <Link href="/reorder-planner" className="inline-flex">
+                  <Button variant={canManage ? 'secondary' : 'default'}><Sparkles /> Open Smart Reorder Planner</Button>
+                </Link>
+              </div>
+            }
+          />
+        </Card>
       ) : (
         <div className="space-y-4">
           {initial.map((po) => {

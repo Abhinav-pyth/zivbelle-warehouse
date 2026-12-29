@@ -14,6 +14,7 @@ const schema = z.object({
     quantity: z.number().int().min(1).max(1000),
   })).min(1).max(500),
   dpi: z.union([z.literal(203), z.literal(300)]).optional(),
+  orientation: z.enum(['landscape', 'portrait']).optional(),
 });
 
 /** Printable 50 mm x 25 mm CODE128 product labels as a PDF, one page per label. */
@@ -39,11 +40,13 @@ export async function POST(request: Request) {
         labels.push({ productName: v.product.name, colour: v.colour.name, size: v.size.label, sku: v.sku, mrp: Number(v.mrp ?? v.product.mrp) });
       }
     }
-    const pdf = await generateProductLabelsPdf(labels, { dpi: body.dpi });
+    const orientation = body.orientation === 'portrait' ? 'portrait' : 'landscape';
+    const pdf = await generateProductLabelsPdf(labels, { dpi: body.dpi, orientation });
+    const size = orientation === 'portrait' ? '25x50' : '50x25';
     return new Response(Buffer.from(pdf), {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': 'attachment; filename="zivbelle-product-labels-50x25mm.pdf"',
+        'Content-Disposition': `attachment; filename="zivbelle-product-labels-${size}mm-${orientation}.pdf"`,
       },
     });
   } catch (error) {

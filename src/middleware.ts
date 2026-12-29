@@ -22,13 +22,8 @@ export function middleware(request: NextRequest) {
   const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (pathname === '/login') {
-    if (hasSession) {
-      const url = new URL('/dashboard', origin);
-      const response = NextResponse.redirect(url);
-      response.headers.set('x-request-id', requestId);
-      response.headers.set('x-correlation-id', correlationId);
-      return response;
-    }
+    // The login page checks the session itself. Do not redirect on cookie presence only:
+    // an expired or stale cookie would loop between /login and /dashboard.
     const response = NextResponse.next();
     response.headers.set('x-request-id', requestId);
     response.headers.set('x-correlation-id', correlationId);

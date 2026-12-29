@@ -8,7 +8,19 @@ export type Symbology = 'code128' | 'ean13' | 'qrcode';
 
 export const MM_TO_PT = 72 / 25.4;
 export const PRODUCT_LABEL_MM = { width: 50, height: 25 };
+export const PRODUCT_LABEL_PORTRAIT_MM = { width: 25, height: 50 };
 export const SHIPPING_LABEL_MM = { width: 100, height: 150 };
+
+export type LabelOrientation = 'landscape' | 'portrait';
+
+export function isLabelOrientation(value: unknown): value is LabelOrientation {
+  return value === 'landscape' || value === 'portrait';
+}
+
+/** Physical label size in millimetres for the selected orientation. */
+export function productLabelSizeMm(orientation: LabelOrientation = 'landscape') {
+  return orientation === 'portrait' ? PRODUCT_LABEL_PORTRAIT_MM : PRODUCT_LABEL_MM;
+}
 
 export function formatToSymbology(format: BarcodeFormat | string): Symbology {
   const f = format.toUpperCase();
@@ -94,7 +106,7 @@ export interface ProductLabelData {
   size: string;
   sku: string;
   mrp?: number | string | null;
-  labelSize?: '50x25';
+  labelSize?: '50x25' | '25x50';
 }
 
 function formatMrpPdf(value: number) {
@@ -142,9 +154,10 @@ function parseBarcodeSvg(svg: string): BarcodeSvgParts {
 
 export interface ProductLabelPdfOptions {
   dpi?: 203 | 300;
+  orientation?: LabelOrientation;
 }
 
-/** Printable 50 mm x 25 mm product barcode labels, one label per PDF page.
+/** Printable product barcode labels (50 x 25 mm landscape or 25 x 50 mm portrait), one label per PDF page.
  *  Barcode and text are drawn as vector content (no raster images). */
 export async function generateProductLabelsPdf(
   labels: ProductLabelData[],
@@ -152,12 +165,14 @@ export async function generateProductLabelsPdf(
 ): Promise<Uint8Array> {
   if (labels.length === 0) throw new Error('Select at least one label to generate a PDF.');
   const dpi = options.dpi === 300 ? 300 : 203;
+  const orientation: LabelOrientation = options.orientation === 'portrait' ? 'portrait' : 'landscape';
+  const sizeMm = productLabelSizeMm(orientation);
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const w = PRODUCT_LABEL_MM.width * MM_TO_PT;
-  const h = PRODUCT_LABEL_MM.height * MM_TO_PT;
-  const marginX = 2.5 * MM_TO_PT;
+  const w = sizeMm.width * MM_TO_PT;
+  const h = sizeMm.height * MM_TO_PT;
+  const marginX = (orientation === 'portrait' ? 2 : 2.5) * MM_TO_PT;
   const maxWidth = w - marginX * 2;
   // 203 dpi: a 16-char Code 128 needs ~200 modules plus quiet zone, which cannot fit
   // at 0.25 mm/module on a 50 mm label. 0.18 mm is the largest module size that
@@ -208,7 +223,7 @@ export async function generateProductLabelsPdf(
     });
 
     // Barcode vector paths, centered horizontally, placed below the text block.
-    const barcodeTopMm = 14.5;
+    const barcodeTopMm = orientation === 'portrait' ? 16.2 : 14.5;
     const barcodeX = (w - barcodeW) / 2;
     const barcodeYTop = h - barcodeTopMm * mm;
     for (const p of parsed.paths) {

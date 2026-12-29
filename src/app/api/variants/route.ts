@@ -6,13 +6,14 @@ import { requireApiUser } from '@/lib/auth';
 import { jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { createVariant, variantInclude } from '@/lib/products';
+import { assertProductCompliance } from '@/lib/product-compliance';
 import { variantPublic } from '@/lib/variant-lookup';
 import { auditSafe } from '@/lib/audit';
 
 const variantSchema = z.object({
-  productId: z.string().min(1),
-  colourId: z.string().min(1),
-  sizeId: z.string().min(1),
+  productId: z.string().min(1, 'Select a product.'),
+  colourId: z.string().min(1, 'Select a colour.'),
+  sizeId: z.string().min(1, 'Select a size.'),
   sku: z.string().trim().max(50).optional(),
   costPrice: z.number().finite().min(0).optional(),
   sellingPrice: z.number().finite().min(0).optional(),
@@ -22,7 +23,7 @@ const variantSchema = z.object({
   reorderLevel: z.number().int().min(0).max(100_000).optional(),
   locationId: z.string().nullable().optional(),
   openingStock: z.number().int().min(0).max(1_000_000).optional(),
-  gtin: z.string().trim().regex(/^\d{13}$/, 'GTIN must be 13 digits.').nullable().optional().or(z.literal('')),
+  gtin: z.string().trim().max(14, 'GTIN is too long.').nullable().optional(),
 });
 
 export async function GET(request: Request) {
@@ -76,6 +77,7 @@ export async function POST(request: Request) {
   try {
     const user = await requireApiUser(request, { permission: 'variants.write' });
     const body = variantSchema.parse(await readJson(request));
+    assertProductCompliance({ gtin: body.gtin || null });
     const variant = await createVariant({ ...body, gtin: body.gtin || null }, user);
     await auditSafe({
       userId: user.id,

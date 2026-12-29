@@ -229,6 +229,7 @@ export async function syncFlipkartOrders(user: SessionUser, opts: { days?: numbe
         discount: 0,
         notes: `Flipkart order ${order.externalOrderId}${customer.phone ? '' : ' (phone not shared by Flipkart)'}`,
         idempotencyKey: `flipkart:${order.externalOrderId}`,
+        allowMissingPhone: true,
         createdById: user.id,
       });
       createdOrders.push({ orderId: created.id, orderNumber: created.orderNumber, externalOrderId: order.externalOrderId });

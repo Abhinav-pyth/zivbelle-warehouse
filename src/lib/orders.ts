@@ -2,12 +2,12 @@ import { Prisma } from '@prisma/client';
 type OrderStatus = string;
 import { prisma } from './db';
 import { deleteFileAsset } from './file-assets';
-import { normalizePhone } from './customers';
 import { ApiError } from './http';
 import { applyMovement, lockBalance, moveLockedBalance, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
 import { claimScanKey } from './scan-idempotency';
 import type { SessionUser } from './auth';
+import { INDIAN_MOBILE_ERROR, isValidEmail, isValidIndianMobile, isValidPinCode, normalizeIndianPhone } from './validation';
 
 export const ORDER_STATUSES: OrderStatus[] = [
   'NEW', 'CONFIRMED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'SHIPPED', 'DELIVERED', 'CANCELLED',
@@ -71,10 +71,39 @@ export interface CreateOrderInput {
   notes?: string | null;
   idempotencyKey?: string | null;
   createdById?: string | null;
+  /** Marketplace and bulk imports can arrive without a phone number. Manual and website orders require it. */
+  allowMissingPhone?: boolean;
+  /** Only an authorized administrator can discount more than the eligible order subtotal. */
+  allowDiscountOverride?: boolean;
+}
+
+function roundMoney(value: Prisma.Decimal): Prisma.Decimal {
+  return new Prisma.Decimal(value.toFixed(2));
 }
 
 export async function createOrder(input: CreateOrderInput) {
   if (!input.items?.length) throw new ApiError(422, 'An order needs at least one item.', 'EMPTY_ORDER');
+  // Customer and shipping details are checked again on the server, whatever the form sent.
+  const customerName = String(input.customer?.name ?? '').trim();
+  if (customerName.length < 2) throw new ApiError(422, 'Customer name is required.', 'INVALID_CUSTOMER_NAME');
+  const rawPhone = String(input.customer?.phone ?? '').trim();
+  let phone = '';
+  if (rawPhone) {
+    if (!isValidIndianMobile(rawPhone)) throw new ApiError(422, `Customer mobile: ${INDIAN_MOBILE_ERROR}`, 'INVALID_PHONE');
+    phone = normalizeIndianPhone(rawPhone);
+  } else if (!input.allowMissingPhone) {
+    throw new ApiError(422, 'Customer mobile number is required.', 'INVALID_PHONE');
+  }
+  const emailText = String(input.customer?.email ?? '').trim();
+  if (emailText && !isValidEmail(emailText)) throw new ApiError(422, 'Enter a valid customer email address.', 'INVALID_EMAIL');
+  const addressLine1 = String(input.customer?.addressLine1 ?? '').trim();
+  if (addressLine1.length < 3) throw new ApiError(422, 'Shipping address is required.', 'INVALID_ADDRESS');
+  const city = String(input.customer?.city ?? '').trim();
+  if (city.length < 2) throw new ApiError(422, 'Shipping city is required.', 'INVALID_ADDRESS');
+  const state = String(input.customer?.state ?? '').trim();
+  if (state.length < 2) throw new ApiError(422, 'Shipping state is required.', 'INVALID_ADDRESS');
+  const pincode = String(input.customer?.pincode ?? '').trim();
+  if (!isValidPinCode(pincode)) throw new ApiError(422, 'Shipping PIN code must be exactly 6 digits.', 'INVALID_PINCODE');
   if (input.idempotencyKey) {
     const existing = await prisma.order.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
     if (existing) throw new ApiError(409, `Duplicate request: order ${existing.orderNumber} already exists.`, 'DUPLICATE_ORDER', { orderId: existing.id, orderNumber: existing.orderNumber });
@@ -108,6 +137,12 @@ export async function createOrder(input: CreateOrderInput) {
     if (!variant.isActive || variant.deletedAt || !variant.product.isActive || variant.product.deletedAt) {
       throw new ApiError(422, `SKU ${variant.sku} is inactive and cannot be ordered.`, 'VARIANT_INACTIVE');
     }
+    if (item.unitPrice !== undefined && item.unitPrice !== null) {
+      const price = Number(item.unitPrice);
+      if (!Number.isFinite(price) || price < 0) {
+        throw new ApiError(422, `Enter a valid price for SKU ${variant.sku}.`, 'INVALID_PRICE');
+      }
+    }
     const existing = lines.get(variant.id);
     if (existing) existing.quantity += quantity;
     else lines.set(variant.id, { variantId: variant.id, quantity, unitPrice: item.unitPrice, sku: variant.sku });
@@ -121,8 +156,8 @@ export async function createOrder(input: CreateOrderInput) {
   let subtotal = new Prisma.Decimal(0);
   const itemRows = [...lines.values()].map((line) => {
     const v = variantMap.get(line.variantId)!;
-    const unitPrice = new Prisma.Decimal(Number.isFinite(line.unitPrice as number) && (line.unitPrice as number) >= 0 ? (line.unitPrice as number) : Number(v.sellingPrice));
-    const lineTotal = unitPrice.mul(line.quantity);
+    const unitPrice = roundMoney(new Prisma.Decimal(Number.isFinite(line.unitPrice as number) && (line.unitPrice as number) >= 0 ? (line.unitPrice as number) : Number(v.sellingPrice)));
+    const lineTotal = roundMoney(unitPrice.mul(line.quantity));
     subtotal = subtotal.add(lineTotal);
     return {
       variantId: v.id,
@@ -134,24 +169,34 @@ export async function createOrder(input: CreateOrderInput) {
       lineTotal,
     };
   });
-  const shipping = new Prisma.Decimal(Math.max(0, Number(input.shippingCharges ?? 0)));
-  const discount = new Prisma.Decimal(Math.max(0, Number(input.discount ?? 0)));
-  const total = subtotal.add(shipping).sub(discount);
-  if (total.lessThan(0)) throw new ApiError(422, 'Discount cannot be greater than the order value.', 'INVALID_DISCOUNT');
+  subtotal = roundMoney(subtotal);
+  const shippingRaw = Number(input.shippingCharges ?? 0);
+  if (!Number.isFinite(shippingRaw) || shippingRaw < 0) throw new ApiError(422, 'Shipping charges must be zero or more.', 'INVALID_SHIPPING');
+  const discountRaw = Number(input.discount ?? 0);
+  if (!Number.isFinite(discountRaw) || discountRaw < 0) throw new ApiError(422, 'Discount must be zero or more.', 'INVALID_DISCOUNT');
+  const shipping = roundMoney(new Prisma.Decimal(shippingRaw));
+  const discount = roundMoney(new Prisma.Decimal(discountRaw));
+  // Maximum discount rule: the discount cannot be more than the eligible order subtotal.
+  const maxDiscount = input.allowDiscountOverride ? subtotal.add(shipping) : subtotal;
+  if (discount.greaterThan(maxDiscount)) {
+    throw new ApiError(422, `Discount cannot be more than the eligible order value (Rs. ${maxDiscount.toFixed(2)}).`, 'INVALID_DISCOUNT');
+  }
+  const total = roundMoney(subtotal.add(shipping).sub(discount));
+  if (total.lessThan(0)) throw new ApiError(422, 'Order total cannot be negative.', 'INVALID_DISCOUNT');
   const orderDate = input.orderDate ? new Date(input.orderDate) : new Date();
   if (Number.isNaN(orderDate.getTime())) throw new ApiError(422, 'Order date is invalid.', 'INVALID_DATE');
 
   return prisma.$transaction(async (tx) => {
     const orderNumber = await nextDocumentNumber(tx, 'ORD');
     const customerData = {
-      name: input.customer.name.trim(),
-      phone: normalizePhone(input.customer.phone),
-      email: input.customer.email?.trim().toLowerCase() || null,
-      addressLine1: input.customer.addressLine1.trim(),
+      name: customerName,
+      phone,
+      email: emailText.toLowerCase() || null,
+      addressLine1,
       addressLine2: input.customer.addressLine2?.trim() || null,
-      city: input.customer.city.trim(),
-      state: input.customer.state.trim(),
-      pincode: input.customer.pincode.trim(),
+      city,
+      state,
+      pincode,
       country: input.customer.country?.trim() || 'India',
     };
     // Reuse an existing customer with the same name and delivery address so repeat orders do not create duplicate records.

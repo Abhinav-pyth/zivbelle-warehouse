@@ -7,13 +7,13 @@ import { ApiError, jsonError, readJson, parseSearchParams } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
 import { CACHE_TAGS, dropCache } from '@/lib/server-cache';
-import { gstinField, phoneField } from '@/lib/validation';
+import { emailField, gstinField, indianMobileField } from '@/lib/validation';
 
 const supplierSchema = z.object({
   name: z.string().trim().min(2).max(150),
   contactPerson: z.string().trim().max(100).nullable().optional(),
-  phone: phoneField,
-  email: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
+  phone: indianMobileField,
+  email: emailField,
   gstin: gstinField,
   address: z.string().trim().max(500).nullable().optional(),
   isActive: z.boolean().optional(),

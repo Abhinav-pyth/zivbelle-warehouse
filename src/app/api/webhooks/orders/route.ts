@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db';
 import { ApiError, clientIp, jsonError, readJson } from '@/lib/http';
 import { rateLimit } from '@/lib/rate-limit';
 import { createOrder } from '@/lib/orders';
-import { isValidPhone, PHONE_ERROR } from '@/lib/validation';
+import { EMAIL_ERROR, INDIAN_MOBILE_ERROR, isValidEmail, isValidIndianMobile } from '@/lib/validation';
 import { logger } from '@/lib/logger';
 import { auditSafe } from '@/lib/audit';
 
@@ -15,19 +15,20 @@ const schema = z.object({
   paymentStatus: z.enum(['PENDING', 'PAID', 'COD', 'FAILED', 'REFUNDED']).optional(),
   paymentMethod: z.string().trim().max(50).nullable().optional(),
   customer: z.object({
-    name: z.string().trim().min(2).max(120),
-    phone: z.string().trim().max(25, 'Phone number is too long.').refine((v) => isValidPhone(v), { message: PHONE_ERROR }),
-    email: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
-    addressLine1: z.string().trim().min(3).max(200),
+    name: z.string().trim().min(2, 'Customer name is required.').max(120),
+    phone: z.string().trim().min(1, 'Mobile number is required.').max(25, 'Phone number is too long.').refine(isValidIndianMobile, { message: INDIAN_MOBILE_ERROR }),
+    email: z.string().trim().max(200, 'Email address is too long.').nullable().optional()
+      .refine((v) => !v || isValidEmail(v), { message: EMAIL_ERROR }),
+    addressLine1: z.string().trim().min(3, 'Shipping address is required.').max(200),
     addressLine2: z.string().trim().max(200).nullable().optional(),
-    city: z.string().trim().min(2).max(80),
-    state: z.string().trim().min(2).max(80),
-    pincode: z.string().trim().regex(/^\d{6}$/),
+    city: z.string().trim().min(2, 'Shipping city is required.').max(80),
+    state: z.string().trim().min(2, 'Shipping state is required.').max(80),
+    pincode: z.string().trim().regex(/^\d{6}$/, 'PIN code must be exactly 6 digits.'),
   }),
   items: z.array(z.object({
     sku: z.string().trim().min(1).max(80),
-    quantity: z.number().int().min(1).max(10_000),
-    unitPrice: z.number().finite().min(0).max(10_000_000).optional(),
+    quantity: z.number().int('Quantity must be a whole number.').min(1, 'Quantity must be at least 1.').max(10_000),
+    unitPrice: z.number({ invalid_type_error: 'Enter a valid price.' }).finite('Enter a valid price.').min(0, 'Price cannot be negative.').max(10_000_000).optional(),
   })).min(1).max(100),
   shippingCharges: z.number().finite().min(0).max(1_000_000).optional(),
   discount: z.number().finite().min(0).max(1_000_000).optional(),

@@ -64,6 +64,7 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
   const [busy, setBusy] = React.useState<string | null>(null);
   const [imgError, setImgError] = React.useState(false);
   const [dpi, setDpi] = React.useState<203 | 300>(300);
+  const [orientation, setOrientation] = React.useState<'landscape' | 'portrait'>('landscape');
 
   const focused = items.find((v) => v.id === focusedId) ?? items[0] ?? null;
   const [colFilters, setColFilters] = React.useState<Record<string, string>>({});
@@ -208,8 +209,9 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
       const active = registeredOnly(list, result);
       if (active.length === 0) return;
       const labelCount = active.reduce((sum, item) => sum + item.quantity, 0);
-      await downloadFrom('/api/barcodes/pdf', { method: 'POST', json: { items: active.map(({ variant, quantity }) => ({ variantId: variant.id, quantity })), dpi } }, 'zivbelle-product-labels-50x25mm.pdf');
-      toast(`Downloaded PDF with ${labelCount} label${labelCount === 1 ? '' : 's'} (50 × 25 mm pages).`, 'success');
+      const sizeLabel = orientation === 'portrait' ? '25 × 50 mm' : '50 × 25 mm';
+      await downloadFrom('/api/barcodes/pdf', { method: 'POST', json: { items: active.map(({ variant, quantity }) => ({ variantId: variant.id, quantity })), dpi, orientation } }, `zivbelle-product-labels-${orientation === 'portrait' ? '25x50' : '50x25'}mm-${orientation}.pdf`);
+      toast(`Downloaded PDF with ${labelCount} label${labelCount === 1 ? '' : 's'} (${sizeLabel} pages, ${orientation}, ${dpi} DPI).`, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'PDF download failed.', 'error');
     } finally { setBusy(null); }
@@ -221,7 +223,8 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
     setBusy(`single-${output}`);
     try {
       await apiFetch('/api/barcodes/generate', { method: 'POST', json: { variantId: focused.id, format, quantity: output === 'pdf' ? 1 : 0 } });
-      await downloadFrom(`/api/barcodes/${encodeURIComponent(focused.sku)}?symbology=${format.toLowerCase()}&output=${output}&download=1`, {}, `${focused.sku}-${format.toLowerCase()}.${output}`);
+      const extra = output === 'pdf' ? `&orientation=${orientation}&dpi=${dpi}` : '';
+      await downloadFrom(`/api/barcodes/${encodeURIComponent(focused.sku)}?symbology=${format.toLowerCase()}&output=${output}&download=1${extra}`, {}, `${focused.sku}-${format.toLowerCase()}.${output}`);
       toast(`Downloaded ${focused.sku} as ${output.toUpperCase()}.`, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Download failed.', 'error');
@@ -320,11 +323,17 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
             <CardContent className="flex flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <p className="text-sm font-semibold text-ink">{totalLabels > 0 ? `${totalLabels} label${totalLabels === 1 ? '' : 's'} ready for ${selectedList.length} SKU${selectedList.length === 1 ? '' : 's'}` : 'No labels selected yet'}</p>
-                <p className="mt-0.5 text-xs text-neutral-500">Labels print on 50 × 25 mm stock, one label per page. The preview opens before printing.</p>
+                <p className="mt-0.5 text-xs text-neutral-500">Labels print one per page on {orientation === 'portrait' ? '25 × 50 mm portrait' : '50 × 25 mm landscape'} stock. The preview opens before printing.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1 text-xs text-neutral-500">Orientation
+                  <select value={orientation} onChange={(e) => setOrientation(e.target.value as 'landscape' | 'portrait')} className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs" aria-label="Label orientation">
+                    <option value="landscape">50 × 25 mm landscape</option>
+                    <option value="portrait">25 × 50 mm portrait</option>
+                  </select>
+                </label>
                 <label className="flex items-center gap-1 text-xs text-neutral-500">Printer DPI
-                  <select value={dpi} onChange={(e) => setDpi(Number(e.target.value) as 203 | 300)} className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs">
+                  <select value={dpi} onChange={(e) => setDpi(Number(e.target.value) as 203 | 300)} className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs" aria-label="Printer DPI">
                     <option value={203}>203</option>
                     <option value={300}>300</option>
                   </select>
@@ -370,10 +379,10 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
                   <p className="mt-2 text-center font-mono text-xs font-semibold text-ink">{format === 'EAN13' ? focused.gtin : focused.barcodeValue}</p>
 
                   <div className="mt-4 rounded-xl border border-neutral-200 p-3">
-                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Label preview · 50 × 25 mm</p>
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Label preview · {orientation === 'portrait' ? '25 × 50 mm portrait' : '50 × 25 mm landscape'}</p>
                     <div className="overflow-x-auto pb-1">
-                      <div className="mx-auto w-[50mm] border border-dashed border-neutral-300">
-                        <ProductLabel label={{ sku: focused.sku, productName: focused.productName, colour: focused.colour, size: focused.size, mrp: focused.mrp }} />
+                      <div className={cn('mx-auto border border-dashed border-neutral-300', orientation === 'portrait' ? 'w-[25mm]' : 'w-[50mm]')}>
+                        <ProductLabel orientation={orientation} label={{ sku: focused.sku, productName: focused.productName, colour: focused.colour, size: focused.size, mrp: focused.mrp }} />
                       </div>
                     </div>
                   </div>
@@ -406,22 +415,22 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         title="Print preview · Product barcode labels"
-        description={`${previewLabels.length} label${previewLabels.length === 1 ? '' : 's'} · 50 × 25 mm · Code 128 · one label per page`}
+        description={`${previewLabels.length} label${previewLabels.length === 1 ? '' : 's'} · ${orientation === 'portrait' ? '25 × 50 mm portrait' : '50 × 25 mm landscape'} · Code 128 · ${dpi} DPI · one label per page`}
         size="xl"
         footer={
           <>
             <Button variant="secondary" onClick={() => setPreviewOpen(false)}>Close</Button>
-            <Button onClick={async () => { const { printProductLabels } = await import('@/lib/label-print'); printProductLabels(previewLabels); toast('Print dialog opened. Select the Helett H30CPro (4-inch thermal label printer) with 50 × 25 mm stock and scaling at 100%.', 'info'); }}><Printer /> Print {previewLabels.length} label{previewLabels.length === 1 ? '' : 's'}</Button>
+            <Button onClick={async () => { const { printProductLabels } = await import('@/lib/label-print'); printProductLabels(previewLabels, undefined, orientation); toast(`Print dialog opened. Select the thermal label printer with ${orientation === 'portrait' ? '25 × 50 mm' : '50 × 25 mm'} stock and scaling at 100%.`, 'info'); }}><Printer /> Print {previewLabels.length} label{previewLabels.length === 1 ? '' : 's'}</Button>
           </>
         }
       >
         <Alert variant="info" className="mb-4" title="Before printing">
-          In the browser print dialog choose the thermal printer (Helett H30CPro), paper size 50 × 25 mm, margins None and scale 100%. Disable browser headers and footers. Labels are shown at actual size below. Load the 50 × 25 mm labels into the printer&apos;s inbuilt paper holder before printing.
+          In the browser print dialog choose the thermal printer, paper size {orientation === 'portrait' ? '25 × 50 mm' : '50 × 25 mm'}, margins None and scale 100%. Disable browser headers and footers. Labels are shown at actual size below. Load the matching label roll into the printer before printing.
         </Alert>
         <div className="max-h-[52vh] overflow-auto rounded-xl border border-neutral-200 bg-neutral-100 p-4">
           <div className="flex flex-wrap justify-center gap-3">
             {previewLabels.slice(0, 60).map((label, i) => (
-              <div key={i} className="border border-neutral-300 bg-white shadow-sm"><ProductLabel label={label} /></div>
+              <div key={i} className="border border-neutral-300 bg-white shadow-sm"><ProductLabel orientation={orientation} label={label} /></div>
             ))}
           </div>
           {previewLabels.length > 60 ? <p className="mt-3 text-center text-xs text-neutral-500">Preview shows the first 60 of {previewLabels.length} labels. All labels will be sent to the printer.</p> : null}

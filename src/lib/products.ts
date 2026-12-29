@@ -7,6 +7,7 @@ import { nextDocumentNumber } from './numbering';
 import type { SessionUser } from './auth';
 import { CACHE_TAGS, cachedRead } from './server-cache';
 import { landedCost, readCostBreakdown, type CostBreakdown } from './cost-breakdown';
+import { assertProductCompliance } from './product-compliance';
 
 const loadSkuSettings = cachedRead('sku-rules', [CACHE_TAGS.skuRules], async (): Promise<SkuSettings> => {
   const row = await prisma.setting.findUnique({ where: { key: 'sku_rules' } });
@@ -77,6 +78,12 @@ export async function createProduct(
   user: SessionUser,
 ) {
   const settings = await getSkuSettings();
+  assertProductCompliance({
+    hsnCode: input.hsnCode,
+    gstRate: Number(input.gstRate),
+    mrp: Number(input.mrp),
+    sellingPrice: Number(input.sellingPrice),
+  });
   const category = await prisma.category.findUnique({ where: { id: input.categoryId } });
   if (!category) throw new ApiError(422, 'Select a valid product category.', 'INVALID_CATEGORY');
   if (input.manufacturerId) {
@@ -111,6 +118,11 @@ export async function createProduct(
       throw new ApiError(422, 'One or more warehouse locations are invalid.', 'INVALID_LOCATION');
     }
     resolvedVariants = variants.map((v) => {
+      assertProductCompliance({
+        gtin: v.gtin ?? null,
+        mrp: Number(v.mrp ?? input.mrp),
+        sellingPrice: Number(v.sellingPrice ?? input.sellingPrice),
+      });
       const colour = colourMap.get(v.colourId)!;
       const size = sizeMap.get(v.sizeId)!;
       const sku = v.sku?.trim()
@@ -131,6 +143,11 @@ export async function createProduct(
     const existing = await prisma.productVariant.findMany({ where: { OR: [{ sku: { in: skus } }, { barcodeValue: { in: skus } }] }, select: { sku: true } });
     if (existing.length) {
       throw new ApiError(409, `SKU already exists: ${existing.map((e) => e.sku).join(', ')}`, 'DUPLICATE_SKU', { skus: existing.map((e) => e.sku) });
+    }
+    const gtins = resolvedVariants.map((v) => v.gtin?.trim()).filter((g): g is string => Boolean(g));
+    if (gtins.length) {
+      const gtinClash = await prisma.productVariant.findFirst({ where: { gtin: { in: gtins } }, select: { gtin: true } });
+      if (gtinClash) throw new ApiError(409, `GTIN ${gtinClash.gtin} is already in use.`, 'DUPLICATE_GTIN');
     }
   }
 
@@ -223,6 +240,12 @@ export async function createVariant(
   const settings = await getSkuSettings();
   const product = await prisma.product.findFirst({ where: { id: input.productId, deletedAt: null }, include: { category: true } });
   if (!product) throw new ApiError(404, 'Product not found.', 'PRODUCT_NOT_FOUND');
+  if (!product.isActive) throw new ApiError(422, 'Select an active product for the new variant.', 'PRODUCT_INACTIVE');
+  assertProductCompliance({
+    gtin: input.gtin ?? null,
+    mrp: Number(input.mrp ?? product.mrp),
+    sellingPrice: Number(input.sellingPrice ?? product.sellingPrice),
+  });
   const [colour, size, location] = await Promise.all([
     prisma.colour.findUnique({ where: { id: input.colourId } }),
     prisma.size.findUnique({ where: { id: input.sizeId } }),
@@ -249,6 +272,11 @@ export async function createVariant(
       }, settings);
   const existingSku = await prisma.productVariant.findFirst({ where: { OR: [{ sku }, { barcodeValue: sku }] } });
   if (existingSku) throw new ApiError(409, `SKU ${sku} is already in use.`, 'DUPLICATE_SKU');
+  const gtinValue = input.gtin?.trim() || null;
+  if (gtinValue) {
+    const gtinClash = await prisma.productVariant.findFirst({ where: { gtin: gtinValue }, select: { sku: true } });
+    if (gtinClash) throw new ApiError(409, `GTIN ${gtinValue} is already used by ${gtinClash.sku}.`, 'DUPLICATE_GTIN');
+  }
 
   return prisma.$transaction(async (tx) => {
     const warehouse = await getDefaultWarehouse(tx);
@@ -313,6 +341,18 @@ export async function updateVariant(
 ) {
   const variant = await prisma.productVariant.findUnique({ where: { id }, include: { balance: true, barcodes: true } });
   if (!variant) throw new ApiError(404, 'Variant not found.', 'VARIANT_NOT_FOUND');
+  if (input.gtin !== undefined || input.mrp !== undefined || input.sellingPrice !== undefined) {
+    assertProductCompliance({
+      ...(input.gtin !== undefined ? { gtin: input.gtin } : {}),
+      ...(input.mrp !== undefined || input.sellingPrice !== undefined
+        ? { mrp: Number(input.mrp ?? variant.mrp ?? 0), sellingPrice: Number(input.sellingPrice ?? variant.sellingPrice) }
+        : {}),
+    });
+  }
+  if (input.gtin?.trim()) {
+    const gtinClash = await prisma.productVariant.findFirst({ where: { gtin: input.gtin.trim(), NOT: { id } }, select: { sku: true } });
+    if (gtinClash) throw new ApiError(409, `GTIN ${input.gtin.trim()} is already used by ${gtinClash.sku}.`, 'DUPLICATE_GTIN');
+  }
 
   const data: Prisma.ProductVariantUpdateInput = {};
   if (input.colourId || input.sizeId) {
