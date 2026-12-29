@@ -8,6 +8,7 @@ import { formatLocation } from '@/lib/location';
 import { Badge } from '@/components/ui/badge';
 import { ProductQuickView } from '@/components/product-quick-view';
 import { PageHeader } from '@/components/ui/feedback';
+import { COST_COMPONENTS, costBreakdownTotal, landedCost } from '@/lib/cost-breakdown';
 
 export const metadata: Metadata = { title: 'Product detail' };
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,9 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   if (!product) notFound();
 
   const p = serialize(product);
+  const extraCost = costBreakdownTotal(p);
+  const actualCost = landedCost(p.costPrice, p);
+  const costParts = COST_COMPONENTS.filter(({ key }) => Number(p[key]) > 0);
 
   return (
     <div>
@@ -50,11 +54,14 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         )}
         <div>
           <div className="flex flex-wrap gap-2 text-sm text-neutral-700">
-            <span>Cost {formatCurrency(p.costPrice)}</span>
+            <span>Base cost {formatCurrency(p.costPrice)}</span>
+            <span>Extra cost {formatCurrency(extraCost)}</span>
+            <span><strong className="font-semibold text-ink">Actual cost {formatCurrency(actualCost)}</strong></span>
             <span>Selling {formatCurrency(p.sellingPrice)}</span>
             <span>MRP {formatCurrency(p.mrp)}</span>
             <span>HSN {p.hsnCode} · GST {p.gstRate}%</span>
           </div>
+          {costParts.length ? <p className="mt-2 text-xs text-neutral-500">Breakdown: {costParts.map(({ key, label }) => `${label} ${formatCurrency(Number(p[key]))}`).join(' · ')}</p> : null}
           {p.manufacturer ? <p className="mt-2 text-sm text-neutral-600">Manufacturer: <Link href={`/manufacturers`} className="font-semibold hover:underline">{p.manufacturer.name}</Link></p> : null}
           {p.description ? <p className="mt-2 text-sm text-neutral-600">{p.description}</p> : null}
           <p className="mt-2 text-xs text-neutral-500">Created {formatDate(p.createdAt, true)}</p>

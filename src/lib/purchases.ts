@@ -4,8 +4,9 @@ import { ApiError } from './http';
 import { applyMovement, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
 import type { SessionUser } from './auth';
+import { costBreakdownTotal, readCostBreakdown, roundMoney, type CostBreakdown } from './cost-breakdown';
 
-export interface PurchaseInput {
+export type PurchaseInput = {
   supplierId: string;
   invoiceNumber?: string | null;
   purchaseDate?: string | null;
@@ -18,7 +19,7 @@ export interface PurchaseInput {
   paidBy?: string | null;
   bankAccountId?: string | null;
   expenseTransactionId?: string | null;
-}
+} & Partial<CostBreakdown>;
 
 export async function createPurchase(input: PurchaseInput, user: SessionUser) {
   if (!input.items?.length) throw new ApiError(422, 'Add at least one item to the purchase.', 'EMPTY_PURCHASE');
@@ -71,6 +72,11 @@ export async function createPurchase(input: PurchaseInput, user: SessionUser) {
       }
     }
     const totalAmount = lines.reduce((sum, l) => sum.add(l.unitCost.mul(l.quantity)), new Prisma.Decimal(0));
+    const breakdown = readCostBreakdown(input);
+    const extraTotal = costBreakdownTotal(breakdown);
+    const totalUnits = lines.reduce((sum, l) => sum + l.quantity, 0);
+    const extraPerUnit = totalUnits > 0 ? extraTotal / totalUnits : 0;
+    const landedUnitCost = (unitCost: Prisma.Decimal) => new Prisma.Decimal(roundMoney(Number(unitCost) + extraPerUnit));
     const purchaseNumber = await nextDocumentNumber(tx, 'PUR');
     const purchase = await tx.purchase.create({
       data: {
@@ -81,8 +87,9 @@ export async function createPurchase(input: PurchaseInput, user: SessionUser) {
         purchaseDate,
         notes: input.notes?.trim() || null,
         totalAmount,
+        ...breakdown,
         createdById: user.id,
-        items: { create: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity, receivedQty: l.quantity, unitCost: l.unitCost })) },
+        items: { create: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity, receivedQty: l.quantity, unitCost: l.unitCost, landedUnitCost: landedUnitCost(l.unitCost) })) },
       },
       include: { items: { include: { variant: { select: { sku: true } } } }, supplier: true, createdBy: { select: { name: true } } },
     });
@@ -98,6 +105,8 @@ export async function createPurchase(input: PurchaseInput, user: SessionUser) {
         createdById: user.id,
         idempotencyKey: `PURCHASE:${purchase.id}:${line.variantId}`,
       });
+      // The basic cost plus the purchase cost breakdown becomes the variant actual cost.
+      await tx.productVariant.update({ where: { id: line.variantId }, data: { costPrice: landedUnitCost(line.unitCost) } });
     }
     if (purchaseOrder) {
       const increments = new Map(lines.map((line) => [line.variantId, line.quantity]));

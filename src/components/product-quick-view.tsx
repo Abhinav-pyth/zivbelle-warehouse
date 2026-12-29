@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
 import { apiFetch } from '@/lib/client';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import { COST_COMPONENTS, costBreakdownTotal, type CostComponentKey } from '@/lib/cost-breakdown';
 
 interface QuickViewProduct {
   id: string;
@@ -24,6 +25,8 @@ interface QuickViewProduct {
   sellingPrice: number;
   mrp: number;
   costPrice?: number;
+  costBreakdown?: Partial<Record<CostComponentKey, number>>;
+  actualCost?: number;
   variantCount: number;
   activeVariantCount?: number;
   totalStock?: number;
@@ -426,6 +429,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 function QuickViewBody({ data, detailsHref }: { data: QuickViewData; detailsHref: string }) {
   const p = data.product;
   const v = data.variant;
+  const breakdownTotal = p.costBreakdown ? costBreakdownTotal(p.costBreakdown) : 0;
   const img = v?.imageUrl ?? p.imageUrl;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -472,9 +476,22 @@ function QuickViewBody({ data, detailsHref }: { data: QuickViewData; detailsHref
         <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">Pricing</p>
         {data.permissions.cost ? (
           <>
-            <Row label="Purchase cost" value={formatCurrency(v ? v.costPrice : p.costPrice)} />
+            <Row label="Actual cost" value={formatCurrency(v ? v.costPrice : (p.actualCost ?? p.costPrice))} />
             {v?.unitCost !== undefined && v.unitCost !== null ? <Row label="Unit cost" value={formatCurrency(v.unitCost)} /> : null}
           </>
+        ) : null}
+        {data.permissions.cost && p.costBreakdown ? (
+          <div className="mt-2 space-y-1.5 rounded-lg bg-neutral-50 px-2.5 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">Cost breakdown</p>
+            <Row label="Base cost" value={formatCurrency(p.costPrice)} />
+            {COST_COMPONENTS.map(({ key, label }) => {
+              const value = p.costBreakdown?.[key] ?? 0;
+              return value > 0 ? <Row key={key} label={label} value={formatCurrency(value)} /> : null;
+            })}
+            <Row label="Extra cost total" value={formatCurrency(breakdownTotal)} />
+            {p.actualCost !== undefined ? <Row label="Product actual cost" value={<strong>{formatCurrency(p.actualCost)}</strong>} /> : null}
+            {v && v.costPrice !== undefined ? <Row label="This SKU actual cost" value={<strong>{formatCurrency(v.costPrice)}</strong>} /> : null}
+          </div>
         ) : null}
         <Row label="Selling price" value={formatCurrency(v ? v.sellingPrice : p.sellingPrice)} />
         <Row label="MRP" value={formatCurrency(v ? (v.mrp ?? p.mrp) : p.mrp)} />

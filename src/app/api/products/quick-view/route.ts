@@ -6,6 +6,7 @@ import { serialize } from '@/lib/utils';
 import { variantInclude } from '@/lib/products';
 import { can } from '@/lib/permissions';
 import { formatLocation } from '@/lib/location';
+import { landedCost, readCostBreakdown, type CostComponentKey } from '@/lib/cost-breakdown';
 
 const SALES_PERIOD_DAYS = 30;
 
@@ -20,6 +21,12 @@ export async function GET(request: Request) {
 
     const canViewCost = can(user.role, 'reports.financial');
     const canViewSupplier = can(user.role, 'suppliers.read');
+    const costFields = (product: { costPrice: unknown } & Partial<Record<CostComponentKey, unknown>>) => {
+      if (!canViewCost) return {};
+      const costBreakdown = readCostBreakdown(product);
+      const costPrice = Number(product.costPrice ?? 0);
+      return { costPrice, costBreakdown, actualCost: landedCost(costPrice, costBreakdown) };
+    };
 
     if (variantId) {
       const variant = await prisma.productVariant.findUnique({
@@ -82,7 +89,7 @@ export async function GET(request: Request) {
           sellingPrice: Number(variant.product.sellingPrice),
           mrp: Number(variant.product.mrp),
           variantCount: variant.product.variants.length,
-          ...(canViewCost ? { costPrice: Number(variant.product.costPrice) } : {}),
+          ...costFields(variant.product),
         },
         variant: {
           id: variant.id,
@@ -182,7 +189,7 @@ export async function GET(request: Request) {
         stockStatus,
         lastMovementAt: lastMovement?.createdAt ?? null,
         lastMovementType: lastMovement?.type ?? null,
-        ...(canViewCost ? { costPrice: Number(product.costPrice) } : {}),
+        ...costFields(product),
       },
       recentSales: {
         quantity: recentSalesAgg._sum.quantity ?? 0,

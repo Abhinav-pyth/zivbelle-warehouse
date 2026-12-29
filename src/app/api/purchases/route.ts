@@ -25,6 +25,15 @@ const schema = z.object({
   bankAccountId: z.string().trim().nullable().optional(),
   expenseTransactionId: z.string().trim().max(120).nullable().optional(),
   purchaseOrderId: z.string().trim().nullable().optional(),
+  transportCost: z.number().finite().min(0).max(10_000_000).optional(),
+  transferCost: z.number().finite().min(0).max(10_000_000).optional(),
+  boxCost: z.number().finite().min(0).max(10_000_000).optional(),
+  polytheneCost: z.number().finite().min(0).max(10_000_000).optional(),
+  paperCost: z.number().finite().min(0).max(10_000_000).optional(),
+  barcodePrinterCost: z.number().finite().min(0).max(10_000_000).optional(),
+  barcodeReaderCost: z.number().finite().min(0).max(10_000_000).optional(),
+  barcodePaperCost: z.number().finite().min(0).max(10_000_000).optional(),
+  otherCost: z.number().finite().min(0).max(10_000_000).optional(),
 });
 
 export async function GET(request: Request) {

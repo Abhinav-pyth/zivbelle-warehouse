@@ -37,6 +37,15 @@ const createSchema = z.object({
   hsnCode: z.string().trim().regex(/^\d{4,8}$/, 'HSN code must be 4 to 8 digits.'),
   gstRate: z.number().finite().min(0).max(28),
   isActive: z.boolean().optional(),
+  transportCost: money.optional(),
+  transferCost: money.optional(),
+  boxCost: money.optional(),
+  polytheneCost: money.optional(),
+  paperCost: money.optional(),
+  barcodePrinterCost: money.optional(),
+  barcodeReaderCost: money.optional(),
+  barcodePaperCost: money.optional(),
+  otherCost: money.optional(),
   variants: z.array(variantSchema).max(500).optional(),
 });
 

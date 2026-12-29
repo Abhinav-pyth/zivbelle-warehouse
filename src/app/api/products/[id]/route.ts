@@ -7,6 +7,7 @@ import { ApiError, jsonError, readJson } from '@/lib/http';
 import { serialize } from '@/lib/utils';
 import { auditSafe } from '@/lib/audit';
 import { variantInclude } from '@/lib/products';
+import { COST_COMPONENTS, landedCost, readCostBreakdown } from '@/lib/cost-breakdown';
 
 const money = z.number().finite().min(0).max(10_000_000);
 const updateSchema = z.object({
@@ -23,6 +24,15 @@ const updateSchema = z.object({
   hsnCode: z.string().trim().regex(/^\d{4,8}$/).optional(),
   gstRate: z.number().finite().min(0).max(28).optional(),
   isActive: z.boolean().optional(),
+  transportCost: money.optional(),
+  transferCost: money.optional(),
+  boxCost: money.optional(),
+  polytheneCost: money.optional(),
+  paperCost: money.optional(),
+  barcodePrinterCost: money.optional(),
+  barcodeReaderCost: money.optional(),
+  barcodePaperCost: money.optional(),
+  otherCost: money.optional(),
 });
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -75,14 +85,21 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (body.hsnCode !== undefined) data.hsnCode = body.hsnCode;
     if (body.gstRate !== undefined) data.gstRate = body.gstRate;
     if (body.isActive !== undefined) data.isActive = body.isActive;
+    const costTouched = body.costPrice !== undefined || COST_COMPONENTS.some(({ key }) => body[key] !== undefined);
+    const mergedBreakdown = readCostBreakdown({ ...product, ...body });
+    const actualCost = landedCost(body.costPrice ?? Number(product.costPrice), mergedBreakdown);
+    if (costTouched) Object.assign(data, mergedBreakdown);
     // Existing variants, SKUs and barcodes are intentionally not changed when a product is edited,
-    // except product MRP and selling price, which are copied to all its SKUs (in one transaction).
+    // except product MRP, selling price and the actual cost, which are copied to all its SKUs (in one transaction).
     const updated = await prisma.$transaction(async (tx) => {
       if (body.mrp !== undefined) {
         await tx.productVariant.updateMany({ where: { productId: id, deletedAt: null }, data: { mrp: body.mrp } });
       }
       if (body.sellingPrice !== undefined) {
         await tx.productVariant.updateMany({ where: { productId: id, deletedAt: null }, data: { sellingPrice: body.sellingPrice } });
+      }
+      if (costTouched) {
+        await tx.productVariant.updateMany({ where: { productId: id, deletedAt: null }, data: { costPrice: actualCost } });
       }
       return tx.product.update({ where: { id }, data, include: { category: true, manufacturer: true } });
     });

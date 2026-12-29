@@ -32,7 +32,7 @@ const BankDialog = dynamic(() => import('./accounts-dialogs').then((m) => m.Bank
 const TransferDialog = dynamic(() => import('./accounts-dialogs').then((m) => m.TransferDialog), { ssr: false, loading: dialogLoading });
 
 const CATEGORIES = EXPENSE_CATEGORIES;
-const CATEGORY_LABEL: Record<string, string> = { STOCK: 'Stock', FURNITURE: 'Furniture', OFFICE: 'Office items', MANUFACTURING: 'Manufacturing', OTHER: 'Other' };
+const CATEGORY_LABEL: Record<string, string> = { STOCK: 'Stock', FURNITURE: 'Furniture', OFFICE: 'Office items', MANUFACTURING: 'Manufacturing', TRANSPORT: 'Transport', PACKAGING: 'Packaging', BARCODE_SUPPLIES: 'Barcode supplies', OTHER: 'Other' };
 
 type AccountTab = 'overview' | 'expenses' | 'transactions' | 'banks' | 'partners';
 const ACCOUNT_TABS: { key: AccountTab; label: string }[] = [

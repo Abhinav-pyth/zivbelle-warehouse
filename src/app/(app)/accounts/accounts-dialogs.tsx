@@ -11,7 +11,7 @@ import { apiFetch, apiUpload } from '@/lib/client';
 import { LEDGER_KINDS, LEDGER_KIND_LABEL, EXPENSE_CATEGORIES } from '@/lib/account-math';
 
 const CATEGORIES = EXPENSE_CATEGORIES;
-const CATEGORY_LABEL: Record<string, string> = { STOCK: 'Stock', FURNITURE: 'Furniture', OFFICE: 'Office items', MANUFACTURING: 'Manufacturing', OTHER: 'Other' };
+const CATEGORY_LABEL: Record<string, string> = { STOCK: 'Stock', FURNITURE: 'Furniture', OFFICE: 'Office items', MANUFACTURING: 'Manufacturing', TRANSPORT: 'Transport', PACKAGING: 'Packaging', BARCODE_SUPPLIES: 'Barcode supplies', OTHER: 'Other' };
 function money(n: number) { return `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 
 export interface InvestmentRow {

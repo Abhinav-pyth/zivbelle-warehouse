@@ -5,6 +5,7 @@ import { can } from '@/lib/permissions';
 import { serialize } from '@/lib/utils';
 import { getCategories, getColours, getLocations, getManufacturers, getSizes } from '@/lib/reference-data';
 import { ProductsClient } from './products-client';
+import { landedCost } from '@/lib/cost-breakdown';
 
 export const metadata: Metadata = { title: 'Products' };
 export const dynamic = 'force-dynamic';
@@ -60,6 +61,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     id: p.id, productCode: p.productCode, aliasName: p.aliasName, name: p.name, designCode: p.designCode, brand: p.brand, description: p.description,
     imageUrl: p.imageUrl, categoryId: p.categoryId, categoryName: p.category.name,
     manufacturerId: p.manufacturerId, manufacturerName: p.manufacturer?.name ?? null, costPrice: Number(p.costPrice),
+    transportCost: Number(p.transportCost), transferCost: Number(p.transferCost), boxCost: Number(p.boxCost), polytheneCost: Number(p.polytheneCost), paperCost: Number(p.paperCost),
+    barcodePrinterCost: Number(p.barcodePrinterCost), barcodeReaderCost: Number(p.barcodeReaderCost), barcodePaperCost: Number(p.barcodePaperCost), otherCost: Number(p.otherCost),
+    actualCost: landedCost(Number(p.costPrice), p),
     sellingPrice: Number(p.sellingPrice), mrp: Number(p.mrp), hsnCode: p.hsnCode, gstRate: Number(p.gstRate), isActive: p.isActive,
     variantCount: p.variants.length,
     activeVariantCount: p.variants.filter((v) => v.isActive).length,

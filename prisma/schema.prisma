@@ -170,6 +170,15 @@ model Product {
   description  String?
   imageUrl     String?
   costPrice    Decimal  
+  transportCost     Decimal @default(0)
+  transferCost      Decimal @default(0)
+  boxCost           Decimal @default(0)
+  polytheneCost     Decimal @default(0)
+  paperCost         Decimal @default(0)
+  barcodePrinterCost Decimal @default(0)
+  barcodeReaderCost Decimal @default(0)
+  barcodePaperCost  Decimal @default(0)
+  otherCost         Decimal @default(0)
   sellingPrice Decimal  
   mrp          Decimal  
   hsnCode      String
@@ -653,6 +662,15 @@ model Purchase {
   purchaseDate   DateTime       @default(now())
   notes          String?
   totalAmount    Decimal        @default(0)
+  transportCost     Decimal @default(0)
+  transferCost      Decimal @default(0)
+  boxCost           Decimal @default(0)
+  polytheneCost     Decimal @default(0)
+  paperCost         Decimal @default(0)
+  barcodePrinterCost Decimal @default(0)
+  barcodeReaderCost Decimal @default(0)
+  barcodePaperCost  Decimal @default(0)
+  otherCost         Decimal @default(0)
   createdById    String
   createdBy      User           @relation(fields: [createdById], references: [id])
   createdAt      DateTime       @default(now())
@@ -673,6 +691,7 @@ model PurchaseItem {
   quantity   Int
   receivedQty Int
   unitCost   Decimal       
+  landedUnitCost Decimal?
 
   @@index([variantId])
 }

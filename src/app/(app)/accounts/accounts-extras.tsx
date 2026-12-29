@@ -18,7 +18,7 @@ export interface ExtraPurchase { id: string; purchaseNumber: string; purchaseDat
 export interface ExtraCod { id: string; courier: string; awbNumber: string | null; orderNumber: string | null; collectedAmount: number; settledAmount: number; collectedOn: string; settledOn: string | null; bankAccountId: string | null; transactionId: string | null; notes: string | null }
 export interface ExtraRecurring { id: string; category: string; description: string; amount: number; bankAccountId: string | null; paidBy: string | null; dayOfMonth: number; nextRunOn: string; lastRunOn: string | null; isActive: boolean; notes: string | null }
 
-const CATEGORY_LABEL: Record<string, string> = { STOCK: 'Stock', FURNITURE: 'Furniture', OFFICE: 'Office items', OTHER: 'Other' };
+const CATEGORY_LABEL: Record<string, string> = { STOCK: 'Stock', FURNITURE: 'Furniture', OFFICE: 'Office items', TRANSPORT: 'Transport', PACKAGING: 'Packaging', BARCODE_SUPPLIES: 'Barcode supplies', OTHER: 'Other' };
 function money(n: number) { return `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
 function day(d: string | null | undefined) { return d ? new Date(d).toLocaleDateString('en-IN') : '—'; }
 

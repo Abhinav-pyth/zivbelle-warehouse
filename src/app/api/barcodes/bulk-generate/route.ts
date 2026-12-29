@@ -6,8 +6,7 @@ import { ApiError, jsonError, readJson } from '@/lib/http';
 import { parseBarcodeFormat, registerBarcode } from '@/lib/barcode-service';
 import { variantPublic } from '@/lib/variant-lookup';
 import { serialize } from '@/lib/utils';
-import { TX_OPTIONS } from '@/lib/inventory';
-import { auditSafe } from '@/lib/audit';
+import { audit } from '@/lib/audit';
 import { recordBarcodeJob, recordError } from '@/lib/monitoring';
 
 const BATCH_SIZE = 25;
@@ -61,18 +60,19 @@ export async function POST(request: Request) {
           continue;
         }
         try {
-          const barcode = await prisma.$transaction(async (tx) => {
-            return registerBarcode(tx, variant, format, user.id);
-          }, TX_OPTIONS);
+          // D1 does not support interactive transactions. registerBarcode is safe to
+          // call directly: it is idempotent per variant and format and checks for clashes.
+          const barcode = await registerBarcode(prisma, variant, format, user.id);
           successful += 1;
           const pub = variantPublic(variant)!;
           results.push({
             ...pub,
+            variantId: variant.id,
             quantity: copies,
             success: true,
             barcode: { id: barcode.id, format: barcode.format, value: barcode.value, printCount: barcode.printCount, lastPrintedAt: barcode.lastPrintedAt },
           });
-          await auditSafe({
+          await audit(prisma, {
             userId: user.id, action: 'BARCODE_BULK_GENERATED', entityType: 'BARCODE', entityId: barcode.id,
             details: { requestId, sku: variant.sku, format, copies },
           });

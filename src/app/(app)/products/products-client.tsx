@@ -17,11 +17,14 @@ import { formatLocation } from '@/lib/location';
 import { cn, formatCurrency } from '@/lib/utils';
 import { useSortable } from '@/lib/use-sortable';
 import { useSortHeader } from '@/components/ui/table-sort';
+import { CostBreakdownFields, costBreakdownStrings, type CostBreakdownStrings } from '@/components/cost-breakdown-fields';
+import { COST_COMPONENTS } from '@/lib/cost-breakdown';
 
 interface ProductRow {
   id: string; productCode: string; aliasName: string | null; name: string; designCode: string; brand: string; description: string | null; imageUrl: string | null;
   categoryId: string; categoryName: string; manufacturerId: string | null; manufacturerName: string | null; costPrice: number; sellingPrice: number; mrp: number; hsnCode: string; gstRate: number;
   isActive: boolean; variantCount: number; activeVariantCount: number; totalStock: number; availableStock: number;
+  actualCost: number; transportCost: number; transferCost: number; boxCost: number; polytheneCost: number; paperCost: number; barcodePrinterCost: number; barcodeReaderCost: number; barcodePaperCost: number; otherCost: number;
 }
 interface Meta {
   categories: { id: string; name: string; code: string }[];
@@ -136,7 +139,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
                 <SortTh k="categoryName" label="Category" />
                 <SortTh k="manufacturerName" label="Manufacturer" />
                 <SortTh k="sellingPrice" label="Selling / MRP" className="text-right" />
-                <SortTh k="costPrice" label="Cost" className="text-right" />
+                <SortTh k="actualCost" label="Actual cost" className="text-right" />
                 <th>HSN / GST</th>
                 <SortTh k="variantCount" label="Variants" className="text-right" />
                 <SortTh k="totalStock" label="Stock" className="text-right" />
@@ -163,7 +166,7 @@ export function ProductsClient({ initial, meta, canWrite, canDelete }: { initial
                   <td>{p.categoryName}</td>
                   <td>{p.manufacturerName ?? <span className="text-neutral-400">—</span>}</td>
                   <td className="text-right tabular-nums"><span className="font-semibold">{formatCurrency(p.sellingPrice)}</span><br /><span className="text-xs text-neutral-500">MRP {formatCurrency(p.mrp)}</span></td>
-                  <td className="text-right tabular-nums">{formatCurrency(p.costPrice)}</td>
+                  <td className="text-right tabular-nums"><span className="font-semibold">{formatCurrency(p.actualCost)}</span>{p.actualCost !== p.costPrice ? <><br /><span className="text-xs text-neutral-500">Base {formatCurrency(p.costPrice)}</span></> : null}</td>
                   <td className="text-xs">{p.hsnCode} · {p.gstRate}%</td>
                   <td className="text-right tabular-nums"><Link href={`/variants?search=${encodeURIComponent(p.name)}`} className="font-semibold hover:underline" title="Open product variants">{p.variantCount}</Link> <span className="text-xs text-neutral-500">({p.activeVariantCount} on)</span></td>
                   <td className="text-right tabular-nums"><span className="font-semibold">{p.totalStock}</span><br /><span className="text-xs text-neutral-500">{p.availableStock} available</span></td>
@@ -231,6 +234,7 @@ function ProductFormDialog({ open, product, meta, onClose, onSaved }: { open: bo
     costPrice: product ? String(product.costPrice) : '', sellingPrice: product ? String(product.sellingPrice) : '', mrp: product ? String(product.mrp) : '',
     hsnCode: product?.hsnCode ?? '6402', gstRate: product ? String(product.gstRate) : '5', isActive: product?.isActive ?? true,
   });
+  const [breakdown, setBreakdown] = React.useState<CostBreakdownStrings>(() => costBreakdownStrings(product ?? {}));
   const [imageFile, setImageFile] = React.useState<File | null>(null);
   const [imagePreview, setImagePreview] = React.useState<string | null>(product?.imageUrl ?? null);
   const [colourIds, setColourIds] = React.useState<string[]>([]);
@@ -259,14 +263,16 @@ function ProductFormDialog({ open, product, meta, onClose, onSaved }: { open: bo
       imageUrl, costPrice: Number(form.costPrice), sellingPrice: Number(form.sellingPrice), mrp: Number(form.mrp),
       hsnCode: form.hsnCode, gstRate: Number(form.gstRate), isActive: form.isActive,
     };
+    const breakdownCosts = Object.fromEntries(COST_COMPONENTS.map(({ key }) => [key, Number(breakdown[key] || 0)]));
+    Object.assign(payload, breakdownCosts);
     if (!isEdit) {
       payload.variants = colourIds.flatMap((colourId) => sizeIds.map((sizeId) => ({
-        colourId, sizeId, costPrice: Number(form.costPrice), sellingPrice: Number(form.sellingPrice), mrp: Number(form.mrp),
+        colourId, sizeId, sellingPrice: Number(form.sellingPrice), mrp: Number(form.mrp),
         reorderLevel: Number(reorderLevel) || 0, openingStock: Number(openingStock) || 0, locationId: locationId || null,
       })));
     }
-    if (![payload.costPrice, payload.sellingPrice, payload.mrp, payload.gstRate].every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) {
-      setError('Enter valid non-negative numbers for cost price, selling price, MRP and GST.'); return;
+    if (![payload.costPrice, payload.sellingPrice, payload.mrp, payload.gstRate, ...Object.values(breakdownCosts)].every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) {
+      setError('Enter valid non-negative numbers for cost price, breakdown, selling price, MRP and GST.'); return;
     }
     setSaving(true);
     try {
@@ -321,6 +327,14 @@ function ProductFormDialog({ open, product, meta, onClose, onSaved }: { open: bo
             <Field label="GST %" htmlFor="p-gst"><Input id="p-gst" required type="number" min="0" max="28" step="0.01" value={form.gstRate} onChange={(e) => set('gstRate', e.target.value)} /></Field>
           </div>
         </fieldset>
+
+        <CostBreakdownFields
+          idPrefix="p-cost"
+          values={breakdown}
+          onChange={(key, value) => setBreakdown((b) => ({ ...b, [key]: value }))}
+          baseCost={Number(form.costPrice) || 0}
+          summaryLabel="Actual cost"
+        />
 
         {isEdit ? (
           <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} /> Product is active (available for new orders)</label>

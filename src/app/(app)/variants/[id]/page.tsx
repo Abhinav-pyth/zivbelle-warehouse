@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { ProductQuickView } from '@/components/product-quick-view';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/feedback';
+import { COST_COMPONENTS, costBreakdownTotal, landedCost } from '@/lib/cost-breakdown';
 
 export const metadata: Metadata = { title: 'Variant detail' };
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,9 @@ export default async function VariantDetailPage({ params }: { params: Promise<{ 
   if (!variant) notFound();
 
   const v = serialize(variant);
+  const productBreakdown = COST_COMPONENTS.filter(({ key }) => Number(v.product[key]) > 0);
+  const productExtraCost = costBreakdownTotal(v.product);
+  const productActualCost = landedCost(Number(v.product.costPrice), v.product);
 
   return (
     <div>
@@ -44,10 +48,23 @@ export default async function VariantDetailPage({ params }: { params: Promise<{ 
       <div className="mb-6">
         <p className="font-mono text-lg font-bold text-neutral-700">{v.sku}</p>
         <div className="mt-3 flex flex-wrap gap-2 text-sm text-neutral-700">
-          <span>Cost {formatCurrency(v.costPrice)}</span>
+          <span><strong className="font-semibold text-ink">Actual cost {formatCurrency(v.costPrice)}</strong></span>
           <span>Selling {formatCurrency(v.sellingPrice)}</span>
           <span>MRP {formatCurrency(v.mrp)}</span>
           <span>Reorder level {v.reorderLevel}</span>
+        </div>
+        <div className="mt-4 max-w-md rounded-xl border border-neutral-200 bg-neutral-50/60 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Cost breakdown</p>
+          <div className="mt-2 space-y-1.5 text-sm">
+            <div className="flex justify-between gap-3"><span className="text-neutral-500">Base cost</span><span className="font-medium text-ink">{formatCurrency(v.product.costPrice)}</span></div>
+            {productBreakdown.map(({ key, label }) => (
+              <div key={key} className="flex justify-between gap-3"><span className="text-neutral-500">{label}</span><span className="font-medium text-ink">{formatCurrency(Number(v.product[key]))}</span></div>
+            ))}
+            <div className="flex justify-between gap-3 border-t border-neutral-200 pt-1.5"><span className="text-neutral-500">Extra cost total</span><span className="font-medium text-ink">{formatCurrency(productExtraCost)}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-neutral-500">Product actual cost</span><span className="font-semibold text-ink">{formatCurrency(productActualCost)}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-neutral-500">This SKU actual cost</span><span className="font-semibold text-ink">{formatCurrency(v.costPrice)}</span></div>
+          </div>
+          {productBreakdown.length === 0 ? <p className="mt-2 text-xs text-neutral-500">No extra costs recorded on this product.</p> : null}
         </div>
         <p className="mt-2 text-sm text-neutral-600">Product: <ProductQuickView variantId={v.id}><Link href={`/products/${v.product.id}`} className="font-semibold hover:underline">{v.product.name}</Link></ProductQuickView></p>
         {v.location ? <p className="mt-1 text-sm text-neutral-600">Picking location: {formatLocation(v.location)}</p> : null}

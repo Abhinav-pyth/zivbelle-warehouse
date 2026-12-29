@@ -13,10 +13,12 @@ import { apiFetch } from '@/lib/client';
 import { invalidateProductQuickView } from '@/components/product-quick-view';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { ProductQuickView } from '@/components/product-quick-view';
+import { CostBreakdownFields, costBreakdownStrings, type CostBreakdownStrings } from '@/components/cost-breakdown-fields';
+import { COST_COMPONENTS, costBreakdownTotal } from '@/lib/cost-breakdown';
 
 interface SupplierOpt { id: string; name: string; gstin?: string | null }
 interface VariantOpt { id: string; productId: string; sku: string; costPrice: number; label: string }
-interface PurchaseRow { id: string; purchaseNumber: string; invoiceNumber: string | null; purchaseDate: string; notes: string | null; totalAmount: number; supplier: string; createdBy: string; createdAt: string; items: { id: string; variantId: string; productId: string; sku: string; quantity: number; unitCost: number; productName: string }[] }
+interface PurchaseRow { id: string; purchaseNumber: string; invoiceNumber: string | null; purchaseDate: string; notes: string | null; totalAmount: number; supplier: string; createdBy: string; createdAt: string; transportCost: number; transferCost: number; boxCost: number; polytheneCost: number; paperCost: number; barcodePrinterCost: number; barcodeReaderCost: number; barcodePaperCost: number; otherCost: number; items: { id: string; variantId: string; productId: string; sku: string; quantity: number; unitCost: number; landedUnitCost: number | null; productName: string }[] }
 interface Line { key: number; sku: string; quantity: string; unitCost: string }
 
 let lineKey = 0;
@@ -34,6 +36,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
     const match = variants.find((v) => v.sku.toUpperCase() === initialSku.toUpperCase());
     return [{ key: ++lineKey, sku: initialSku, quantity: '1', unitCost: match ? String(match.costPrice) : '' }];
   });
+  const [breakdown, setBreakdown] = React.useState<CostBreakdownStrings>(() => costBreakdownStrings());
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [lastResult, setLastResult] = React.useState<{ purchaseNumber: string; units: number; total: number; expenseRecorded: boolean } | null>(null);
@@ -58,6 +61,8 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
 
   const totalUnits = lines.reduce((s, l) => s + (Number(l.quantity) || 0), 0);
   const totalValue = lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0);
+  const extraCost = costBreakdownTotal(breakdown);
+  const landedValue = Math.round((totalValue + extraCost + Number.EPSILON) * 100) / 100;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError(''); setLastResult(null);
@@ -69,13 +74,15 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
       if (!Number.isInteger(it.quantity) || it.quantity < 1) { setError(`Line ${i + 1}: quantity must be a whole number of at least 1.`); return; }
       if (!Number.isFinite(it.unitCost) || it.unitCost < 0) { setError(`Line ${i + 1}: enter a valid unit cost.`); return; }
     }
+    const breakdownCosts = Object.fromEntries(COST_COMPONENTS.map(({ key }) => [key, Number(breakdown[key] || 0)]));
+    if (!Object.values(breakdownCosts).every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) { setError('Enter valid non-negative numbers for the cost breakdown.'); return; }
     setBusy(true);
     try {
       const linkExpense = Boolean(canRecordExpense && recordExpense);
       const res = await apiFetch<{ purchase: { purchaseNumber: string; items: { sku: string; quantity: number }[] }; message: string }>('/api/purchases', {
         method: 'POST',
         json: {
-          supplierId, invoiceNumber: invoiceNumber || null, purchaseDate: purchaseDate || null, notes: notes || null, items,
+          supplierId, invoiceNumber: invoiceNumber || null, purchaseDate: purchaseDate || null, notes: notes || null, items, ...breakdownCosts,
           recordExpense: linkExpense,
           paidBy: linkExpense ? paidBy || null : null,
           bankAccountId: linkExpense ? bankAccountId || null : null,
@@ -85,7 +92,7 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
       setLastResult({ purchaseNumber: res.purchase.purchaseNumber, units: res.purchase.items.reduce((s, i) => s + i.quantity, 0), total: totalValue, expenseRecorded: linkExpense });
       toast(res.message, 'success');
       for (const it of items) { const v = variantBySku.get(it.sku); if (v) invalidateProductQuickView(v.productId, v.id); }
-      setInvoiceNumber(''); setNotes(''); setLines([newLine()]); setRecordExpense(false); setPaidBy(''); setBankAccountId((bankAccounts.find((b) => /hdfc/i.test(b.label)) ?? bankAccounts[0])?.id ?? ''); setExpenseTxnId('');
+      setInvoiceNumber(''); setNotes(''); setLines([newLine()]); setBreakdown(costBreakdownStrings()); setRecordExpense(false); setPaidBy(''); setBankAccountId((bankAccounts.find((b) => /hdfc/i.test(b.label)) ?? bankAccounts[0])?.id ?? ''); setExpenseTxnId('');
       router.refresh();
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not receive purchase.'); } finally { setBusy(false); }
   }
@@ -154,8 +161,17 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
                 </div>
               </div>
 
+              <CostBreakdownFields
+                idPrefix="pur-cost"
+                values={breakdown}
+                onChange={(key, value) => setBreakdown((b) => ({ ...b, [key]: value }))}
+                baseCost={totalValue}
+                units={totalUnits}
+                summaryLabel="Landed value"
+              />
+
               <div className="flex flex-col gap-2 rounded-xl bg-neutral-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm text-neutral-600"><strong className="text-ink">{totalUnits}</strong> unit(s) · estimated value <strong className="text-ink">{formatCurrency(totalValue)}</strong></p>
+                <p className="text-sm text-neutral-600"><strong className="text-ink">{totalUnits}</strong> unit(s) · goods {formatCurrency(totalValue)} · extra {formatCurrency(extraCost)} · landed <strong className="text-ink">{formatCurrency(landedValue)}</strong></p>
                 <Button type="submit" loading={busy}><Truck /> Receive purchase into stock</Button>
               </div>
             </form>
@@ -174,11 +190,12 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
                   <div key={p.id} className="rounded-xl border border-neutral-200 p-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div><p className="font-mono text-xs font-bold text-ink">{p.purchaseNumber}</p><p className="mt-0.5 text-sm font-semibold">{p.supplier}</p></div>
-                      <p className="text-sm font-bold tabular-nums">{formatCurrency(p.totalAmount)}</p>
+                      <div className="text-right"><p className="text-sm font-bold tabular-nums">{formatCurrency(p.totalAmount)}</p>{costBreakdownTotal(p) > 0 ? <p className="text-xs text-neutral-500">Landed {formatCurrency(p.totalAmount + costBreakdownTotal(p))}</p> : null}</div>
                     </div>
                     <p className="mt-1 text-xs text-neutral-500">{formatDate(p.purchaseDate)} · {p.invoiceNumber ? `Invoice ${p.invoiceNumber}` : 'No invoice number'} · by {p.createdBy}</p>
+                    {costBreakdownTotal(p) > 0 ? <p className="mt-1 text-xs text-neutral-500">Breakdown: {COST_COMPONENTS.filter(({ key }) => p[key] > 0).map(({ key, label }) => `${label} ${formatCurrency(p[key])}`).join(' · ')}</p> : null}
                     <ul className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-xs text-neutral-600">
-                      {p.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="truncate"><ProductQuickView variantId={i.variantId}><Link href={`/variants/${i.variantId}`} className="font-mono font-semibold text-neutral-800 hover:underline">{i.sku}</Link></ProductQuickView> · <ProductQuickView productId={i.productId}><Link href={`/products/${i.productId}`} className="hover:underline">{i.productName}</Link></ProductQuickView></span><span className="shrink-0 font-semibold tabular-nums">{i.quantity} × {formatCurrency(i.unitCost)}</span></li>)}
+                      {p.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="truncate"><ProductQuickView variantId={i.variantId}><Link href={`/variants/${i.variantId}`} className="font-mono font-semibold text-neutral-800 hover:underline">{i.sku}</Link></ProductQuickView> · <ProductQuickView productId={i.productId}><Link href={`/products/${i.productId}`} className="hover:underline">{i.productName}</Link></ProductQuickView></span><span className="shrink-0 text-right font-semibold tabular-nums">{i.quantity} × {formatCurrency(i.unitCost)}{i.landedUnitCost !== null && i.landedUnitCost !== i.unitCost ? <span className="block text-[10px] font-normal text-neutral-500">Landed {formatCurrency(i.landedUnitCost)}</span> : null}</span></li>)}
                     </ul>
                     {p.notes ? <p className="mt-1.5 text-xs text-neutral-500">{p.notes}</p> : null}
                   </div>

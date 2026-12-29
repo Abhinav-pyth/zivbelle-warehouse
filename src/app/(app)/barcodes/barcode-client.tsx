@@ -30,6 +30,8 @@ interface Variant {
   barcodes: BarcodeInfo[];
 }
 interface SelectedItem { variant: Variant; quantity: number }
+interface BulkRegisterItem { variantId?: string; sku?: string; quantity?: number; success: boolean; error?: string }
+interface BulkRegisterResult { requestId: string; format: string; totalLabels: number; successful: number; failed: number; items: BulkRegisterItem[] }
 type Format = 'CODE128' | 'EAN13' | 'QRCODE';
 
 const FORMATS: { value: Format; label: string; hint: string }[] = [
@@ -143,10 +145,25 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
   }
 
   async function registerSelection(list: SelectedItem[]) {
-    return apiFetch<{ totalLabels: number }>('/api/barcodes/bulk-generate', {
+    return apiFetch<BulkRegisterResult>('/api/barcodes/bulk-generate', {
       method: 'POST',
       json: { format: 'CODE128', items: list.map(({ variant, quantity }) => ({ variantId: variant.id, quantity })) },
     });
+  }
+
+  function partialFailureMessage(result: BulkRegisterResult, requested: number) {
+    const failures = result.items.filter((item) => !item.success);
+    if (result.failed === 0 && failures.length === 0) return null;
+    const count = failures.length || result.failed;
+    const shown = failures.slice(0, 3).map((item) => `${item.sku ?? item.variantId ?? 'unknown'}: ${item.error ?? 'Registration failed'}`).join('; ');
+    const rest = count > 3 ? ` and ${count - 3} more` : '';
+    const detail = shown ? ` ${shown}${rest}.` : '';
+    return `Barcode registration failed for ${count} of ${requested} SKU${requested === 1 ? '' : 's'}.${detail}`;
+  }
+
+  function registeredOnly(list: SelectedItem[], result: BulkRegisterResult) {
+    const ok = new Set(result.items.filter((item) => item.success && item.variantId).map((item) => item.variantId as string));
+    return list.filter((item) => ok.has(item.variant.id));
   }
 
   async function openPreview() {
@@ -154,11 +171,20 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
     if (!list) return;
     setBusy('preview');
     try {
-      await registerSelection(list);
-      const labels = expandLabels(list);
+      const result = await registerSelection(list);
+      const failure = partialFailureMessage(result, list.length);
+      if (failure) {
+        if (result.successful === 0) { toast(failure, 'error'); return; }
+        toast(`${failure} Continuing with the ${result.successful} registered SKU${result.successful === 1 ? '' : 's'}.`, 'warning');
+      }
+      const active = registeredOnly(list, result);
+      if (active.length === 0) return;
+      const labels = expandLabels(active);
       setPreviewLabels(labels);
       setPreviewOpen(true);
+      const activeIds = new Set(active.map((item) => item.variant.id));
       setItems((prev) => prev.map((v) => {
+        if (!activeIds.has(v.id)) return v;
         const qty = selected[v.id]?.quantity ?? 0;
         if (!qty) return v;
         return { ...v, barcodes: v.barcodes.some((b) => b.format === 'CODE128') ? v.barcodes.map((b) => b.format === 'CODE128' ? { ...b, printCount: b.printCount + qty, lastPrintedAt: new Date().toISOString() } : b) : v.barcodes };
@@ -173,9 +199,17 @@ export function BarcodeClient({ initialItems, initialSearch, initialPage, initia
     if (!list) return;
     setBusy('pdf');
     try {
-      await registerSelection(list);
-      await downloadFrom('/api/barcodes/pdf', { method: 'POST', json: { items: list.map(({ variant, quantity }) => ({ variantId: variant.id, quantity })), dpi } }, 'zivbelle-product-labels-50x25mm.pdf');
-      toast(`Downloaded PDF with ${totalLabels} labels (50 × 25 mm pages).`, 'success');
+      const result = await registerSelection(list);
+      const failure = partialFailureMessage(result, list.length);
+      if (failure) {
+        if (result.successful === 0) { toast(failure, 'error'); return; }
+        toast(`${failure} Continuing with the ${result.successful} registered SKU${result.successful === 1 ? '' : 's'}.`, 'warning');
+      }
+      const active = registeredOnly(list, result);
+      if (active.length === 0) return;
+      const labelCount = active.reduce((sum, item) => sum + item.quantity, 0);
+      await downloadFrom('/api/barcodes/pdf', { method: 'POST', json: { items: active.map(({ variant, quantity }) => ({ variantId: variant.id, quantity })), dpi } }, 'zivbelle-product-labels-50x25mm.pdf');
+      toast(`Downloaded PDF with ${labelCount} label${labelCount === 1 ? '' : 's'} (50 × 25 mm pages).`, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'PDF download failed.', 'error');
     } finally { setBusy(null); }

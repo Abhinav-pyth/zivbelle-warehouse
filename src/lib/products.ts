@@ -6,6 +6,7 @@ import { applyMovement, getDefaultWarehouse, TX_OPTIONS } from './inventory';
 import { nextDocumentNumber } from './numbering';
 import type { SessionUser } from './auth';
 import { CACHE_TAGS, cachedRead } from './server-cache';
+import { landedCost, readCostBreakdown, type CostBreakdown } from './cost-breakdown';
 
 const loadSkuSettings = cachedRead('sku-rules', [CACHE_TAGS.skuRules], async (): Promise<SkuSettings> => {
   const row = await prisma.setting.findUnique({ where: { key: 'sku_rules' } });
@@ -72,7 +73,7 @@ export async function createProduct(
     gstRate: number;
     isActive?: boolean;
     variants?: VariantCreateInput[];
-  },
+  } & Partial<CostBreakdown>,
   user: SessionUser,
 ) {
   const settings = await getSkuSettings();
@@ -133,6 +134,9 @@ export async function createProduct(
     }
   }
 
+  const breakdown = readCostBreakdown(input);
+  const variantActualCost = landedCost(Number(input.costPrice) || 0, breakdown);
+
   return prisma.$transaction(async (tx) => {
     const productCode = await nextDocumentNumber(tx, 'PRD');
     const warehouse = await getDefaultWarehouse(tx);
@@ -147,6 +151,7 @@ export async function createProduct(
         description: input.description?.trim() || null,
         imageUrl: input.imageUrl?.trim() || null,
         costPrice: asMoney(input.costPrice),
+        ...breakdown,
         sellingPrice: asMoney(input.sellingPrice),
         mrp: asMoney(input.mrp),
         hsnCode: input.hsnCode.trim(),
@@ -164,7 +169,7 @@ export async function createProduct(
           sku: v.sku.toUpperCase(),
           barcodeValue: validateBarcodeValue(v.sku.toUpperCase()),
           gtin: v.gtin?.trim() || null,
-          costPrice: asMoney(v.costPrice ?? input.costPrice),
+          costPrice: asMoney(v.costPrice ?? variantActualCost),
           sellingPrice: asMoney(v.sellingPrice ?? input.sellingPrice),
           mrp: asMoney(v.mrp ?? input.mrp),
           weightGrams: v.weightGrams ?? null,
@@ -255,7 +260,7 @@ export async function createVariant(
         sku,
         barcodeValue: validateBarcodeValue(sku),
         gtin: input.gtin?.trim() || null,
-        costPrice: asMoney(input.costPrice ?? Number(product.costPrice)),
+        costPrice: asMoney(input.costPrice ?? landedCost(Number(product.costPrice), product)),
         sellingPrice: asMoney(input.sellingPrice ?? Number(product.sellingPrice)),
         mrp: asMoney(input.mrp ?? Number(product.mrp)),
         weightGrams: input.weightGrams ?? null,

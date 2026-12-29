@@ -32,7 +32,9 @@ export default async function StockInPage({ searchParams }: { searchParams: Prom
   const recent = purchases.map((p) => ({
     id: p.id, purchaseNumber: p.purchaseNumber, invoiceNumber: p.invoiceNumber, purchaseDate: p.purchaseDate, notes: p.notes,
     totalAmount: Number(p.totalAmount), supplier: p.supplier.name, createdBy: p.createdBy.name, createdAt: p.createdAt,
-    items: p.items.map((i) => ({ id: i.id, variantId: i.variant.id, productId: i.variant.product.id, sku: i.variant.sku, quantity: i.quantity, unitCost: Number(i.unitCost), productName: i.variant.product.name })),
+    transportCost: Number(p.transportCost), transferCost: Number(p.transferCost), boxCost: Number(p.boxCost), polytheneCost: Number(p.polytheneCost), paperCost: Number(p.paperCost),
+    barcodePrinterCost: Number(p.barcodePrinterCost), barcodeReaderCost: Number(p.barcodeReaderCost), barcodePaperCost: Number(p.barcodePaperCost), otherCost: Number(p.otherCost),
+    items: p.items.map((i) => ({ id: i.id, variantId: i.variant.id, productId: i.variant.product.id, sku: i.variant.sku, quantity: i.quantity, unitCost: Number(i.unitCost), landedUnitCost: i.landedUnitCost === null ? null : Number(i.landedUnitCost), productName: i.variant.product.name })),
   }));
   const today = new Date().toISOString().slice(0, 10);
   return (
