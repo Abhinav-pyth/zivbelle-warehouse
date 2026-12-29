@@ -27,10 +27,15 @@ export async function resetDatabase() {
       SELECT name AS name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_prisma_migrations'`;
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe('PRAGMA defer_foreign_keys = ON');
+      // The ledger triggers block deletes. Test cleanup removes them and adds them again.
+      await tx.$executeRawUnsafe('DROP TRIGGER IF EXISTS "InventoryMovement_no_update"');
+      await tx.$executeRawUnsafe('DROP TRIGGER IF EXISTS "InventoryMovement_no_delete"');
       for (const r of rows) {
         const tbl = r.name.replace(/"/g, '""');
         await tx.$executeRawUnsafe(`DELETE FROM "${tbl}"`);
       }
+      await tx.$executeRawUnsafe(`CREATE TRIGGER IF NOT EXISTS "InventoryMovement_no_update" BEFORE UPDATE ON "InventoryMovement" BEGIN SELECT RAISE(ABORT, 'InventoryMovement is append-only and cannot be updated'); END`);
+      await tx.$executeRawUnsafe(`CREATE TRIGGER IF NOT EXISTS "InventoryMovement_no_delete" BEFORE DELETE ON "InventoryMovement" BEGIN SELECT RAISE(ABORT, 'InventoryMovement is append-only and cannot be deleted'); END`);
     });
     return;
   }

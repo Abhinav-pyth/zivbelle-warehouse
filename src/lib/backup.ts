@@ -105,6 +105,16 @@ export const BACKUP_MODELS = [
 
 export const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;
 
+export const LEDGER_TRIGGERS = ['InventoryMovement_no_update', 'InventoryMovement_no_delete'] as const;
+
+/** SQL that adds the append-only ledger guards again after a verified restore. */
+export function ledgerTriggerSql(): string[] {
+  return [
+    `CREATE TRIGGER IF NOT EXISTS "InventoryMovement_no_update" BEFORE UPDATE ON "InventoryMovement" BEGIN SELECT RAISE(ABORT, 'InventoryMovement is append-only and cannot be updated'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "InventoryMovement_no_delete" BEFORE DELETE ON "InventoryMovement" BEGIN SELECT RAISE(ABORT, 'InventoryMovement is append-only and cannot be deleted'); END`,
+  ];
+}
+
 export function isEphemeralStorage(): boolean {
   if (process.env.VERCEL === '1') return true;
   return typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
@@ -414,6 +424,102 @@ export async function listBackups() {
   return (await listBackupRecords()).map((record) => record.name);
 }
 
+function backupNameDate(name: string): number | null {
+  const raw = name.replace(/^backup-/, '').replace(/\.json$/, '');
+  const iso = raw.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, 'T$1:$2:$3.$4Z');
+  const time = Date.parse(iso);
+  return Number.isNaN(time) ? null : time;
+}
+
+export interface BackupStatus {
+  generatedAt: string;
+  ok: boolean;
+  latestBackup: string | null;
+  latestBackupAt: string | null;
+  latestBackupAgeHours: number | null;
+  latestBackupDurable: boolean;
+  totalBackups: number;
+  durableBackups: number;
+  maxAgeHours: number;
+  ephemeralHost: boolean;
+  storage: {
+    r2: boolean;
+    s3: boolean;
+    googleDriveConfigured: boolean;
+    googleDriveConnected: boolean;
+  };
+  warnings: string[];
+}
+
+/** Real backup status from the backup list and configured remote stores. */
+export async function getBackupStatus(nowMs = Date.now()): Promise<BackupStatus> {
+  const maxAgeHours = Math.max(1, Number(process.env.BACKUP_STATUS_MAX_AGE_HOURS ?? '24') || 24);
+  const records = await listBackupRecords();
+  let r2 = false;
+  try {
+    r2 = await r2Available();
+  } catch {
+    r2 = false;
+  }
+  let s3 = false;
+  try {
+    const mod = await import('./s3-storage');
+    s3 = typeof mod.s3Configured === 'function' ? mod.s3Configured() : false;
+  } catch {
+    s3 = false;
+  }
+  let googleDriveConfigured = false;
+  let googleDriveConnected = false;
+  try {
+    const mod = await import('./google-drive');
+    googleDriveConfigured = typeof mod.googleDriveConfigured === 'function' ? mod.googleDriveConfigured() : false;
+    if (googleDriveConfigured) {
+      const status = await mod.getGoogleDriveStatus();
+      googleDriveConnected = Boolean(status.connected);
+    }
+  } catch {
+    googleDriveConnected = false;
+  }
+
+  // Records are sorted newest first by name.
+  const sorted = [...records].sort((a, b) => (backupNameDate(b.name) ?? 0) - (backupNameDate(a.name) ?? 0));
+  const latest = sorted[0] ?? null;
+  const latestTime = latest ? backupNameDate(latest.name) : null;
+  const latestAt = latestTime !== null ? new Date(latestTime).toISOString() : null;
+  const ageHours = latestTime !== null ? Math.round(((nowMs - latestTime) / 3_600_000) * 10) / 10 : null;
+  const durableCount = records.filter((r) => r.durable).length;
+  const ephemeralHost = isEphemeralStorage();
+  const warnings: string[] = [];
+
+  if (!latest) warnings.push('No backup file found. Create a backup before any destructive change.');
+  else {
+    if (!latest.durable) warnings.push('The latest backup is stored only on this server. Add R2, S3 or Google Drive storage.');
+    if (ageHours !== null && ageHours > maxAgeHours) warnings.push(`The latest backup is ${ageHours} hours old (limit ${maxAgeHours} hours).`);
+  }
+  if (!r2 && !s3 && !googleDriveConnected) {
+    warnings.push('No durable off-server backup store is connected.');
+  }
+  if (ephemeralHost && !r2 && !s3 && !googleDriveConfigured) {
+    warnings.push('This server uses temporary storage. Backups on local disk can be lost on restart.');
+  }
+
+  const ok = Boolean(latest && latest.durable && ageHours !== null && ageHours <= maxAgeHours && warnings.length === 0);
+  return {
+    generatedAt: new Date(nowMs).toISOString(),
+    ok,
+    latestBackup: latest?.name ?? null,
+    latestBackupAt: latestAt,
+    latestBackupAgeHours: ageHours,
+    latestBackupDurable: Boolean(latest?.durable),
+    totalBackups: records.length,
+    durableBackups: durableCount,
+    maxAgeHours,
+    ephemeralHost,
+    storage: { r2, s3, googleDriveConfigured, googleDriveConnected },
+    warnings,
+  };
+}
+
 export async function readBackupFile(fileName: string) {
   if (!BACKUP_NAME.test(fileName)) throw new ApiError(422, 'Backup file name is not valid.', 'INVALID_BACKUP_NAME');
   const localPath = path.join(backupDir(), fileName);
@@ -518,6 +624,10 @@ async function restoreWithD1Batch(
   companyDocumentRows: Record<string, unknown>[] | null,
 ): Promise<number> {
   const statements: D1StatementLike[] = [];
+  // The verified restore is the only path allowed to replace ledger rows.
+  for (const trigger of LEDGER_TRIGGERS) {
+    statements.push(d1.prepare(`DROP TRIGGER IF EXISTS ${quoteSqlIdentifier(trigger)}`));
+  }
   for (const modelKey of [...BACKUP_MODELS].reverse()) {
     statements.push(d1.prepare(`DELETE FROM ${quoteSqlIdentifier(backupTableName(modelKey))}`));
   }
@@ -549,6 +659,7 @@ async function restoreWithD1Batch(
       }
     }
   }
+  for (const sql of ledgerTriggerSql()) statements.push(d1.prepare(sql));
   await d1.batch(statements);
   return restored;
 }
@@ -572,6 +683,10 @@ export async function restoreBackup(raw: string, client: unknown = prisma) {
     restored = await restoreWithD1Batch(d1, payload, companyDocumentRows);
   } else {
   const operations: Prisma.PrismaPromise<unknown>[] = [];
+    // The verified restore is the only path allowed to replace ledger rows.
+    for (const trigger of LEDGER_TRIGGERS) {
+      operations.push(dbClient.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "${trigger}"`));
+    }
     // Use one batch transaction so it works on SQLite, PostgreSQL and Cloudflare D1.
     // Delete in reverse dependency order (children first) so foreign keys are respected.
     for (const model of [...BACKUP_MODELS].reverse()) {
@@ -587,6 +702,7 @@ export async function restoreBackup(raw: string, client: unknown = prisma) {
       operations.push(delegate.createMany({ data: rows as never[] }));
       restored += rows.length;
     }
+    for (const sql of ledgerTriggerSql()) operations.push(dbClient.$executeRawUnsafe(sql));
   await dbClient.$transaction(operations);
   }
   const dir = receiptDir();
