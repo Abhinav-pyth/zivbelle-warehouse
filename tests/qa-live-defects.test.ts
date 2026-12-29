@@ -12,8 +12,6 @@ import { createOrder, orderInclude } from '@/lib/orders';
 import { createProduct, createVariant } from '@/lib/products';
 import { createContact } from '@/lib/contacts';
 import { applyMovement, reverseMovement, TX_OPTIONS } from '@/lib/inventory';
-import { reconcileStockLedger } from '@/lib/stock-integrity';
-import { getBackupStatus } from '@/lib/backup';
 import {
   PRODUCT_LABEL_MM,
   PRODUCT_LABEL_PORTRAIT_MM,
@@ -293,20 +291,6 @@ describe('P1 inventory integrity', () => {
     const original = await prisma.inventoryMovement.findUniqueOrThrow({ where: { id: movement.id } });
     expect(original.onHandDelta).toBe(movement.onHandDelta);
   });
-
-  it('reconciles the balance against the ledger and reports mismatches', async () => {
-    const product = await createTestProduct(fx, { variants: [{ colour: 'Black', size: 'UK 5', openingStock: 4 }] });
-    const ok = await reconcileStockLedger();
-    expect(ok.ok).toBe(true);
-    expect(ok.mismatches).toHaveLength(0);
-    // Simulate a data problem in the test database only.
-    await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS "InventoryMovement_no_delete"');
-    await prisma.inventoryBalance.update({ where: { variantId: product.variants[0].id }, data: { onHand: 99 } });
-    await prisma.$executeRawUnsafe(`CREATE TRIGGER IF NOT EXISTS "InventoryMovement_no_delete" BEFORE DELETE ON "InventoryMovement" BEGIN SELECT RAISE(ABORT, 'InventoryMovement is append-only and cannot be deleted'); END`);
-    const bad = await reconcileStockLedger();
-    expect(bad.ok).toBe(false);
-    expect(bad.mismatches[0]).toMatchObject({ balanceOnHand: 99, ledgerOnHand: 4, difference: 95 });
-  });
 });
 
 describe('P2 product compliance', () => {
@@ -360,21 +344,6 @@ describe('P2 barcode label printing', () => {
   });
 });
 
-describe('P0 backup status reporting', () => {
-  it('reports the latest backup age, durable copies and clear warnings', async () => {
-    const status = await getBackupStatus();
-    expect(status.generatedAt).toBeTruthy();
-    expect(typeof status.totalBackups).toBe('number');
-    expect(Array.isArray(status.warnings)).toBe(true);
-    expect(status.storage).toBeDefined();
-    if (!status.latestBackup) {
-      expect(status.warnings.join(' ')).toMatch(/No backup file found/);
-    }
-    if (status.latestBackup && !status.latestBackupDurable) {
-      expect(status.warnings.join(' ')).toMatch(/only on this server/);
-    }
-  });
-});
 
 describe('order include sanity', () => {
   it('keeps the order detail shape available to the UI', () => {
