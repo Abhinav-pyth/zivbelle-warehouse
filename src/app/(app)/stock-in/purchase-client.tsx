@@ -15,6 +15,7 @@ import { formatCurrency, formatDate } from '@/lib/utils';
 import { ProductQuickView } from '@/components/product-quick-view';
 import { CostBreakdownFields, costBreakdownStrings, type CostBreakdownStrings } from '@/components/cost-breakdown-fields';
 import { COST_COMPONENTS, costBreakdownTotal } from '@/lib/cost-breakdown';
+import { EditPurchaseDialog, CancelPurchaseDialog } from './purchase-dialogs';
 
 interface SupplierOpt { id: string; name: string; gstin?: string | null }
 interface VariantOpt { id: string; productId: string; sku: string; costPrice: number; label: string }
@@ -24,7 +25,7 @@ interface Line { key: number; sku: string; quantity: string; unitCost: string }
 let lineKey = 0;
 const newLine = (): Line => ({ key: ++lineKey, sku: '', quantity: '1', unitCost: '' });
 
-export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, bankAccounts = [], initialSku = '' }: { suppliers: SupplierOpt[]; variants: VariantOpt[]; recent: { rows: PurchaseRow[]; today: string }; canRecordExpense?: boolean; bankAccounts?: { id: string; label: string }[]; initialSku?: string }) {
+export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, canAdjust = false, bankAccounts = [], initialSku = '' }: { suppliers: SupplierOpt[]; variants: VariantOpt[]; recent: { rows: PurchaseRow[]; today: string }; canRecordExpense?: boolean; canAdjust?: boolean; bankAccounts?: { id: string; label: string }[]; initialSku?: string }) {
   const router = useRouter();
   const { toast } = useToast();
   const [supplierId, setSupplierId] = React.useState('');
@@ -44,6 +45,8 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
   const [paidBy, setPaidBy] = React.useState('');
   const [bankAccountId, setBankAccountId] = React.useState((bankAccounts.find((b) => /hdfc/i.test(b.label)) ?? bankAccounts[0])?.id ?? '');
   const [expenseTxnId, setExpenseTxnId] = React.useState('');
+  const [editPurchase, setEditPurchase] = React.useState<PurchaseRow | null>(null);
+  const [cancelPurchase, setCancelPurchase] = React.useState<PurchaseRow | null>(null);
 
   const variantBySku = React.useMemo(() => new Map(variants.map((v) => [v.sku, v])), [variants]);
 
@@ -199,6 +202,12 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
                       {p.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="truncate"><ProductQuickView variantId={i.variantId}><Link href={`/variants/${i.variantId}`} className="font-mono font-semibold text-neutral-800 hover:underline">{i.sku}</Link></ProductQuickView> · <ProductQuickView productId={i.productId}><Link href={`/products/${i.productId}`} className="hover:underline">{i.productName}</Link></ProductQuickView></span><span className="shrink-0 text-right font-semibold tabular-nums">{i.quantity} × {formatCurrency(i.unitCost)}{i.landedUnitCost !== null && i.landedUnitCost !== i.unitCost ? <span className="block text-[10px] font-normal text-neutral-500">Landed {formatCurrency(i.landedUnitCost)}</span> : null}</span></li>)}
                     </ul>
                     {p.notes ? <p className="mt-1.5 text-xs text-neutral-500">{p.notes}</p> : null}
+                    {canAdjust ? (
+                      <div className="mt-2 flex flex-wrap gap-2 border-t border-neutral-100 pt-2">
+                        <Button type="button" size="sm" variant="secondary" onClick={() => setEditPurchase(p)}>Edit purchase</Button>
+                        <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:bg-red-50" onClick={() => setCancelPurchase(p)}>Cancel purchase</Button>
+                      </div>
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -206,6 +215,23 @@ export function PurchaseClient({ suppliers, variants, recent, canRecordExpense, 
           </CardContent>
         </Card>
       </div>
+
+      {editPurchase ? (
+        <EditPurchaseDialog
+          purchase={editPurchase}
+          suppliers={suppliers}
+          variants={variants}
+          onClose={() => setEditPurchase(null)}
+          onSaved={() => { setEditPurchase(null); router.refresh(); }}
+        />
+      ) : null}
+      {cancelPurchase ? (
+        <CancelPurchaseDialog
+          purchase={cancelPurchase}
+          onClose={() => setCancelPurchase(null)}
+          onSaved={() => { setCancelPurchase(null); router.refresh(); }}
+        />
+      ) : null}
     </div>
   );
 }

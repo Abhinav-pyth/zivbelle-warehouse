@@ -109,7 +109,7 @@ export async function moveLockedBalance(
     reserved: newReserved,
   };
   if (input.type === 'OPENING' || input.type === 'OPENING_STOCK') data.openingStock = { increment: onHandDelta };
-  if (input.type === 'STOCK_IN' || input.type === 'MANUAL_STOCK_IN' || input.type === 'PURCHASE_RECEIVED') data.totalReceived = { increment: onHandDelta };
+  if (input.type === 'STOCK_IN' || input.type === 'MANUAL_STOCK_IN' || input.type === 'PURCHASE_RECEIVED' || input.type === 'PURCHASE_ADJUSTMENT') data.totalReceived = { increment: onHandDelta };
   if (input.type === 'SALE' || input.type === 'ORDER_DISPATCHED') data.totalSold = { increment: -onHandDelta };
   if (input.type === 'RETURN' || input.type === 'CUSTOMER_RETURN') data.totalReturned = { increment: onHandDelta };
   if (input.type === 'DAMAGE' || input.type === 'DAMAGED') {

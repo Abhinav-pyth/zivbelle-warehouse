@@ -30,6 +30,7 @@ export default async function AccountsPage() {
       include: { fromBankAccount: { select: { bankName: true } }, toBankAccount: { select: { bankName: true } } },
     }),
     prisma.purchase.findMany({
+      where: { cancelledAt: null },
       orderBy: { purchaseDate: 'desc' },
       take: 200,
       select: { id: true, purchaseNumber: true, purchaseDate: true, totalAmount: true, supplier: { select: { name: true } }, expense: { select: { id: true, amount: true } } },

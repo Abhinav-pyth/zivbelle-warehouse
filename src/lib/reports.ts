@@ -316,7 +316,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
       ];
       const [orderItems, purchaseItems] = await Promise.all([
         prisma.orderItem.findMany({ where: { order: { orderDate: created, status: { not: 'CANCELLED' } } }, include: { order: { select: { orderDate: true } }, variant: { include: { product: true } } } }),
-        prisma.purchaseItem.findMany({ where: { purchase: { purchaseDate: created } }, include: { purchase: { select: { purchaseDate: true } }, variant: { include: { product: true } } } }),
+        prisma.purchaseItem.findMany({ where: { purchase: { purchaseDate: created, cancelledAt: null } }, include: { purchase: { select: { purchaseDate: true } }, variant: { include: { product: true } } } }),
       ]);
       const months = new Map<string, { month: string; taxableSales: number; outputGst: number; taxablePurchases: number; inputGst: number }>();
       const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -433,7 +433,7 @@ export async function runReport(type: string, input: ReportInput): Promise<Repor
         { key: 'total', label: 'Bill total' }, { key: 'paid', label: 'Paid' }, { key: 'outstanding', label: 'Outstanding' }, { key: 'status', label: 'Status' },
       ];
       const purchases = await prisma.purchase.findMany({
-        where: search ? { OR: [{ supplier: { name: { contains: search } } }, { purchaseNumber: { contains: search } }] } : undefined,
+        where: { cancelledAt: null, ...(search ? { OR: [{ supplier: { name: { contains: search } } }, { purchaseNumber: { contains: search } }] } : {}) },
         orderBy: { purchaseDate: 'desc' }, take: 5000,
         include: { supplier: { select: { name: true } }, expense: { select: { amount: true } } },
       });

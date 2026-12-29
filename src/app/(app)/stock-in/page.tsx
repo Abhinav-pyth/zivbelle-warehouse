@@ -23,6 +23,7 @@ export default async function StockInPage({ searchParams }: { searchParams: Prom
       select: { id: true, sku: true, costPrice: true, product: { select: { id: true, name: true } }, colour: { select: { name: true } }, size: { select: { label: true } } },
     }),
     prisma.purchase.findMany({
+      where: { cancelledAt: null },
       orderBy: { createdAt: 'desc' }, take: 30,
       include: { supplier: { select: { name: true } }, createdBy: { select: { name: true } }, items: { include: { variant: { select: { id: true, sku: true, product: { select: { id: true, name: true } } } } } } },
     }),
@@ -39,7 +40,7 @@ export default async function StockInPage({ searchParams }: { searchParams: Prom
   const today = new Date().toISOString().slice(0, 10);
   return (
     <div>
-      <PurchaseClient suppliers={serialize(suppliers)} variants={options} recent={serialize({ rows: recent, today })} canRecordExpense={can(user.role, 'reports.financial')} bankAccounts={bankAccounts.map((b) => ({ id: b.id, label: `${b.bankName} · ${b.accountNumber}` }))} initialSku={prefillSku} />
+      <PurchaseClient suppliers={serialize(suppliers)} variants={options} recent={serialize({ rows: recent, today })} canRecordExpense={can(user.role, 'reports.financial')} canAdjust={can(user.role, 'inventory.adjust')} bankAccounts={bankAccounts.map((b) => ({ id: b.id, label: `${b.bankName} · ${b.accountNumber}` }))} initialSku={prefillSku} />
       <p className="mt-4 text-xs text-neutral-500">Tip: for single-item receiving without a purchase entry, use <Link href="/scanner" className="font-semibold text-ink underline underline-offset-2">Barcode Scanner → Stock In</Link>. Both methods write STOCK_IN ledger movements. <span className="sr-only">{formatDate(new Date())}<ScanLine /></span></p>
     </div>
   );

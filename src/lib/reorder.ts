@@ -135,6 +135,7 @@ export async function calculateReorderPlan(options: ReorderFilters = {}): Promis
   }
 
   const purchaseItems = await prisma.purchaseItem.findMany({
+    where: { purchase: { cancelledAt: null } },
     select: { variantId: true, quantity: true, receivedQty: true },
   });
   const incomingByVariant = new Map<string, number>();

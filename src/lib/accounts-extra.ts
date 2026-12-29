@@ -47,6 +47,7 @@ export async function recordPurchasePayment(purchaseId: string, input: PurchaseP
       include: { expense: true, supplier: { select: { name: true } } },
     });
     if (!purchase) throw new ApiError(404, 'Purchase not found.', 'PURCHASE_NOT_FOUND');
+    if (purchase.cancelledAt) throw new ApiError(409, `Purchase ${purchase.purchaseNumber} is cancelled. Payments cannot be recorded.`, 'PURCHASE_CANCELLED');
     if (input.bankAccountId) {
       const bank = await tx.bankAccount.findUnique({ where: { id: input.bankAccountId }, select: { id: true } });
       if (!bank) throw new ApiError(422, 'Select a valid bank account.', 'INVALID_BANK_ACCOUNT');

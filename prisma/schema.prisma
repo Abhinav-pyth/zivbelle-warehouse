@@ -674,12 +674,17 @@ model Purchase {
   createdById    String
   createdBy      User           @relation(fields: [createdById], references: [id])
   createdAt      DateTime       @default(now())
+  cancelledAt    DateTime?
+  cancelledById  String?
+  cancelReason   String?
   items          PurchaseItem[]
   expense        Expense?
+  extraExpenses  Expense[]      @relation("PurchaseExtraExpenses")
 
   @@index([supplierId])
   @@index([purchaseOrderId])
   @@index([purchaseDate])
+  @@index([cancelledAt])
 }
 
 model PurchaseItem {
@@ -848,6 +853,8 @@ model Expense {
   bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
   purchaseId    String?  @unique
   purchase      Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  extraPurchaseId String?
+  extraPurchase   Purchase? @relation("PurchaseExtraExpenses", fields: [extraPurchaseId], references: [id], onDelete: SetNull)
   manufacturerId String?
   manufacturer   Manufacturer? @relation(fields: [manufacturerId], references: [id], onDelete: SetNull)
   receiptUrl    String?
@@ -865,6 +872,7 @@ model Expense {
   @@index([manufacturerId])
   @@index([spentOn])
   @@index([transactionId])
+  @@index([extraPurchaseId])
 }
 
 // Business bank accounts used for payments/receipts.

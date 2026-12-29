@@ -44,8 +44,9 @@ export async function GET(request: Request) {
     const requestedSize = Number(searchParams.get('pageSize')) || 25;
     const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : Math.min(100, Math.max(1, requestedSize));
     const [total, purchases] = await Promise.all([
-      prisma.purchase.count(),
+      prisma.purchase.count({ where: { cancelledAt: null } }),
       prisma.purchase.findMany({
+        where: { cancelledAt: null },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
