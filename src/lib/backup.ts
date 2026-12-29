@@ -58,6 +58,18 @@ async function inlineCompanyDocumentBytes(rows: Record<string, unknown>[]): Prom
   }
 }
 
+async function inlineFileAssetBytes(rows: Record<string, unknown>[]): Promise<void> {
+  for (const row of rows) {
+    if (row.storage !== 'r2' || !row.r2Key || row.data) continue;
+    try {
+      const bytes = await downloadFromR2(String(row.r2Key));
+      if (bytes) row.data = bytes;
+    } catch {
+      // Keep the backup going when one object cannot be read.
+    }
+  }
+}
+
 async function prepareCompanyDocumentRestore(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
   let r2Ready = false;
   try {
@@ -91,6 +103,39 @@ async function prepareCompanyDocumentRestore(rows: Record<string, unknown>[]): P
   return out;
 }
 
+async function prepareFileAssetRestore(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
+  let r2Ready = false;
+  try {
+    r2Ready = await r2Available();
+  } catch {
+    r2Ready = false;
+  }
+  const out: Record<string, unknown>[] = [];
+  for (const source of rows) {
+    const row = fromBackupRow(source);
+    const storage = row.storage === 'r2' ? 'r2' : 'db';
+    const rawData = row.data;
+    const bytes = rawData instanceof Uint8Array ? Buffer.from(rawData) : null;
+    const fileName = typeof row.fileName === 'string' ? row.fileName : 'file';
+    const mimeType = typeof row.mimeType === 'string' ? row.mimeType : 'application/octet-stream';
+    const existingKey = typeof row.r2Key === 'string' && row.r2Key ? row.r2Key : null;
+    if (storage === 'r2' && bytes && bytes.length > 0) {
+      if (r2Ready) {
+        const key = existingKey ?? r2KeyFor(fileName);
+        await uploadToR2(key, new Uint8Array(bytes), mimeType);
+        out.push({ ...row, data: null, storage: 'r2', r2Key: key });
+      } else {
+        out.push({ ...row, data: bytes, storage: 'db', r2Key: null });
+      }
+    } else if (storage === 'r2') {
+      out.push({ ...row, data: null, storage: 'r2', r2Key: existingKey });
+    } else {
+      out.push({ ...row, data: bytes ?? null, storage: 'db', r2Key: null });
+    }
+  }
+  return out;
+}
+
 /** Tables in an order that satisfies foreign keys when rows are inserted. */
 export const BACKUP_MODELS = [
   'role', 'permission', 'rolePermission', 'user', 'recoveryCode', 'twoFactorChallenge', 'session', 'rateLimitBucket',
@@ -104,6 +149,16 @@ export const BACKUP_MODELS = [
 ];
 
 export const BACKUP_NAME = /^backup-[0-9TZ-]+\.json$/;
+
+export const LEDGER_TRIGGERS = ['InventoryMovement_no_update', 'InventoryMovement_no_delete'] as const;
+
+/** SQL that adds the append-only ledger guards again after a verified restore. */
+export function ledgerTriggerSql(): string[] {
+  return [
+    `CREATE TRIGGER IF NOT EXISTS "InventoryMovement_no_update" BEFORE UPDATE ON "InventoryMovement" BEGIN SELECT RAISE(ABORT, 'InventoryMovement is append-only and cannot be updated'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "InventoryMovement_no_delete" BEFORE DELETE ON "InventoryMovement" BEGIN SELECT RAISE(ABORT, 'InventoryMovement is append-only and cannot be deleted'); END`,
+  ];
+}
 
 export function isEphemeralStorage(): boolean {
   if (process.env.VERCEL === '1') return true;
@@ -209,15 +264,20 @@ export function validateBackupPayload(payload: unknown): asserts payload is Back
     if (typeof row.fileName !== 'string' || !row.fileName) invalidBackup('file asset row has no file name.');
     if (typeof row.mimeType !== 'string' || !row.mimeType) invalidBackup('file asset row has no MIME type.');
     if (!Number.isInteger(row.sizeBytes) || (row.sizeBytes as number) < 0) invalidBackup('file asset row has a bad size.');
-    const encoding = row.encoding === undefined ? 'raw' : row.encoding;
-    if (encoding !== 'raw' && encoding !== 'gzip') invalidBackup(`file asset "${row.fileName}" has an unknown encoding.`);
-    const bytes = decodeBytesStrict(row.data);
-    if (!bytes) invalidBackup(`file asset "${row.fileName}" has bad data.`);
-    try {
-      const decoded = encoding === 'gzip' ? gunzipSync(bytes) : bytes;
-      if (decoded.byteLength !== row.sizeBytes) invalidBackup(`file asset "${row.fileName}" size does not match its data.`);
-    } catch {
-      invalidBackup(`file asset "${row.fileName}" data is corrupt.`);
+    const storage = row.storage === 'r2' ? 'r2' : 'db';
+    const hasData = row.data !== undefined && row.data !== null;
+    if (storage === 'db' && !hasData) invalidBackup(`file asset "${row.fileName}" has no data.`);
+    if (hasData) {
+      const encoding = row.encoding === undefined ? 'raw' : row.encoding;
+      if (encoding !== 'raw' && encoding !== 'gzip') invalidBackup(`file asset "${row.fileName}" has an unknown encoding.`);
+      const bytes = decodeBytesStrict(row.data);
+      if (!bytes) invalidBackup(`file asset "${row.fileName}" has bad data.`);
+      try {
+        const decoded = encoding === 'gzip' ? gunzipSync(bytes) : bytes;
+        if (decoded.byteLength !== row.sizeBytes) invalidBackup(`file asset "${row.fileName}" size does not match its data.`);
+      } catch {
+        invalidBackup(`file asset "${row.fileName}" data is corrupt.`);
+      }
     }
   }
   for (const row of rowsOf('companyDocument')) {
@@ -285,6 +345,7 @@ export async function createBackup(client: unknown = prisma) {
   for (const model of BACKUP_MODELS) {
     const rows = await (dbClient as unknown as Record<string, { findMany: (args?: unknown) => Promise<Record<string, unknown>[]> }>)[model].findMany();
     if (model === 'companyDocument') await inlineCompanyDocumentBytes(rows);
+    if (model === 'fileAsset') await inlineFileAssetBytes(rows);
     const mapped = rows.map((row) => toBackupRow(row));
     tables[model] = mapped;
     modelCounts[model] = mapped.length;
@@ -414,6 +475,102 @@ export async function listBackups() {
   return (await listBackupRecords()).map((record) => record.name);
 }
 
+function backupNameDate(name: string): number | null {
+  const raw = name.replace(/^backup-/, '').replace(/\.json$/, '');
+  const iso = raw.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, 'T$1:$2:$3.$4Z');
+  const time = Date.parse(iso);
+  return Number.isNaN(time) ? null : time;
+}
+
+export interface BackupStatus {
+  generatedAt: string;
+  ok: boolean;
+  latestBackup: string | null;
+  latestBackupAt: string | null;
+  latestBackupAgeHours: number | null;
+  latestBackupDurable: boolean;
+  totalBackups: number;
+  durableBackups: number;
+  maxAgeHours: number;
+  ephemeralHost: boolean;
+  storage: {
+    r2: boolean;
+    s3: boolean;
+    googleDriveConfigured: boolean;
+    googleDriveConnected: boolean;
+  };
+  warnings: string[];
+}
+
+/** Real backup status from the backup list and configured remote stores. */
+export async function getBackupStatus(nowMs = Date.now()): Promise<BackupStatus> {
+  const maxAgeHours = Math.max(1, Number(process.env.BACKUP_STATUS_MAX_AGE_HOURS ?? '24') || 24);
+  const records = await listBackupRecords();
+  let r2 = false;
+  try {
+    r2 = await r2Available();
+  } catch {
+    r2 = false;
+  }
+  let s3 = false;
+  try {
+    const mod = await import('./s3-storage');
+    s3 = typeof mod.s3Configured === 'function' ? mod.s3Configured() : false;
+  } catch {
+    s3 = false;
+  }
+  let googleDriveConfigured = false;
+  let googleDriveConnected = false;
+  try {
+    const mod = await import('./google-drive');
+    googleDriveConfigured = typeof mod.googleDriveConfigured === 'function' ? mod.googleDriveConfigured() : false;
+    if (googleDriveConfigured) {
+      const status = await mod.getGoogleDriveStatus();
+      googleDriveConnected = Boolean(status.connected);
+    }
+  } catch {
+    googleDriveConnected = false;
+  }
+
+  // Records are sorted newest first by name.
+  const sorted = [...records].sort((a, b) => (backupNameDate(b.name) ?? 0) - (backupNameDate(a.name) ?? 0));
+  const latest = sorted[0] ?? null;
+  const latestTime = latest ? backupNameDate(latest.name) : null;
+  const latestAt = latestTime !== null ? new Date(latestTime).toISOString() : null;
+  const ageHours = latestTime !== null ? Math.round(((nowMs - latestTime) / 3_600_000) * 10) / 10 : null;
+  const durableCount = records.filter((r) => r.durable).length;
+  const ephemeralHost = isEphemeralStorage();
+  const warnings: string[] = [];
+
+  if (!latest) warnings.push('No backup file found. Create a backup before any destructive change.');
+  else {
+    if (!latest.durable) warnings.push('The latest backup is stored only on this server. Add R2, S3 or Google Drive storage.');
+    if (ageHours !== null && ageHours > maxAgeHours) warnings.push(`The latest backup is ${ageHours} hours old (limit ${maxAgeHours} hours).`);
+  }
+  if (!r2 && !s3 && !googleDriveConnected) {
+    warnings.push('No durable off-server backup store is connected.');
+  }
+  if (ephemeralHost && !r2 && !s3 && !googleDriveConfigured) {
+    warnings.push('This server uses temporary storage. Backups on local disk can be lost on restart.');
+  }
+
+  const ok = Boolean(latest && latest.durable && ageHours !== null && ageHours <= maxAgeHours && warnings.length === 0);
+  return {
+    generatedAt: new Date(nowMs).toISOString(),
+    ok,
+    latestBackup: latest?.name ?? null,
+    latestBackupAt: latestAt,
+    latestBackupAgeHours: ageHours,
+    latestBackupDurable: Boolean(latest?.durable),
+    totalBackups: records.length,
+    durableBackups: durableCount,
+    maxAgeHours,
+    ephemeralHost,
+    storage: { r2, s3, googleDriveConfigured, googleDriveConnected },
+    warnings,
+  };
+}
+
 export async function readBackupFile(fileName: string) {
   if (!BACKUP_NAME.test(fileName)) throw new ApiError(422, 'Backup file name is not valid.', 'INVALID_BACKUP_NAME');
   const localPath = path.join(backupDir(), fileName);
@@ -516,8 +673,13 @@ async function restoreWithD1Batch(
   d1: D1DatabaseLike,
   payload: BackupFile,
   companyDocumentRows: Record<string, unknown>[] | null,
+  fileAssetRows: Record<string, unknown>[] | null,
 ): Promise<number> {
   const statements: D1StatementLike[] = [];
+  // The verified restore is the only path allowed to replace ledger rows.
+  for (const trigger of LEDGER_TRIGGERS) {
+    statements.push(d1.prepare(`DROP TRIGGER IF EXISTS ${quoteSqlIdentifier(trigger)}`));
+  }
   for (const modelKey of [...BACKUP_MODELS].reverse()) {
     statements.push(d1.prepare(`DELETE FROM ${quoteSqlIdentifier(backupTableName(modelKey))}`));
   }
@@ -525,7 +687,9 @@ async function restoreWithD1Batch(
   for (const modelKey of BACKUP_MODELS) {
     const rows = modelKey === 'companyDocument' && companyDocumentRows
       ? companyDocumentRows
-      : (payload.tables[modelKey] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
+      : modelKey === 'fileAsset' && fileAssetRows
+        ? fileAssetRows
+        : (payload.tables[modelKey] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
     if (!rows.length) continue;
     const table = backupTableName(modelKey);
     const groups = new Map<string, { columns: string[]; rows: Record<string, unknown>[] }>();
@@ -549,6 +713,7 @@ async function restoreWithD1Batch(
       }
     }
   }
+  for (const sql of ledgerTriggerSql()) statements.push(d1.prepare(sql));
   await d1.batch(statements);
   return restored;
 }
@@ -567,11 +732,18 @@ export async function restoreBackup(raw: string, client: unknown = prisma) {
   const companyDocumentRows = Array.isArray(payload.tables.companyDocument) && payload.tables.companyDocument.length
     ? await prepareCompanyDocumentRestore(payload.tables.companyDocument as Record<string, unknown>[])
     : null;
+  const fileAssetRows = Array.isArray(payload.tables.fileAsset) && payload.tables.fileAsset.length
+    ? await prepareFileAssetRestore(payload.tables.fileAsset as Record<string, unknown>[])
+    : null;
   const d1 = getD1Binding() as D1DatabaseLike | null;
   if (d1 && typeof d1.prepare === 'function' && typeof d1.batch === 'function') {
-    restored = await restoreWithD1Batch(d1, payload, companyDocumentRows);
+    restored = await restoreWithD1Batch(d1, payload, companyDocumentRows, fileAssetRows);
   } else {
   const operations: Prisma.PrismaPromise<unknown>[] = [];
+    // The verified restore is the only path allowed to replace ledger rows.
+    for (const trigger of LEDGER_TRIGGERS) {
+      operations.push(dbClient.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "${trigger}"`));
+    }
     // Use one batch transaction so it works on SQLite, PostgreSQL and Cloudflare D1.
     // Delete in reverse dependency order (children first) so foreign keys are respected.
     for (const model of [...BACKUP_MODELS].reverse()) {
@@ -581,12 +753,15 @@ export async function restoreBackup(raw: string, client: unknown = prisma) {
     for (const model of BACKUP_MODELS) {
       const rows = model === 'companyDocument' && companyDocumentRows
         ? companyDocumentRows
-        : (payload.tables[model] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
+        : model === 'fileAsset' && fileAssetRows
+          ? fileAssetRows
+          : (payload.tables[model] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
       if (!rows.length) continue;
       const delegate = (dbClient as unknown as Record<string, { createMany: (args: unknown) => Prisma.PrismaPromise<unknown> }>)[model];
       operations.push(delegate.createMany({ data: rows as never[] }));
       restored += rows.length;
     }
+    for (const sql of ledgerTriggerSql()) operations.push(dbClient.$executeRawUnsafe(sql));
   await dbClient.$transaction(operations);
   }
   const dir = receiptDir();

@@ -5,6 +5,8 @@ import { getMonitoringSnapshot, getRecentDbErrorCount } from '@/lib/monitoring';
 import { APP_VERSION } from '@/lib/version';
 import { CURRENT_RELEASE } from '@/lib/changelog';
 import { getSetupChecks } from '@/lib/setup-checks';
+import { getBackupStatus, type BackupStatus } from '@/lib/backup';
+import { reconcileStockLedger, type StockReconciliationResult } from '@/lib/stock-integrity';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/feedback';
@@ -18,6 +20,18 @@ export default async function SystemHealthPage() {
   const snapshot = getMonitoringSnapshot();
   const setupChecks = getSetupChecks();
   const recentDatabaseErrors = getRecentDbErrorCount(5);
+  let backupStatus: BackupStatus | null = null;
+  try {
+    backupStatus = await getBackupStatus();
+  } catch {
+    backupStatus = null;
+  }
+  let reconciliation: StockReconciliationResult | null = null;
+  try {
+    reconciliation = await reconcileStockLedger();
+  } catch {
+    reconciliation = null;
+  }
 
   const failedEvents = snapshot.events.filter((e) => e.level === 'error').slice(0, 10);
   const failedBackground = snapshot.events.filter((e) => /backup_job|barcode_job|marketplace_sync/.test(e.type) && e.level !== 'info').slice(0, 10);
@@ -67,6 +81,55 @@ export default async function SystemHealthPage() {
             <p>Schema: {checks.schema?.ok ? 'OK' : 'ERROR'}</p>
             <p>Dependencies: {checks.dependencies?.ok ? 'OK' : 'ERROR'}</p>
             <p>Recent DB errors (5 min): {recentDatabaseErrors}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex-row items-start justify-between gap-3">
+            <div>
+              <CardTitle>Backup status</CardTitle>
+              <CardDescription>Latest backup file, age and durable storage.</CardDescription>
+            </div>
+            <Badge variant={backupStatus?.ok ? 'success' : 'warning'}>{backupStatus?.ok ? 'Protected' : 'Needs attention'}</Badge>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm text-neutral-700">
+            {backupStatus ? (
+              <>
+                <p>Latest backup: {backupStatus.latestBackup ? <span className="font-mono text-xs">{backupStatus.latestBackup}</span> : 'None'}</p>
+                <p>Age: {backupStatus.latestBackupAgeHours !== null ? `${backupStatus.latestBackupAgeHours} hours` : '—'} (limit {backupStatus.maxAgeHours} hours)</p>
+                <p>Durable copy: {backupStatus.latestBackupDurable ? 'Yes' : 'No'}</p>
+                <p>Backups: {backupStatus.totalBackups} total · {backupStatus.durableBackups} durable</p>
+                <p>Storage: R2 {backupStatus.storage.r2 ? 'ready' : 'off'} · S3 {backupStatus.storage.s3 ? 'ready' : 'off'} · Google Drive {backupStatus.storage.googleDriveConnected ? 'connected' : 'not connected'}</p>
+                {backupStatus.warnings.length ? (
+                  <ul className="list-disc space-y-1 pl-5 text-xs text-amber-700">
+                    {backupStatus.warnings.map((warning, i) => <li key={i}>{warning}</li>)}
+                  </ul>
+                ) : null}
+              </>
+            ) : <p className="text-sm text-red-600">Backup status could not be read.</p>}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex-row items-start justify-between gap-3">
+            <div>
+              <CardTitle>Stock ledger reconciliation</CardTitle>
+              <CardDescription>Compares each stock balance with the sum of its inventory movements. Read only.</CardDescription>
+            </div>
+            <Badge variant={reconciliation?.ok ? 'success' : 'danger'}>{reconciliation?.ok ? 'Balanced' : 'Mismatch'}</Badge>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm text-neutral-700">
+            {reconciliation ? (
+              <>
+                <p>Balances checked: {reconciliation.checkedBalances} · Movements checked: {reconciliation.checkedMovements}</p>
+                <p>Mismatches: {reconciliation.mismatches.length} · Negative or invalid balances: {reconciliation.negativeBalances.length}</p>
+                {reconciliation.mismatches.length ? (
+                  <ul className="max-h-40 space-y-1 overflow-auto text-xs text-red-700">
+                    {reconciliation.mismatches.map((row) => (
+                      <li key={row.variantId}>{row.sku ?? row.variantId}: balance {row.balanceOnHand}, ledger {row.ledgerOnHand} (difference {row.difference})</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
+            ) : <p className="text-sm text-red-600">Stock reconciliation could not run.</p>}
           </CardContent>
         </Card>
         <Card>

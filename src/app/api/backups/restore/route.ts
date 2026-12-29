@@ -56,14 +56,21 @@ export async function POST(request: Request) {
       const pre = await createBackup();
       preRestoreBackupName = pre.fileName;
       preRestoreChecksum = pre.checksum;
-      // Verify it.
-      const raw = await readBackupFile(pre.fileName);
-      if (!verifyBackupChecksum(raw)) {
-        throw new ApiError(500, 'Pre-restore backup verification failed. Restore aborted.', 'PRE_RESTORE_VERIFY_FAILED');
-      }
     }
     if (!preRestoreBackupName) {
       throw new ApiError(422, 'A verified pre-restore backup is required.', 'PRE_RESTORE_REQUIRED');
+    }
+    // Always verify the pre-restore backup before any destructive change, even when a name is supplied.
+    const raw = await readBackupFile(preRestoreBackupName);
+    if (!verifyBackupChecksum(raw)) {
+      throw new ApiError(422, 'Pre-restore backup verification failed. Restore aborted.', 'PRE_RESTORE_VERIFY_FAILED');
+    }
+    if (!preRestoreChecksum) {
+      try {
+        preRestoreChecksum = (JSON.parse(raw) as { checksum?: string }).checksum ?? null;
+      } catch {
+        throw new ApiError(422, 'Pre-restore backup is not valid JSON. Restore aborted.', 'PRE_RESTORE_VERIFY_FAILED');
+      }
     }
 
     await auditSafe({
