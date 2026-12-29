@@ -58,6 +58,18 @@ async function inlineCompanyDocumentBytes(rows: Record<string, unknown>[]): Prom
   }
 }
 
+async function inlineFileAssetBytes(rows: Record<string, unknown>[]): Promise<void> {
+  for (const row of rows) {
+    if (row.storage !== 'r2' || !row.r2Key || row.data) continue;
+    try {
+      const bytes = await downloadFromR2(String(row.r2Key));
+      if (bytes) row.data = bytes;
+    } catch {
+      // Keep the backup going when one object cannot be read.
+    }
+  }
+}
+
 async function prepareCompanyDocumentRestore(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
   let r2Ready = false;
   try {
@@ -77,6 +89,39 @@ async function prepareCompanyDocumentRestore(rows: Record<string, unknown>[]): P
     if (storage === 'r2' && bytes && bytes.length > 0) {
       if (r2Ready) {
         const key = existingKey ?? r2KeyFor(fileName, 'documents');
+        await uploadToR2(key, new Uint8Array(bytes), mimeType);
+        out.push({ ...row, data: null, storage: 'r2', r2Key: key });
+      } else {
+        out.push({ ...row, data: bytes, storage: 'db', r2Key: null });
+      }
+    } else if (storage === 'r2') {
+      out.push({ ...row, data: null, storage: 'r2', r2Key: existingKey });
+    } else {
+      out.push({ ...row, data: bytes ?? null, storage: 'db', r2Key: null });
+    }
+  }
+  return out;
+}
+
+async function prepareFileAssetRestore(rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
+  let r2Ready = false;
+  try {
+    r2Ready = await r2Available();
+  } catch {
+    r2Ready = false;
+  }
+  const out: Record<string, unknown>[] = [];
+  for (const source of rows) {
+    const row = fromBackupRow(source);
+    const storage = row.storage === 'r2' ? 'r2' : 'db';
+    const rawData = row.data;
+    const bytes = rawData instanceof Uint8Array ? Buffer.from(rawData) : null;
+    const fileName = typeof row.fileName === 'string' ? row.fileName : 'file';
+    const mimeType = typeof row.mimeType === 'string' ? row.mimeType : 'application/octet-stream';
+    const existingKey = typeof row.r2Key === 'string' && row.r2Key ? row.r2Key : null;
+    if (storage === 'r2' && bytes && bytes.length > 0) {
+      if (r2Ready) {
+        const key = existingKey ?? r2KeyFor(fileName);
         await uploadToR2(key, new Uint8Array(bytes), mimeType);
         out.push({ ...row, data: null, storage: 'r2', r2Key: key });
       } else {
@@ -219,15 +264,20 @@ export function validateBackupPayload(payload: unknown): asserts payload is Back
     if (typeof row.fileName !== 'string' || !row.fileName) invalidBackup('file asset row has no file name.');
     if (typeof row.mimeType !== 'string' || !row.mimeType) invalidBackup('file asset row has no MIME type.');
     if (!Number.isInteger(row.sizeBytes) || (row.sizeBytes as number) < 0) invalidBackup('file asset row has a bad size.');
-    const encoding = row.encoding === undefined ? 'raw' : row.encoding;
-    if (encoding !== 'raw' && encoding !== 'gzip') invalidBackup(`file asset "${row.fileName}" has an unknown encoding.`);
-    const bytes = decodeBytesStrict(row.data);
-    if (!bytes) invalidBackup(`file asset "${row.fileName}" has bad data.`);
-    try {
-      const decoded = encoding === 'gzip' ? gunzipSync(bytes) : bytes;
-      if (decoded.byteLength !== row.sizeBytes) invalidBackup(`file asset "${row.fileName}" size does not match its data.`);
-    } catch {
-      invalidBackup(`file asset "${row.fileName}" data is corrupt.`);
+    const storage = row.storage === 'r2' ? 'r2' : 'db';
+    const hasData = row.data !== undefined && row.data !== null;
+    if (storage === 'db' && !hasData) invalidBackup(`file asset "${row.fileName}" has no data.`);
+    if (hasData) {
+      const encoding = row.encoding === undefined ? 'raw' : row.encoding;
+      if (encoding !== 'raw' && encoding !== 'gzip') invalidBackup(`file asset "${row.fileName}" has an unknown encoding.`);
+      const bytes = decodeBytesStrict(row.data);
+      if (!bytes) invalidBackup(`file asset "${row.fileName}" has bad data.`);
+      try {
+        const decoded = encoding === 'gzip' ? gunzipSync(bytes) : bytes;
+        if (decoded.byteLength !== row.sizeBytes) invalidBackup(`file asset "${row.fileName}" size does not match its data.`);
+      } catch {
+        invalidBackup(`file asset "${row.fileName}" data is corrupt.`);
+      }
     }
   }
   for (const row of rowsOf('companyDocument')) {
@@ -295,6 +345,7 @@ export async function createBackup(client: unknown = prisma) {
   for (const model of BACKUP_MODELS) {
     const rows = await (dbClient as unknown as Record<string, { findMany: (args?: unknown) => Promise<Record<string, unknown>[]> }>)[model].findMany();
     if (model === 'companyDocument') await inlineCompanyDocumentBytes(rows);
+    if (model === 'fileAsset') await inlineFileAssetBytes(rows);
     const mapped = rows.map((row) => toBackupRow(row));
     tables[model] = mapped;
     modelCounts[model] = mapped.length;
@@ -622,6 +673,7 @@ async function restoreWithD1Batch(
   d1: D1DatabaseLike,
   payload: BackupFile,
   companyDocumentRows: Record<string, unknown>[] | null,
+  fileAssetRows: Record<string, unknown>[] | null,
 ): Promise<number> {
   const statements: D1StatementLike[] = [];
   // The verified restore is the only path allowed to replace ledger rows.
@@ -635,7 +687,9 @@ async function restoreWithD1Batch(
   for (const modelKey of BACKUP_MODELS) {
     const rows = modelKey === 'companyDocument' && companyDocumentRows
       ? companyDocumentRows
-      : (payload.tables[modelKey] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
+      : modelKey === 'fileAsset' && fileAssetRows
+        ? fileAssetRows
+        : (payload.tables[modelKey] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
     if (!rows.length) continue;
     const table = backupTableName(modelKey);
     const groups = new Map<string, { columns: string[]; rows: Record<string, unknown>[] }>();
@@ -678,9 +732,12 @@ export async function restoreBackup(raw: string, client: unknown = prisma) {
   const companyDocumentRows = Array.isArray(payload.tables.companyDocument) && payload.tables.companyDocument.length
     ? await prepareCompanyDocumentRestore(payload.tables.companyDocument as Record<string, unknown>[])
     : null;
+  const fileAssetRows = Array.isArray(payload.tables.fileAsset) && payload.tables.fileAsset.length
+    ? await prepareFileAssetRestore(payload.tables.fileAsset as Record<string, unknown>[])
+    : null;
   const d1 = getD1Binding() as D1DatabaseLike | null;
   if (d1 && typeof d1.prepare === 'function' && typeof d1.batch === 'function') {
-    restored = await restoreWithD1Batch(d1, payload, companyDocumentRows);
+    restored = await restoreWithD1Batch(d1, payload, companyDocumentRows, fileAssetRows);
   } else {
   const operations: Prisma.PrismaPromise<unknown>[] = [];
     // The verified restore is the only path allowed to replace ledger rows.
@@ -696,7 +753,9 @@ export async function restoreBackup(raw: string, client: unknown = prisma) {
     for (const model of BACKUP_MODELS) {
       const rows = model === 'companyDocument' && companyDocumentRows
         ? companyDocumentRows
-        : (payload.tables[model] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
+        : model === 'fileAsset' && fileAssetRows
+          ? fileAssetRows
+          : (payload.tables[model] ?? []).map((row) => fromBackupRow(row as Record<string, unknown>));
       if (!rows.length) continue;
       const delegate = (dbClient as unknown as Record<string, { createMany: (args: unknown) => Prisma.PrismaPromise<unknown> }>)[model];
       operations.push(delegate.createMany({ data: rows as never[] }));
